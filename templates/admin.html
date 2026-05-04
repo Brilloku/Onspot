@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onspot Admin Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body style="background: #f0f4f3;">
+    <div class="container admin-container">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <h1 class="logo-text"><span class="on">On</span><span class="spot">spot</span> Admin</h1>
+            <a href="{{ url_for('admin') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem;">Refresh Dashboard</a>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-box">
+                <p style="opacity: 0.6; font-size: 0.875rem;">Today's Revenue</p>
+                <p class="stat-val">Ksh {{ "{:,.0f}".format(stats.today_revenue) }}</p>
+            </div>
+            <div class="stat-box">
+                <p style="opacity: 0.6; font-size: 0.875rem;">This Week's Revenue</p>
+                <p class="stat-val">Ksh {{ "{:,.0f}".format(stats.week_revenue) }}</p>
+            </div>
+            <div class="stat-box">
+                <p style="opacity: 0.6; font-size: 0.875rem;">All Time Revenue</p>
+                <p class="stat-val">Ksh {{ "{:,.0f}".format(stats.total_revenue) }}</p>
+            </div>
+        </div>
+
+        <h2 style="margin-bottom: 1rem;">Active Sessions</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>MAC Address</th>
+                    <th>Plan</th>
+                    <th>Expires At</th>
+                    <th>Remaining</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td>{{ s.mac }}</td>
+                    <td>{{ s.plan }}</td>
+                    <td>{{ s.expires_at }}</td>
+                    <td>{{ s.remaining }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align: center; padding: 2rem; opacity: 0.5;">No active sessions</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <h2 style="margin-bottom: 1rem;">Last 20 Transactions</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Ref</th>
+                    <th>Amount</th>
+                    <th>Plan</th>
+                    <th>Status</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in stats.recent_transactions %}
+                <tr>
+                    <td style="font-size: 0.75rem; font-family: monospace;">{{ tx.paystack_reference[:12] }}...</td>
+                    <td>Ksh {{ tx.amount_kes }}</td>
+                    <td>{{ tx.plan_name }}</td>
+                    <td>
+                        <span style="font-size: 0.75rem; font-weight: 700; color: {% if tx.status == 'success' %}var(--accent){% else %}#ff4d4d{% endif %};">
+                            {{ tx.status | upper }}
+                        </span>
+                    </td>
+                    <td>{{ tx.created_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

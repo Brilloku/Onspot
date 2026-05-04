@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onspot - Payment Successful</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container status-page">
+        <span class="status-icon">🚀</span>
+        <h1>You're connected!</h1>
+        <p>Your internet will activate within 30 seconds.</p>
+        
+        <div style="background: white; padding: 1.5rem; border-radius: 15px; margin: 2rem 0;">
+            <p style="font-size: 0.875rem; opacity: 0.6;">Plan: <strong>{{ plan_name }}</strong></p>
+            <p style="font-size: 0.875rem; opacity: 0.6;">Duration: <strong>{{ duration }} minutes</strong></p>
+        </div>
+
+        <p style="font-size: 0.875rem;">If you are not automatically redirected, please try opening any website in a new tab.</p>
+    </div>
+</body>
+</html>

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: onspot-wifi
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    envVars:
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        value: admin123
+      - key: SECRET_KEY
+        generateValue: true
+      - key: POLL_SECRET_KEY
+        value: poll-secret
+      - key: DATABASE_URL
+        value: onspot.db
+    disk:
+      name: onspot-data
+      mountPath: /data
+      sizeGB: 1

@@ -1,0 +1,41 @@
+# Onspot WiFi Polling Script
+# Run this every 10 seconds to activate paid sessions
+
+:local appUrl "https://your-app.onrender.com"
+:local pollKey "poll-secret"
+
+:do {
+    # 1. Fetch pending sessions
+    :local response [/tool fetch url=($appUrl . "/api/pending-sessions") http-header-field="X-Poll-Key: $pollKey" as-value output=user]
+    
+    :if ($response->"status" = "finished") do={
+        :local jsonData ($response->"data")
+        
+        # Note: MikroTik's native JSON parsing is available in v7.1+
+        # If using v6, you would need a manual parser. Assuming v7.1+ for simplicity.
+        :local sessions [:deserialize $jsonData]
+        
+        :foreach s in=$sessions do={
+            :local sid ($s->"id")
+            :local mac ($s->"mac_address")
+            :local user ($s->"mikrotik_username")
+            :local dur ($s->"duration_minutes")
+            
+            :log info ("Onspot: Activating user $user for $mac")
+            
+            # 2. Add Hotspot User
+            /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
+            
+            # 3. Acknowledge activation to Render
+            :local postData ("{\"session_id\": " . $sid . "}")
+            /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey,Content-Type: application/json" http-data=$postData keep-result=no
+        }
+    }
+} on-error={
+    :log error "Onspot: Polling failed or no sessions found"
+}
+
+# --- SETUP INSTRUCTIONS ---
+# 1. Copy this script to /system script
+# 2. Add scheduler:
+# /system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot"

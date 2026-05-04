@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onspot - Payment Error</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container status-page">
+        <span class="status-icon">❌</span>
+        <h1>Payment Failed</h1>
+        <p>Something went wrong during the transaction.</p>
+        
+        <a href="{{ url_for('portal') }}" class="btn-pay" style="display: block; text-decoration: none; margin-top: 2rem;">Try Again</a>
+    </div>
+</body>
+</html>
