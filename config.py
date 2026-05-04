@@ -1,6 +1,7 @@
 import os
 
 class Config:
+    DATABASE_URL = os.getenv('DATABASE_URL', '/tmp/onspot.db')
     PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY')
     if not PAYSTACK_SECRET_KEY:
         # In production, this should raise an error. In dev, we can use a placeholder

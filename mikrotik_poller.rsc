@@ -1,7 +1,7 @@
 # Onspot WiFi Polling Script
 # Run this every 10 seconds to activate paid sessions
 
-:local appUrl "https://your-app.onrender.com"
+:local appUrl "https://onspot-3hq4.onrender.com"
 :local pollKey "poll-secret"
 
 :do {
