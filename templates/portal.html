@@ -3,26 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onspot WiFi - Connect</title>
+    <title>Onspot - Connect Instantly</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <div class="container">
         <header class="header">
-            <!-- Pulse SVG Logo -->
-            <svg class="logo-icon pulse" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="50" cy="50" r="15" fill="#1D9E75" />
-                <circle cx="50" cy="50" r="30" stroke="#1D9E75" stroke-width="4" fill="none" opacity="0.4" />
-                <circle cx="50" cy="50" r="45" stroke="#1D9E75" stroke-width="4" fill="none" opacity="0.1" />
-            </svg>
-            <h1 class="logo-text"><span class="on">On</span><span class="spot">spot</span></h1>
-            <p>Select a plan to start browsing</p>
+            <div class="logo-pill">
+                <svg class="logo-icon pulse" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="15" fill="#1D9E75" />
+                    <circle cx="50" cy="50" r="30" stroke="#1D9E75" stroke-width="4" fill="none" opacity="0.4" />
+                    <circle cx="50" cy="50" r="45" stroke="#1D9E75" stroke-width="4" fill="none" opacity="0.1" />
+                </svg>
+                <h1 class="logo-text"><span class="on">On</span><span class="spot">spot</span></h1>
+            </div>
+            <p style="opacity: 0.8;">Select a plan to instantly connect.</p>
         </header>
 
         {% with messages = get_flashed_messages() %}
           {% if messages %}
             {% for message in messages %}
-              <div style="background: #ff4d4d; color: white; padding: 1rem; border-radius: 10px; margin-bottom: 1rem;">{{ message }}</div>
+              <div style="background: rgba(239, 68, 68, 0.2); color: #fca5a5; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; border: 1px solid rgba(239, 68, 68, 0.3);">
+                {{ message }}
+              </div>
             {% endfor %}
           {% endif %}
         {% endwith %}
@@ -30,22 +33,25 @@
         <div class="plan-grid">
             {% for plan in plans %}
             <div class="plan-card">
-                <div class="plan-info">
+                <div class="plan-header">
                     <h3>{{ plan.name }}</h3>
-                    <p>{{ plan.duration_minutes // 60 }} hour(s) of access</p>
-                </div>
-                <div class="plan-price">
                     <span class="price-tag">Ksh {{ plan.price_kes }}</span>
-                    <form action="{{ url_for('pay_initiate') }}" method="POST">
-                        <input type="hidden" name="plan_id" value="{{ plan.id }}">
-                        <button type="submit" class="btn-pay">Pay with M-Pesa</button>
-                    </form>
                 </div>
+                
+                <form action="{{ url_for('pay_initiate') }}" method="POST">
+                    <input type="hidden" name="plan_id" value="{{ plan.id }}">
+                    
+                    <div class="form-group">
+                        <input type="tel" name="phone" placeholder="M-Pesa Phone Number" required>
+                    </div>
+                    
+                    <button type="submit" class="btn-pay">Pay with M-Pesa</button>
+                </form>
             </div>
             {% endfor %}
         </div>
 
-        <footer style="margin-top: 3rem; text-align: center; font-size: 0.75rem; opacity: 0.5;">
+        <footer style="margin-top: 3rem; text-align: center; font-size: 0.75rem; opacity: 0.4;">
             &copy; 2026 Onspot WiFi Management
         </footer>
     </div>

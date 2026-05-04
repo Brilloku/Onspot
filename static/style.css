@@ -1,9 +1,11 @@
 :root {
     --primary: #085041;
     --accent: #1D9E75;
-    --light-bg: #E1F5EE;
+    --dark-bg: #041d18;
+    --card-bg: #062b24;
+    --input-bg: #041814;
+    --text-light: #e1f5ee;
     --white: #ffffff;
-    --dark: #063a2f;
 }
 
 * {
@@ -14,170 +16,155 @@
 }
 
 body {
-    background-color: var(--light-bg);
-    color: var(--primary);
-    line-height: 1.6;
+    background-color: var(--dark-bg);
+    color: var(--text-light);
+    min-height: 100vh;
 }
 
 .container {
-    max-width: 500px;
+    max-width: 450px;
     margin: 0 auto;
-    padding: 2rem 1rem;
+    padding: 2.5rem 1.5rem;
 }
 
-/* Header & Logo */
+/* Logo Section */
 .header {
     text-align: center;
-    margin-bottom: 2.5rem;
-    display: flex;
-    flex-direction: column;
+    margin-bottom: 2rem;
+}
+
+.logo-pill {
+    display: inline-flex;
     align-items: center;
+    gap: 0.75rem;
+    background: rgba(255,255,255,0.03);
+    padding: 0.6rem 2rem;
+    border-radius: 50px;
+    border: 1px solid rgba(255,255,255,0.05);
+    margin-bottom: 1.5rem;
 }
 
 .logo-icon {
-    width: 60px;
-    height: 60px;
-    margin-bottom: 1rem;
+    width: 24px;
+    height: 24px;
 }
 
 .logo-text {
-    font-size: 2rem;
-    letter-spacing: -0.02em;
+    font-size: 1.75rem;
+    font-weight: 700;
 }
 
-.on { font-weight: 500; color: var(--primary); }
-.spot { font-weight: 400; color: var(--accent); }
+.on { color: var(--white); }
+.spot { color: var(--accent); }
 
 /* Plan Cards */
 .plan-grid {
-    display: grid;
-    gap: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
 }
 
 .plan-card {
-    background: var(--white);
-    border-radius: 20px;
-    padding: 1.5rem;
+    background: var(--card-bg);
+    border-radius: 24px;
+    padding: 2rem;
+    border: 1px solid rgba(29, 158, 117, 0.2);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+}
+
+.plan-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    box-shadow: 0 10px 25px rgba(8, 80, 65, 0.08);
-    border: 1px solid rgba(29, 158, 117, 0.1);
-    transition: transform 0.2s;
+    margin-bottom: 1.5rem;
 }
 
-.plan-card:active {
-    transform: scale(0.98);
-}
-
-.plan-info h3 {
-    font-size: 1.25rem;
+.plan-header h3 {
+    font-size: 1.5rem;
     font-weight: 600;
-}
-
-.plan-info p {
-    font-size: 0.875rem;
-    opacity: 0.7;
-}
-
-.plan-price {
-    text-align: right;
 }
 
 .price-tag {
-    display: block;
     font-size: 1.5rem;
-    font-weight: 700;
+    font-weight: 800;
     color: var(--accent);
 }
 
+/* Inputs */
+.form-group {
+    margin-bottom: 1rem;
+}
+
+input {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px;
+    padding: 1rem;
+    color: white;
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+input:focus {
+    border-color: var(--accent);
+}
+
+input::placeholder {
+    color: rgba(255,255,255,0.3);
+}
+
+/* Button */
 .btn-pay {
-    background: var(--primary);
+    width: 100%;
+    background: var(--accent);
     color: white;
     border: none;
-    padding: 0.6rem 1rem;
-    border-radius: 10px;
-    font-weight: 600;
+    border-radius: 16px;
+    padding: 1.125rem;
+    font-size: 1.125rem;
+    font-weight: 700;
     cursor: pointer;
     margin-top: 0.5rem;
-    font-size: 0.875rem;
-    width: 100%;
+    box-shadow: 0 10px 20px rgba(29, 158, 117, 0.3);
+    transition: transform 0.2s, box-shadow 0.2s;
 }
 
-/* Success/Error Pages */
-.status-page {
-    text-align: center;
-    padding: 4rem 1rem;
+.btn-pay:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 15px 30px rgba(29, 158, 117, 0.4);
 }
 
-.status-icon {
-    font-size: 4rem;
-    margin-bottom: 1.5rem;
-    display: block;
+.btn-pay:active {
+    transform: translateY(0);
 }
 
-h1 { margin-bottom: 1rem; }
+/* Pulse animation */
+@keyframes pulse {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.1); opacity: 0.7; }
+    100% { transform: scale(1); opacity: 1; }
+}
 
-/* Admin Dashboard */
+.pulse { animation: pulse 2s infinite ease-in-out; }
+
+/* Admin Adjustments */
 .admin-container {
-    max-width: 1000px;
-}
-
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1.5rem;
-    margin-bottom: 3rem;
-}
-
-.stat-box {
-    background: white;
-    padding: 1.5rem;
-    border-radius: 15px;
-    text-align: center;
-}
-
-.stat-val {
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: var(--accent);
+    max-width: 1100px;
 }
 
 table {
     width: 100%;
     border-collapse: collapse;
-    background: white;
-    border-radius: 15px;
+    background: var(--card-bg);
+    border-radius: 16px;
     overflow: hidden;
-    margin-bottom: 2rem;
 }
 
 th, td {
-    padding: 1rem;
-    text-align: left;
-    border-bottom: 1px solid #eee;
+    padding: 1.25rem;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
 }
 
-th {
-    background: var(--primary);
-    color: white;
-    font-weight: 500;
-}
-
-.btn-small {
-    padding: 0.4rem 0.8rem;
-    font-size: 0.75rem;
-    border-radius: 6px;
-    text-decoration: none;
-    display: inline-block;
-}
-
-.btn-danger { background: #ff4d4d; color: white; }
-
-@keyframes pulse {
-    0% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.05); opacity: 0.8; }
-    100% { transform: scale(1); opacity: 1; }
-}
-
-.pulse { animation: pulse 2s infinite ease-in-out; }
+th { background: rgba(255,255,255,0.03); text-align: left; opacity: 0.6; font-size: 0.8rem; text-transform: uppercase; }

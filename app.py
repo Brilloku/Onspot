@@ -8,6 +8,9 @@ import logging
 from functools import wraps
 from config import Config
 import database
+import hmac
+import hashlib
+import json
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -55,8 +58,8 @@ def portal():
 @app.route('/pay/initiate', methods=['POST'])
 def pay_initiate():
     plan_id = request.form.get('plan_id')
-    email = request.form.get('email', 'guest@onspot.local')
     phone = request.form.get('phone', '')
+    email = f"{phone}@onspot.local" if phone else "guest@onspot.local"
     
     ip = session.get('ip', '0.0.0.0')
     mac = session.get('mac', '00:00:00:00:00:00')
@@ -92,6 +95,22 @@ def pay_initiate():
     flash("Payment initiation failed.")
     return redirect(url_for('portal'))
 
+def process_successful_payment(reference):
+    tx = database.get_transaction_by_reference(reference)
+    if tx and tx['status'] != 'success':
+        logger.info(f"Processing successful payment for: {reference}")
+        database.update_transaction_status(reference, 'success')
+        plan = database.get_plan_by_id(tx['plan_id'])
+        
+        # Generate MikroTik username
+        clean_mac = tx['mac_address'].replace(':', '').replace('-', '')
+        timestamp = int(time.time())
+        mt_user = f"os_{clean_mac}_{timestamp}"
+        
+        database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user)
+        return plan
+    return None
+
 @app.route('/pay/callback')
 def pay_callback():
     reference = request.args.get('reference')
@@ -103,17 +122,11 @@ def pay_callback():
         data = resp.json()
         
         if data.get('status') and data.get('data', {}).get('status') == 'success':
-            database.update_transaction_status(reference, 'success')
-            tx = database.get_transaction_by_reference(reference)
-            plan = database.get_plan_by_id(tx['plan_id'])
-            
-            # Generate MikroTik username
-            clean_mac = tx['mac_address'].replace(':', '').replace('-', '')
-            timestamp = int(time.time())
-            mt_user = f"os_{clean_mac}_{timestamp}"
-            
-            database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user)
-            
+            plan = process_successful_payment(reference)
+            if not plan: # Already processed by webhook?
+                tx = database.get_transaction_by_reference(reference)
+                plan = database.get_plan_by_id(tx['plan_id'])
+                
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
             return redirect(url_for('success'))
@@ -123,6 +136,29 @@ def pay_callback():
         logger.error(f"Verify Exception: {e}")
         
     return redirect(url_for('error'))
+
+@app.route('/pay/webhook', methods=['POST'])
+def pay_webhook():
+    payload = request.data
+    signature = request.headers.get('x-paystack-signature')
+    
+    if not signature: return 'No signature', 400
+    
+    computed_signature = hmac.new(
+        Config.PAYSTACK_SECRET_KEY.encode('utf-8'),
+        payload,
+        hashlib.sha512
+    ).hexdigest()
+    
+    if signature != computed_signature:
+        return 'Invalid signature', 400
+        
+    event_data = request.json
+    if event_data.get('event') == 'charge.success':
+        reference = event_data.get('data', {}).get('reference')
+        process_successful_payment(reference)
+            
+    return 'OK', 200
 
 @app.route('/success')
 def success():
