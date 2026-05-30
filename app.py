@@ -1,3 +1,5 @@
+from database import get_db
+# pyrefly: ignore [missing-import]
 from flask import Flask, render_template, request, session, redirect, url_for, flash, jsonify
 import os
 import uuid
@@ -189,14 +191,32 @@ def api_pending():
     return jsonify(result)
 
 @app.route('/api/session-activated', methods=['POST'])
-@require_poll_key
-def api_activated():
-    data = request.json
+def session_activated():
+    if request.headers.get('X-Poll-Key') != Config.POLL_SECRET_KEY:
+        return jsonify({}), 403
+    
+    # Accept both JSON and form data
+    try:
+        if request.is_json:
+            data = request.get_json()
+        else:
+            # MikroTik v6 sends as raw string
+            import json
+            data = json.loads(request.data.decode('utf-8'))
+    except:
+        return jsonify({'error': 'invalid data'}), 400
+    
     session_id = data.get('session_id')
-    if session_id:
-        database.mark_session_activated(session_id)
-        return jsonify({"ok": True})
-    return jsonify({"error": "Missing ID"}), 400
+    if not session_id:
+        return jsonify({'error': 'missing session_id'}), 400
+        
+    db = get_db()
+    db.execute(
+        "UPDATE sessions SET status='active', activated_at=datetime('now'), expires_at=datetime('now', '+' || duration_minutes || ' minutes') WHERE id=?",
+        [session_id]
+    )
+    db.commit()
+    return jsonify({'ok': True})
 
 # --- Admin ---
 
