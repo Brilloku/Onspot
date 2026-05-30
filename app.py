@@ -194,30 +194,20 @@ def api_pending():
 def session_activated():
     if request.headers.get('X-Poll-Key') != Config.POLL_SECRET_KEY:
         return jsonify({}), 403
-    
-    # Accept both JSON and form data
     try:
-        if request.is_json:
-            data = request.get_json()
-        else:
-            # MikroTik v6 sends as raw string
-            import json
+        data = request.get_json(force=True, silent=True)
+        if not data:
             data = json.loads(request.data.decode('utf-8'))
-    except:
-        return jsonify({'error': 'invalid data'}), 400
-    
-    session_id = data.get('session_id')
-    if not session_id:
-        return jsonify({'error': 'missing session_id'}), 400
-        
-    db = get_db()
-    db.execute(
-        "UPDATE sessions SET status='active', activated_at=datetime('now'), expires_at=datetime('now', '+' || duration_minutes || ' minutes') WHERE id=?",
-        [session_id]
-    )
-    db.commit()
-    return jsonify({'ok': True})
-
+        session_id = data.get('session_id')
+        db = get_db()
+        db.execute(
+            "UPDATE sessions SET status='active', activated_at=datetime('now'), expires_at=datetime('now', '+' || duration_minutes || ' minutes') WHERE id=?",
+            [session_id]
+        )
+        db.commit()
+        return jsonify({'ok': True})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
 # --- Admin ---
 
 @app.route('/admin')
