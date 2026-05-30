@@ -14,3 +14,8 @@ class Config:
     
     # Render provides DATABASE_URL, but for SQLite on a disk we want a specific path
     DATABASE_URL = os.environ.get('DATABASE_URL', '/data/onspot.db' if os.environ.get('RENDER') else 'onspot.db')
+
+    # MikroTik Settings (Used by setup/upload scripts)
+    MIKROTIK_HOST = os.environ.get('MIKROTIK_HOST', '192.168.88.1')
+    MIKROTIK_USER = os.environ.get('MIKROTIK_USER', 'admin')
+    MIKROTIK_PASSWORD = os.environ.get('MIKROTIK_PASSWORD', 'content0')

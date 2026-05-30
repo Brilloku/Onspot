@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 import routeros_api
 import socket
 from config import Config

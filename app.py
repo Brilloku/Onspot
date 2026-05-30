@@ -61,7 +61,7 @@ def portal():
 def pay_initiate():
     plan_id = request.form.get('plan_id')
     phone = request.form.get('phone', '')
-    email = f"{phone}@onspot.local" if phone else "guest@onspot.local"
+    email = f"{phone}@onspot.com" if phone else "guest@onspot.com"
     
     ip = session.get('ip', '0.0.0.0')
     mac = session.get('mac', '00:00:00:00:00:00')
