@@ -190,6 +190,16 @@ def api_pending():
         })
     return jsonify(result)
 
+@app.route('/api/next-session')
+@require_poll_key
+def api_next_session():
+    pending = database.get_pending_sessions()
+    if not pending:
+        return "none", 200
+    s = pending[0]
+    # Return pipe-delimited: id|mac|username|duration
+    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}", 200
+
 @app.route('/api/session-activated', methods=['POST'])
 @require_poll_key
 def session_activated():
