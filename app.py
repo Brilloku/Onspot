@@ -226,18 +226,34 @@ def admin():
     stats = database.get_dashboard_stats()
     active = database.get_active_sessions()
     
+    # Format created_at for recent transactions if they are datetime objects
+    for tx in stats.get('recent_transactions', []):
+        created_at = tx.get('created_at')
+        if created_at is not None and not isinstance(created_at, str):
+            tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
+            
     now = datetime.now()
     active_view = []
     for s in active:
-        expires = datetime.strptime(s['expires_at'], "%Y-%m-%d %H:%M:%S")
-        if expires > now:
-            remaining = expires - now
-            active_view.append({
-                'mac': s['mac_address'],
-                'plan': s['plan_name'],
-                'expires_at': s['expires_at'],
-                'remaining': str(remaining).split('.')[0]
-            })
+        expires = s.get('expires_at')
+        if not expires:
+            continue
+        if isinstance(expires, str):
+            try:
+                expires = datetime.strptime(expires, "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                pass
+        
+        if isinstance(expires, datetime):
+            expires_naive = expires.replace(tzinfo=None)
+            if expires_naive > now:
+                remaining = expires_naive - now
+                active_view.append({
+                    'mac': s['mac_address'],
+                    'plan': s['plan_name'],
+                    'expires_at': expires_naive.strftime("%Y-%m-%d %H:%M:%S"),
+                    'remaining': str(remaining).split('.')[0]
+                })
             
     return render_template('admin.html', stats=stats, sessions=active_view)
 
