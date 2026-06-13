@@ -70,60 +70,71 @@ def portal():
 @app.route('/pay/initiate', methods=['POST'])
 def pay_initiate():
     plan_id = request.form.get('plan_id')
-    phone = request.form.get('phone', '')
-    email = f"{phone}@onspot.com" if phone else "guest@onspot.com"
+    phone = request.form.get('phone', '').strip()
     
     ip = session.get('ip', '0.0.0.0')
     mac = session.get('mac', '00:00:00:00:00:00')
-    reseller_id = session.get('reseller_id')
-    router_id = session.get('router_id')
-    
-    try:
-        if reseller_id: reseller_id = int(reseller_id)
-    except ValueError:
-        reseller_id = None
-        
-    try:
-        if router_id: router_id = int(router_id)
-    except ValueError:
-        router_id = None
     
     plan = database.get_plan_by_id(plan_id)
     if not plan:
-        flash("Invalid plan")
+        flash("Invalid plan selected")
         return redirect(url_for('portal'))
-        
-    amount_kobo = plan['price_kes'] * 100
-    reference = str(uuid.uuid4())
     
-    database.create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id)
+    # Format phone for Paystack — must be 07XXXXXXXX or 254XXXXXXXXX
+    if phone.startswith('0'):
+        phone_formatted = '254' + phone[1:]
+    elif phone.startswith('+'):
+        phone_formatted = phone[1:]
+    else:
+        phone_formatted = phone
+    
+    email = f"{phone_formatted}@onspot.local"
+    reference = str(uuid.uuid4())
+    amount_kobo = plan['price_kes'] * 100
+    
+    database.create_transaction(
+        reference, plan['price_kes'], plan_id,
+        phone, email, mac, ip
+    )
     
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
     payload = {
         'email': email,
         'amount': amount_kobo,
         'reference': reference,
-        'callback_url': request.url_root.rstrip('/') + url_for('pay_callback'),
+        'mobile_money': {
+            'phone': phone_formatted,
+            'provider': 'mpesa'
+        },
         'metadata': {
             'plan_id': plan_id,
             'mac': mac,
             'ip': ip,
-            'phone': phone,
-            'reseller_id': reseller_id,
-            'router_id': router_id
+            'phone': phone
         }
     }
     
     try:
-        resp = requests.post('https://api.paystack.co/transaction/initialize', json=payload, headers=headers)
+        resp = requests.post(
+            'https://api.paystack.co/charge',
+            json=payload,
+            headers=headers,
+            timeout=30
+        )
         data = resp.json()
-        if data.get('status'):
-            return redirect(data['data']['authorization_url'])
-        logger.error(f"Paystack Init Error: {data}")
-    except Exception as e:
-        logger.error(f"Paystack Exception: {e}")
         
-    flash("Payment initiation failed.")
+        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success']:
+            session['reference'] = reference
+            session['plan_name'] = plan['name']
+            session['duration'] = plan['duration_minutes']
+            return redirect(url_for('pay_pending'))
+        else:
+            logger.error(f"Charge error: {data}")
+            flash("Payment failed. Please check your phone number and try again.")
+    except Exception as e:
+        logger.error(f"Charge exception: {e}")
+        flash("Something went wrong. Please try again.")
+    
     return redirect(url_for('portal'))
 
 def process_successful_payment(reference):
