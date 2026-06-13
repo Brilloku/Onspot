@@ -6,6 +6,10 @@
     <title>Reseller Dashboard - Onspot</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
     <style>
         .portal-container {
             max-width: 600px;
@@ -19,11 +23,7 @@
         <!-- Header -->
         <header class="header">
             <div class="logo-pill">
-                <svg class="logo-icon pulse" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="15" fill="#1D9E75" />
-                    <circle cx="50" cy="50" r="30" stroke="#1D9E75" stroke-width="4" fill="none" opacity="0.4" />
-                </svg>
-                <h1 class="logo-text"><span class="on">On</span><span class="spot">spot</span> <span style="font-weight: 300; font-size: 1.25rem; opacity: 0.5;">Reseller</span></h1>
+                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 42px; width: auto; object-fit: contain;">
             </div>
             <h2 style="font-size: 1.5rem; margin-top: 1rem; font-weight: 600;">Welcome, {{ reseller.name }}!</h2>
             <p style="opacity: 0.7; font-size: 0.9rem; margin-top: 0.25rem;">Monitor your referrals and commission status in real-time.</p>
