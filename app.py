@@ -50,9 +50,19 @@ def require_admin_auth(f):
 def portal():
     ip = request.args.get('ip')
     mac = request.args.get('mac')
+    ref = request.args.get('ref')
+    router_id = request.args.get('router_id') or request.args.get('router')
     
     if ip: session['ip'] = ip
     if mac: session['mac'] = mac
+    
+    if ref:
+        reseller = database.get_reseller_by_code(ref)
+        if reseller:
+            session['reseller_id'] = reseller['id']
+            
+    if router_id:
+        session['router_id'] = router_id
         
     plans = database.get_all_plans()
     return render_template('portal.html', plans=plans)
@@ -65,6 +75,18 @@ def pay_initiate():
     
     ip = session.get('ip', '0.0.0.0')
     mac = session.get('mac', '00:00:00:00:00:00')
+    reseller_id = session.get('reseller_id')
+    router_id = session.get('router_id')
+    
+    try:
+        if reseller_id: reseller_id = int(reseller_id)
+    except ValueError:
+        reseller_id = None
+        
+    try:
+        if router_id: router_id = int(router_id)
+    except ValueError:
+        router_id = None
     
     plan = database.get_plan_by_id(plan_id)
     if not plan:
@@ -74,7 +96,7 @@ def pay_initiate():
     amount_kobo = plan['price_kes'] * 100
     reference = str(uuid.uuid4())
     
-    database.create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip)
+    database.create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id)
     
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
     payload = {
@@ -82,7 +104,14 @@ def pay_initiate():
         'amount': amount_kobo,
         'reference': reference,
         'callback_url': request.url_root.rstrip('/') + url_for('pay_callback'),
-        'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
+        'metadata': {
+            'plan_id': plan_id,
+            'mac': mac,
+            'ip': ip,
+            'phone': phone,
+            'reseller_id': reseller_id,
+            'router_id': router_id
+        }
     }
     
     try:
@@ -109,7 +138,28 @@ def process_successful_payment(reference):
         timestamp = int(time.time())
         mt_user = f"os_{clean_mac}_{timestamp}"
         
-        database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user)
+        # Determine router_id
+        router_id = tx.get('router_id')
+        try:
+            if router_id: router_id = int(router_id)
+        except ValueError:
+            router_id = None
+            
+        database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id)
+        
+        # Reseller commission processing
+        reseller_id = tx.get('reseller_id')
+        if reseller_id:
+            try:
+                reseller_id = int(reseller_id)
+                reseller = database.get_reseller_by_id(reseller_id)
+                if reseller:
+                    commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
+                    database.add_reseller_balance(reseller_id, commission)
+                    logger.info(f"Awarded commission of {commission} KES to reseller {reseller['name']} (ID: {reseller['id']})")
+            except Exception as e:
+                logger.error(f"Error processing reseller commission: {e}")
+                
         return plan
     return None
 
@@ -175,9 +225,17 @@ def error():
 # --- MikroTik Polling API ---
 
 @app.route('/api/pending-sessions')
-@require_poll_key
 def api_pending():
-    pending = database.get_pending_sessions()
+    poll_key = request.headers.get('X-Poll-Key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        # Fallback to shared poll key for backward compatibility
+        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            return jsonify({"error": "Forbidden"}), 403
+        pending = database.get_pending_sessions()
+    else:
+        pending = database.get_pending_sessions_for_router(router['id'])
+        
     result = []
     for s in pending:
         result.append({
@@ -191,9 +249,17 @@ def api_pending():
     return jsonify(result)
 
 @app.route('/api/next-session')
-@require_poll_key
 def api_next_session():
-    pending = database.get_pending_sessions()
+    poll_key = request.headers.get('X-Poll-Key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        # Fallback to shared poll key for backward compatibility
+        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            return "none", 403
+        pending = database.get_pending_sessions()
+    else:
+        pending = database.get_pending_sessions_for_router(router['id'])
+        
     if not pending:
         return "none", 200
     s = pending[0]
@@ -201,8 +267,17 @@ def api_next_session():
     return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}", 200
 
 @app.route('/api/session-activated', methods=['POST'])
-@require_poll_key
 def session_activated():
+    poll_key = request.headers.get('X-Poll-Key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        # Fallback to shared poll key for backward compatibility
+        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            return jsonify({"error": "Forbidden"}), 403
+        logger.info("Session activated using shared POLL_SECRET_KEY")
+    else:
+        logger.info(f"Session activated for router: {router['name']} (ID: {router['id']})")
+        
     try:
         data = request.get_json(force=True, silent=True)
         if not data:
@@ -217,7 +292,28 @@ def session_activated():
     except Exception as e:
         logger.error(f"Session activated error: {e}")
         return jsonify({'error': str(e)}), 400
+
+# --- Reseller Portal ---
+
+@app.route('/reseller/<code>')
+def reseller_portal(code):
+    reseller = database.get_reseller_by_code(code)
+    if not reseller:
+        return render_template('error.html')
         
+    stats = database.get_reseller_stats(reseller['id'])
+    reseller_stats = {
+        'name': reseller['name'],
+        'commission_percent': reseller['commission_percent'],
+        'balance': reseller['balance_kes'],
+        'sales_count': stats['sales_count'],
+        'total_commission_earned': stats['total_commission_earned'],
+        'referral_code': reseller['referral_code'],
+        'referral_link': f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
+    }
+    
+    return render_template('reseller_portal.html', reseller=reseller_stats)
+
 # --- Admin ---
 
 @app.route('/admin')
@@ -257,5 +353,96 @@ def admin():
             
     return render_template('admin.html', stats=stats, sessions=active_view)
 
+@app.route('/admin/routers')
+@require_admin_auth
+def admin_routers():
+    routers = database.get_all_routers()
+    return render_template('admin_routers.html', routers=routers)
+
+@app.route('/admin/routers/new', methods=['POST'])
+@require_admin_auth
+def admin_routers_new():
+    name = request.form.get('name')
+    location = request.form.get('location')
+    if not name or not location:
+        flash("Name and location are required.")
+        return redirect(url_for('admin_routers'))
+    poll_key = str(uuid.uuid4())
+    database.create_router(name, location, poll_key)
+    flash(f"Router '{name}' created successfully.")
+    return redirect(url_for('admin_routers'))
+
+@app.route('/admin/resellers')
+@require_admin_auth
+def admin_resellers():
+    resellers = database.get_all_resellers()
+    return render_template('admin_resellers.html', resellers=resellers)
+
+@app.route('/admin/resellers/new', methods=['POST'])
+@require_admin_auth
+def admin_resellers_new():
+    name = request.form.get('name')
+    phone = request.form.get('phone')
+    email = request.form.get('email') or f"{phone}@reseller.onspot.com"
+    commission = request.form.get('commission_percent', 10)
+    if not name or not phone:
+        flash("Name and phone are required.")
+        return redirect(url_for('admin_resellers'))
+    try:
+        commission = int(commission)
+    except ValueError:
+        commission = 10
+    database.create_reseller(name, phone, email, commission)
+    flash(f"Reseller '{name}' created successfully.")
+    return redirect(url_for('admin_resellers'))
+
+@app.route('/admin/resellers/payout', methods=['POST'])
+@require_admin_auth
+def admin_resellers_payout():
+    reseller_id = request.form.get('reseller_id')
+    if not reseller_id:
+        flash("Reseller ID is required.")
+        return redirect(url_for('admin_resellers'))
+    try:
+        reseller_id = int(reseller_id)
+        success = database.record_reseller_payout(reseller_id)
+        if success:
+            flash("Payout processed successfully. Balance reset to 0.")
+        else:
+            flash("Payout failed. Reseller not found or balance is already 0.")
+    except Exception as e:
+        logger.error(f"Payout exception: {e}")
+        flash(f"Payout failed: {e}")
+    return redirect(url_for('admin_resellers'))
+
+# --- Scheduler ---
+from apscheduler.schedulers.background import BackgroundScheduler
+import atexit
+
+def expire_sessions():
+    """Mark sessions as expired when their expires_at has passed."""
+    logger.info("Scheduler Job: Checking for expired sessions...")
+    database.expire_old_sessions()
+
+def cleanup_old_records():
+    """Delete transactions and sessions older than 30 days."""
+    logger.info("Scheduler Job: Running old records cleanup...")
+    database.cleanup_old_records()
+
+scheduler = BackgroundScheduler()
+scheduler.add_job(expire_sessions, 'interval', minutes=5)
+scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
+
+# Safety guard to prevent double startup in debug mode
+is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
+if not app.debug or is_reloader:
+    if not scheduler.running:
+        scheduler.start()
+        logger.info("APScheduler Background Scheduler started successfully.")
+    atexit.register(lambda: scheduler.shutdown())
+
 if __name__ == '__main__':
+    if not scheduler.running:
+        scheduler.start()
+        logger.info("APScheduler Background Scheduler started in main process.")
     app.run(host='0.0.0.0', port=5000, debug=True)

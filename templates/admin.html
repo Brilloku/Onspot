@@ -10,13 +10,49 @@
 <body>
     <div class="container admin-container" style="padding-top: 2rem; padding-bottom: 4rem;">
         <!-- Header -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
             <div class="logo-container" style="padding: 0.5rem 1.5rem; margin: 0;">
                 <span class="logo-text" style="font-size: 1.5rem;"><span class="on">On</span><span class="spot">spot</span> <span style="font-weight: 300; opacity: 0.5;">Pro</span></span>
             </div>
             <div style="display: flex; gap: 1.5rem; align-items: center;">
                 <span style="font-size: 0.875rem; color: var(--accent);"><span class="pulse" style="display: inline-block; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; margin-right: 6px;"></span>System Online</span>
                 <a href="{{ url_for('admin') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(255,255,255,0.1); color: white;">Refresh</a>
+            </div>
+        </div>
+
+        <!-- Admin Navigation Links -->
+        <div class="admin-nav">
+            <a href="{{ url_for('admin') }}" class="admin-nav-link active">Dashboard</a>
+            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Manage Routers</a>
+            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Manage Resellers</a>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+          {% if messages %}
+            {% for message in messages %}
+              <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+                {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <!-- Session Health Badges Section -->
+        <div class="glass mb-8" style="padding: 1.5rem;">
+            <h3 style="margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Session Health Status</h3>
+            <div style="display: flex; gap: 1.5rem; flex-wrap: wrap;">
+                <div>
+                    <span class="badge badge-success">{{ stats.session_health.active_count or 0 }}</span>
+                    <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 0.5rem;">Active Sessions</span>
+                </div>
+                <div>
+                    <span class="badge badge-warning">{{ stats.session_health.pending_count or 0 }}</span>
+                    <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 0.5rem;">Pending Activations</span>
+                </div>
+                <div>
+                    <span class="badge badge-danger">{{ stats.session_health.expired_count or 0 }}</span>
+                    <span style="font-size: 0.85rem; opacity: 0.7; margin-left: 0.5rem;">Expired Sessions</span>
+                </div>
             </div>
         </div>
 
@@ -38,6 +74,33 @@
                 <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.5;">Active Users</div>
                 <div class="stat-val">{{ sessions|length }}</div>
             </div>
+        </div>
+
+        <!-- Router Cards Section -->
+        <h3 style="margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600;">Router Status & Locations</h3>
+        <div class="grid grid-cols-4 mb-8">
+            {% for rc in stats.router_cards %}
+            <div class="glass" style="border-left: 4px solid #3b82f6; display: flex; flex-direction: column; justify-content: space-between; padding: 1.25rem;">
+                <div>
+                    <div style="font-weight: 700; font-size: 1rem; margin-bottom: 0.25rem;">{{ rc.name }}</div>
+                    <div style="font-size: 0.75rem; opacity: 0.5; text-transform: uppercase;">{{ rc.location or 'No Location' }}</div>
+                </div>
+                <div style="margin-top: 1rem; display: flex; justify-content: space-between; align-items: flex-end;">
+                    <div>
+                        <div style="font-size: 0.7rem; opacity: 0.5;">ACTIVE</div>
+                        <div style="font-size: 1.1rem; font-weight: 700; color: #3b82f6;">{{ rc.active_sessions }}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 0.7rem; opacity: 0.5;">TODAY</div>
+                        <div style="font-size: 1.1rem; font-weight: 700; color: var(--accent);">Ksh {{ rc.today_revenue }}</div>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="glass" style="grid-column: span 4; text-align: center; padding: 2rem; opacity: 0.5;">
+                No routers registered. <a href="{{ url_for('admin_routers') }}" style="color: var(--accent); text-decoration: underline;">Add one here</a>.
+            </div>
+            {% endfor %}
         </div>
 
         <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
@@ -125,6 +188,39 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+
+        <!-- Top Resellers Section -->
+        <div style="margin-top: 2.5rem;">
+            <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Top 5 Resellers (This Month)</h2>
+            <div class="glass" style="overflow: hidden; padding: 0;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Reseller Name</th>
+                            <th>Referral Code</th>
+                            <th>Sales Count</th>
+                            <th>Volume (KES)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for res in stats.top_resellers %}
+                        <tr>
+                            <td style="font-weight: 600;">{{ res.name }}</td>
+                            <td style="font-family: monospace;">{{ res.referral_code }}</td>
+                            <td><span style="font-size: 0.85rem; padding: 0.25rem 0.5rem; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-radius: 6px;">{{ res.sales_count }} sales</span></td>
+                            <td style="font-weight: 700; color: var(--accent);">Ksh {{ "{:,.0f}".format(res.total_sales_amount) }}</td>
+                            <td>
+                                <a href="{{ url_for('reseller_portal', code=res.referral_code) }}" target="_blank" class="btn-small btn-small-secondary" style="font-size: 0.75rem; padding: 0.3rem 0.6rem;">Portal</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" style="text-align: center; padding: 3rem; opacity: 0.3;">No reseller sales recorded this month. <a href="{{ url_for('admin_resellers') }}" style="color: var(--accent); text-decoration: underline;">Manage resellers</a>.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
