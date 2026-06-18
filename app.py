@@ -143,7 +143,7 @@ def pay_initiate():
             session['reference'] = reference
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
-            return redirect(url_for('pay_pending'))
+            return redirect(url_for('portal'))
         else:
             logger.error(f"Charge error: {data}")
             flash("Payment failed. Please check your phone number and try again.")
