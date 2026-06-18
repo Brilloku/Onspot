@@ -15,7 +15,7 @@
           {% endif %}
         {% endwith %}
 
-        <form method="POST">
+        <form method="POST" action="{{ url_for('admin_login') }}">
             <div class="form-group mb-8">
                 <label>Password</label>
                 <input type="password" name="password" class="form-control" required>

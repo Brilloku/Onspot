@@ -16,6 +16,7 @@ import json
 
 app = Flask(__name__)
 app.config.from_object(Config)
+app.secret_key = Config.SECRET_KEY
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -35,16 +36,33 @@ def require_poll_key(f):
         return f(*args, **kwargs)
     return decorated_function
 
-def require_admin_auth(f):
+def require_admin_session(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        auth = request.authorization
-        if not auth or not (auth.password == Config.ADMIN_PASSWORD):
-            return ('Unauthorized', 401, {'WWW-Authenticate': 'Basic realm="Login Required"'})
+        if not session.get('admin_logged_in'):
+            return redirect(url_for('admin_login'))
         return f(*args, **kwargs)
     return decorated_function
 
 # --- Routes ---
+
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+    if session.get('admin_logged_in'):
+        return redirect(url_for('admin'))
+    if request.method == 'POST':
+        password = request.form.get('password', '')
+        if password == Config.ADMIN_PASSWORD:
+            session['admin_logged_in'] = True
+            session.permanent = True
+            return redirect(url_for('admin'))
+        flash('Incorrect password. Please try again.')
+    return render_template('admin_login.html')
+
+@app.route('/admin/logout')
+def admin_logout():
+    session.pop('admin_logged_in', None)
+    return redirect(url_for('admin_login'))
 
 @app.route('/')
 def portal():
@@ -328,7 +346,7 @@ def reseller_portal(code):
 # --- Admin ---
 
 @app.route('/admin')
-@require_admin_auth
+@require_admin_session
 def admin():
     stats = database.get_dashboard_stats()
     active = database.get_active_sessions()
@@ -365,13 +383,13 @@ def admin():
     return render_template('admin.html', stats=stats, sessions=active_view)
 
 @app.route('/admin/routers')
-@require_admin_auth
+@require_admin_session
 def admin_routers():
     routers = database.get_all_routers()
     return render_template('admin_routers.html', routers=routers)
 
 @app.route('/admin/routers/new', methods=['POST'])
-@require_admin_auth
+@require_admin_session
 def admin_routers_new():
     name = request.form.get('name')
     location = request.form.get('location')
@@ -384,13 +402,13 @@ def admin_routers_new():
     return redirect(url_for('admin_routers'))
 
 @app.route('/admin/resellers')
-@require_admin_auth
+@require_admin_session
 def admin_resellers():
     resellers = database.get_all_resellers()
     return render_template('admin_resellers.html', resellers=resellers)
 
 @app.route('/admin/resellers/new', methods=['POST'])
-@require_admin_auth
+@require_admin_session
 def admin_resellers_new():
     name = request.form.get('name')
     phone = request.form.get('phone')
@@ -408,7 +426,7 @@ def admin_resellers_new():
     return redirect(url_for('admin_resellers'))
 
 @app.route('/admin/resellers/payout', methods=['POST'])
-@require_admin_auth
+@require_admin_session
 def admin_resellers_payout():
     reseller_id = request.form.get('reseller_id')
     if not reseller_id:
@@ -434,6 +452,11 @@ def setup_router_config():
 :put "Starting Onspot setup..."
 
 /ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
+
+:do {
+    /interface wireless set [find] ssid="Onspot Wifi" disabled=no
+    :put "WiFi name set to: Onspot Wifi"
+} on-error={ :put "No wireless interfaces found, skipping SSID set" }
 
 :local lanInterface "bridge"
 
@@ -521,12 +544,105 @@ def setup_poller():
 
 @app.route('/setup/login.html')
 def setup_login_html():
-    html = '''<html>
+    html = '''<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta http-equiv="refresh" content="0; url=https://onspot-3hq4.onrender.com/?ip=$(ip)&mac=$(mac)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onspot WiFi</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Outfit", sans-serif;
+      background: #0a1a14;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.18;
+      pointer-events: none;
+    }
+    .blob-1 { width: 340px; height: 340px; background: #1D9E75; top: -80px; left: -80px; }
+    .blob-2 { width: 260px; height: 260px; background: #0e7a5a; bottom: -60px; right: -60px; }
+    .card {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 2.5rem 2rem;
+      animation: fadeUp 0.6s ease both;
+    }
+    .logo-ring {
+      width: 90px;
+      height: 90px;
+      margin: 0 auto 1.75rem;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1D9E75, #0e5c44);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 40px rgba(29,158,117,0.45);
+      animation: pulse-ring 2s ease-in-out infinite;
+    }
+    .logo-ring svg { width: 44px; height: 44px; fill: #fff; }
+    h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 0.35rem; }
+    h1 span { color: #1D9E75; }
+    .tagline { font-size: 0.95rem; opacity: 0.5; font-weight: 300; margin-bottom: 2.25rem; }
+    .dots { display: flex; gap: 8px; justify-content: center; margin-bottom: 1.25rem; }
+    .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: #1D9E75;
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.2s; }
+    .dot:nth-child(3) { animation-delay: 0.4s; }
+    .status-text { font-size: 0.82rem; opacity: 0.4; letter-spacing: 0.5px; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 30px rgba(29,158,117,0.35); }
+      50%       { box-shadow: 0 0 55px rgba(29,158,117,0.65); }
+    }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+      40%            { transform: scale(1.15); opacity: 1; }
+    }
+  </style>
 </head>
 <body>
-  <p>Redirecting...</p>
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="card">
+    <div class="logo-ring">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/>
+      </svg>
+    </div>
+    <h1>Onspot <span>WiFi</span></h1>
+    <p class="tagline">Fast &amp; affordable internet access</p>
+    <div class="dots">
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>
+    <p class="status-text">CONNECTING YOU NOW&hellip;</p>
+  </div>
+  <script>
+    setTimeout(function () {
+      window.location.href = "https://onspot-3hq4.onrender.com/?ip=$(ip)&mac=$(mac)";
+    }, 1500);
+  </script>
 </body>
 </html>'''
     return Response(html, mimetype='text/html')
