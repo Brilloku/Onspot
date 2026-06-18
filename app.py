@@ -98,13 +98,15 @@ def pay_initiate():
         flash("Invalid plan selected")
         return redirect(url_for('portal'))
     
-    # Format phone for Paystack — must be 07XXXXXXXX or 254XXXXXXXXX
-    if phone.startswith('0'):
-        phone_formatted = '254' + phone[1:]
-    elif phone.startswith('+'):
-        phone_formatted = phone[1:]
-    else:
+    # Format phone for Paystack M-Pesa — must be local format 07XXXXXXXX
+    if phone.startswith('+254'):
+        phone_formatted = '0' + phone[4:]
+    elif phone.startswith('254'):
+        phone_formatted = '0' + phone[3:]
+    elif phone.startswith('0'):
         phone_formatted = phone
+    else:
+        phone_formatted = '0' + phone  # fallback: prepend 0
     
     email = f"{phone_formatted}@onspot.local"
     reference = str(uuid.uuid4())
@@ -119,6 +121,7 @@ def pay_initiate():
     payload = {
         'email': email,
         'amount': amount_kobo,
+        'currency': 'KES',
         'reference': reference,
         'mobile_money': {
             'phone': phone_formatted,
