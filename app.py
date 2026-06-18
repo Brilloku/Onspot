@@ -139,7 +139,7 @@ def pay_initiate():
         )
         data = resp.json()
         
-        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success']:
+        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success', 'pay_offline']:
             session['reference'] = reference
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
