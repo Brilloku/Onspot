@@ -1,6 +1,6 @@
 from database import get_db
 # pyrefly: ignore [missing-import]
-from flask import Flask, render_template, request, session, redirect, url_for, flash, jsonify
+from flask import Flask, render_template, request, session, redirect, url_for, flash, jsonify, Response
 import os
 import uuid
 import requests
@@ -425,6 +425,112 @@ def admin_resellers_payout():
         logger.error(f"Payout exception: {e}")
         flash(f"Payout failed: {e}")
     return redirect(url_for('admin_resellers'))
+
+# --- Setup / Auto-config Routes ---
+
+@app.route('/setup/router-config.rsc')
+def setup_router_config():
+    script = '''# Onspot Auto-Setup Script
+:put "Starting Onspot setup..."
+
+/ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
+
+:local lanInterface "bridge"
+
+:do {
+    /ip dhcp-server network set [find] dns-server=192.168.88.1
+} on-error={}
+
+/ip hotspot remove [find]
+/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
+
+:local dhcpPool ""
+:do {
+    :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
+} on-error={}
+
+:if ($dhcpPool != "") do={
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
+} else={
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
+}
+:put "Hotspot server created"
+
+/ip hotspot walled-garden ip remove [find]
+/ip hotspot walled-garden ip add protocol=udp dst-port=53 action=accept comment="DNS UDP"
+/ip hotspot walled-garden ip add protocol=tcp dst-port=53 action=accept comment="DNS TCP"
+/ip hotspot walled-garden ip add dst-address=216.24.57.0/24 action=accept comment="Render origin"
+/ip hotspot walled-garden ip add dst-address=104.18.0.0/16 action=accept comment="Cloudflare - Render and Paystack"
+:put "Walled garden configured"
+
+/tool fetch url="https://onspot-3hq4.onrender.com/setup/login.html" dst-path=hotspot/login.html
+:delay 1
+:put "Login page installed"
+
+/tool fetch url="https://onspot-3hq4.onrender.com/setup/poller.rsc" dst-path=onspot-poller.rsc
+:delay 1
+/import file-name=onspot-poller.rsc
+:delay 1
+/file remove [find name=onspot-poller.rsc]
+
+:put "Onspot setup complete! Connect a device to test."
+'''
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/poller.rsc')
+def setup_poller():
+    script = '''/system script remove [find name="poll-onspot"]
+/system script add name="poll-onspot" source={
+    :local appUrl "https://onspot-3hq4.onrender.com";
+    :local pollKey "poll-secret";
+    :do {
+        :local response [/tool fetch url=($appUrl . "/api/next-session") http-method=get http-header-field="X-Poll-Key: $pollKey" output=user as-value];
+        :local data ($response->"data");
+        :if ($data != "none" && [:len $data] > 3) do={
+            :local p1 [:find $data "|"];
+            :local sid [:tonum [:pick $data 0 $p1]];
+            :local rest1 [:pick $data ($p1 + 1) [:len $data]];
+            :local p2 [:find $rest1 "|"];
+            :local mac [:pick $rest1 0 $p2];
+            :local rest2 [:pick $rest1 ($p2 + 1) [:len $rest1]];
+            :local p3 [:find $rest2 "|"];
+            :local user [:pick $rest2 0 $p3];
+            :local durStr [:pick $rest2 ($p3 + 1) [:len $rest2]];
+            :local dur [:tonum $durStr];
+            :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
+            :if ($mac != "" && $dur != 0) do={
+                :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
+                :do {
+                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
+                    :log info ("Onspot: User added " . $mac);
+                    /ip hotspot host remove [find mac-address=$mac]
+                } on-error={ :log error ("Onspot: Failed to add " . $mac) }
+                :local postData ("{\\"session_id\\":" . $sid . "}");
+                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
+            } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }
+        }
+    } on-error={ :log error "Onspot: Polling error" }
+}
+/system scheduler remove [find name="onspot-poller"]
+/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test
+:put "Poller installed and scheduled"
+'''
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/login.html')
+def setup_login_html():
+    html = '''<html>
+<head>
+  <meta http-equiv="refresh" content="0; url=https://onspot-3hq4.onrender.com/?ip=$(ip)&mac=$(mac)">
+</head>
+<body>
+  <p>Redirecting...</p>
+</body>
+</html>'''
+    return Response(html, mimetype='text/html')
+
 
 # --- Scheduler ---
 from apscheduler.schedulers.background import BackgroundScheduler
