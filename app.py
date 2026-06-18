@@ -98,15 +98,15 @@ def pay_initiate():
         flash("Invalid plan selected")
         return redirect(url_for('portal'))
     
-    # Format phone for Paystack M-Pesa — must be local format 07XXXXXXXX
-    if phone.startswith('+254'):
-        phone_formatted = '0' + phone[4:]
-    elif phone.startswith('254'):
-        phone_formatted = '0' + phone[3:]
-    elif phone.startswith('0'):
+    # Format phone for Paystack M-Pesa charge — must include + prefix
+    if phone.startswith('0'):
+        phone_formatted = '+254' + phone[1:]
+    elif phone.startswith('+'):
         phone_formatted = phone
+    elif phone.startswith('254'):
+        phone_formatted = '+' + phone
     else:
-        phone_formatted = '0' + phone  # fallback: prepend 0
+        phone_formatted = '+254' + phone
     
     email = f"{phone_formatted}@onspot.local"
     reference = str(uuid.uuid4())
@@ -127,12 +127,7 @@ def pay_initiate():
             'phone': phone_formatted,
             'provider': 'mpesa'
         },
-        'metadata': {
-            'plan_id': plan_id,
-            'mac': mac,
-            'ip': ip,
-            'phone': phone
-        }
+        'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
     }
     
     try:
