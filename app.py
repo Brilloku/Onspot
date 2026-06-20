@@ -208,9 +208,11 @@ def pay_callback():
                 
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
+            session.pop('reference', None)
             return redirect(url_for('success'))
         else:
             database.update_transaction_status(reference, 'failed')
+            session.pop('reference', None)
     except Exception as e:
         logger.error(f"Verify Exception: {e}")
         
@@ -248,6 +250,23 @@ def success():
 @app.route('/error')
 def error():
     return render_template('error.html')
+
+@app.route('/api/payment-status')
+def api_payment_status():
+    reference = session.get('reference')
+    if not reference:
+        return jsonify({'status': 'not_found'})
+    
+    tx = database.get_transaction_by_reference(reference)
+    if not tx:
+        return jsonify({'status': 'not_found'})
+        
+    return jsonify({'status': tx['status']})
+
+@app.route('/pay/cancel', methods=['POST'])
+def pay_cancel():
+    session.pop('reference', None)
+    return redirect(url_for('portal'))
 
 # --- MikroTik Polling API ---
 

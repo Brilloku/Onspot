@@ -30,6 +30,62 @@
           {% endif %}
         {% endwith %}
 
+        {% if session.get('reference') %}
+        <div class="plan-card" style="text-align: center; padding: 3rem 2rem;">
+            <div class="logo-ring" style="width: 70px; height: 70px; margin: 0 auto 1.5rem; background: linear-gradient(135deg, #1D9E75, #0e5c44); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 30px rgba(29,158,117,0.4);">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width: 34px; height: 34px; fill: #fff;">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/>
+                </svg>
+            </div>
+            <h3 style="margin-bottom: 1rem; font-size: 1.5rem;">Awaiting Payment</h3>
+            <p style="opacity: 0.7; margin-bottom: 2rem; font-size: 0.9rem;">Please check your phone for the M-Pesa prompt and enter your PIN to complete the transaction.</p>
+            
+            <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 2rem;">
+              <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite;"></div>
+              <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite 0.2s;"></div>
+              <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite 0.4s;"></div>
+            </div>
+            
+            <style>
+              @keyframes bounce { 
+                0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; } 
+                40% { transform: scale(1.15); opacity: 1; } 
+              }
+            </style>
+            
+            <script>
+                let pollCount = 0;
+                const maxPolls = 60; // 3 minutes at 3s intervals
+                
+                const pollInterval = setInterval(() => {
+                    pollCount++;
+                    if (pollCount > maxPolls) {
+                        clearInterval(pollInterval);
+                        window.location.href = "{{ url_for('portal') }}"; // Timeout, just reload
+                        return;
+                    }
+                    
+                    fetch('{{ url_for("api_payment_status") }}')
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.status === 'success') {
+                                clearInterval(pollInterval);
+                                window.location.href = "{{ url_for('pay_callback', reference=session.get('reference')) }}";
+                            } else if (data.status === 'failed' || data.status === 'not_found') {
+                                clearInterval(pollInterval);
+                                // The callback route will handle clearing and error redirect
+                                window.location.href = "{{ url_for('pay_callback', reference=session.get('reference')) }}";
+                            }
+                        })
+                        .catch(err => console.error("Polling error:", err));
+                }, 3000);
+            </script>
+            
+            <form action="{{ url_for('pay_cancel') }}" method="POST">
+                <button type="submit" style="background: transparent; border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0.6rem 1.2rem; border-radius: 8px; cursor: pointer; font-size: 0.9rem; transition: background 0.3s;">Cancel Payment</button>
+            </form>
+        </div>
+        {% else %}
         <div class="plan-grid">
             {% for plan in plans %}
             <div class="plan-card">
@@ -50,6 +106,7 @@
             </div>
             {% endfor %}
         </div>
+        {% endif %}
 
         <footer style="margin-top: 3rem; text-align: center; font-size: 0.75rem; opacity: 0.4;">
             &copy; 2026 Onspot WiFi Management
