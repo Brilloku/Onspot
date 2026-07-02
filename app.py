@@ -64,6 +64,10 @@ def admin_logout():
     session.pop('admin_logged_in', None)
     return redirect(url_for('admin_login'))
 
+@app.route('/landing')
+def landing():
+    return render_template('landing.html')
+
 @app.route('/')
 def portal():
     ip = request.args.get('ip')
