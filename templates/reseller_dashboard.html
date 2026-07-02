@@ -1,0 +1,588 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Reseller Dashboard — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* --- Dashboard layout --- */
+    .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    .tier-badge {
+        display: inline-flex;
+        align-items: center;
+        background: rgba(42, 191, 142, 0.15);
+        color: var(--brand-accent);
+        border: 1px solid rgba(42, 191, 142, 0.3);
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 4px 10px;
+        border-radius: 20px;
+        margin-left: 8px;
+    }
+
+    /* --- Stats Grid --- */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 1.25rem;
+        margin-bottom: 2.5rem;
+    }
+
+    .stat-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+    }
+
+    .stat-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: var(--radius-md);
+        background: rgba(29, 158, 117, 0.1);
+        color: var(--brand-accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+    }
+
+    .stat-val {
+        font-size: 24px;
+        font-weight: 700;
+        color: #fff;
+        margin-top: 2px;
+    }
+
+    .stat-lbl {
+        font-size: 12px;
+        color: var(--text-secondary);
+        font-weight: 500;
+    }
+
+    /* --- Sections layout --- */
+    .sections-grid {
+        display: grid;
+        grid-template-columns: 1.6fr 1fr;
+        gap: 2rem;
+        margin-bottom: 2.5rem;
+    }
+
+    @media (max-width: 900px) {
+        .sections-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .section-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 1.25rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    /* --- Router Cards --- */
+    .routers-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .router-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.25rem 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
+    .router-info {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .router-name {
+        font-weight: 600;
+        color: #fff;
+        font-size: 15px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
+    .status-dot.online {
+        background-color: var(--brand-accent);
+        box-shadow: 0 0 8px var(--brand-accent);
+    }
+
+    .status-dot.offline {
+        background-color: #ef4444;
+        box-shadow: 0 0 8px #ef4444;
+    }
+
+    .router-loc {
+        font-size: 12px;
+        color: var(--text-secondary);
+    }
+
+    .router-stats {
+        display: flex;
+        gap: 1.5rem;
+    }
+
+    .router-stat-box {
+        text-align: right;
+    }
+
+    .router-stat-val {
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+    }
+
+    .router-stat-lbl {
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
+    /* --- Upgrades Banner --- */
+    .upgrade-banner {
+        background: linear-gradient(90deg, rgba(8, 80, 65, 0.4), rgba(29, 158, 117, 0.2));
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        margin-bottom: 2.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
+    /* --- Modal popup style --- */
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 1rem;
+    }
+
+    .modal.active {
+        display: flex;
+    }
+
+    .modal-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        width: 100%;
+        max-width: 540px;
+        padding: 2rem;
+        position: relative;
+    }
+
+    .close-btn {
+        position: absolute;
+        top: 1.25rem;
+        right: 1.25rem;
+        font-size: 20px;
+        color: var(--text-secondary);
+        background: none;
+        border: none;
+        cursor: pointer;
+        transition: color 0.2s;
+    }
+
+    .close-btn:hover {
+        color: #fff;
+    }
+
+    /* --- Table styling --- */
+    .table-container {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+    }
+
+    .tx-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 13.5px;
+    }
+
+    .tx-table th {
+        background: var(--bg-surface);
+        padding: 1rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .tx-table td {
+        padding: 1rem;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-primary);
+    }
+
+    .tx-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .badge {
+        display: inline-block;
+        padding: 2px 6px;
+        font-size: 11px;
+        font-weight: 500;
+        border-radius: 4px;
+    }
+
+    .badge-success {
+        background: rgba(42, 191, 142, 0.15);
+        color: var(--brand-accent);
+    }
+
+    .badge-pending {
+        background: rgba(245, 158, 11, 0.15);
+        color: #f59e0b;
+    }
+
+    .badge-failed {
+        background: rgba(239, 68, 68, 0.15);
+        color: #f87171;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-header">
+    <div>
+        <h1 style="font-size: 24px; font-weight: 700; color: #fff;">
+            {{ reseller.business_name }} 
+            <span class="tier-badge">{{ reseller.tier }}</span>
+        </h1>
+        <p style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">
+            Owner: {{ reseller.name }} | Phone: {{ reseller.phone }}
+        </p>
+    </div>
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="btn btn-outline" onclick="copyRefLink()" style="font-size: 13px;">
+            <i class="ti ti-link"></i> Copy Ref Link
+        </button>
+        <input type="hidden" id="refLink" value="{{ referral_link }}">
+    </div>
+</div>
+
+<div id="copyAlert" style="display:none; background: rgba(42, 191, 142, 0.15); border: 1px solid var(--brand); color: var(--brand-accent); padding: 10px 15px; border-radius: var(--radius-md); margin-bottom: 1.5rem; font-size: 13px;">
+    <i class="ti ti-check"></i> Referral link copied successfully!
+</div>
+
+<!-- Stats Row -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon"><i class="ti ti-calendar-event"></i></div>
+        <div>
+            <div class="stat-lbl">Today's Revenue</div>
+            <div class="stat-val">Ksh {{ stats.today_revenue }}</div>
+        </div>
+    </div>
+    
+    <div class="stat-card">
+        <div class="stat-icon"><i class="ti ti-calendar-stats"></i></div>
+        <div>
+            <div class="stat-lbl">Weekly Revenue</div>
+            <div class="stat-val">Ksh {{ stats.week_revenue }}</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon"><i class="ti ti-coins"></i></div>
+        <div>
+            <div class="stat-lbl">Total Revenue</div>
+            <div class="stat-val">Ksh {{ stats.total_revenue }}</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon"><i class="ti ti-wifi"></i></div>
+        <div>
+            <div class="stat-lbl">Active Sessions</div>
+            <div class="stat-val">{{ stats.active_sessions_count }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Upgrade Banner -->
+{% if reseller.tier == 'starter' %}
+<div class="upgrade-banner">
+    <div>
+        <h4 style="font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 4px;">Upgrade your account</h4>
+        <p style="font-size: 13px; color: var(--text-secondary);">
+            You're currently on the free plan (15% per transaction). Upgrade to the Growth plan to keep 92% of your revenue (8% fee).
+        </p>
+    </div>
+    <a href="https://wa.me/254712345678?text=Hi%20Onspot,%20I'd%20like%20to%20upgrade%20my%20reseller%20account%20to%20Growth%20plan." target="_blank" class="btn btn-brand" style="background:#25D366;">
+        <i class="ti ti-brand-whatsapp"></i> Chat on WhatsApp
+    </a>
+</div>
+{% endif %}
+
+<!-- Split Sections -->
+<div class="sections-grid">
+    <!-- Left: Routers List -->
+    <div>
+        <div class="section-title">
+            <span>Your Hotspot Routers</span>
+            <button class="btn btn-brand" onclick="openAddRouterModal()" style="font-size: 12px; padding: 6px 12px;">
+                <i class="ti ti-plus"></i> Add Router
+            </button>
+        </div>
+
+        <div class="routers-list" id="routersList">
+            {% for r in routers %}
+            <div class="router-card" id="router-{{ r.id }}">
+                <div class="router-info">
+                    <div class="router-name">
+                        <span class="status-dot {% if r.status == 'online' %}online{% else %}offline{% endif %}" title="{{ r.status | capitalize }}"></span>
+                        {{ r.name }}
+                    </div>
+                    <div class="router-loc"><i class="ti ti-map-pin"></i> {{ r.location }}</div>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:1.5rem;">
+                    <div class="router-stats">
+                        <div class="router-stat-box">
+                            <div class="router-stat-val">{{ r.active_sessions_count }}</div>
+                            <div class="router-stat-lbl">Active</div>
+                        </div>
+                        <div class="router-stat-box">
+                            <div class="router-stat-val">Ksh {{ r.revenue }}</div>
+                            <div class="router-stat-lbl">Revenue</div>
+                        </div>
+                    </div>
+                    
+                    <button class="btn btn-outline" onclick="showSetupCommand('{{ r.id }}', '{{ r.name }}')" style="font-size: 12px; padding: 6px 10px;">
+                        <i class="ti ti-terminal-2"></i> Setup
+                    </button>
+                </div>
+            </div>
+            {% else %}
+            <div class="card" style="text-align: center; padding: 3rem; border-style: dashed;">
+                <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 1rem;">No routers configured yet.</p>
+                <button class="btn btn-brand" onclick="openAddRouterModal()">
+                    <i class="ti ti-plus"></i> Configure first router
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Right: Recent Activity -->
+    <div>
+        <div class="section-title">Recent Transactions</div>
+        <div class="table-container">
+            <table class="tx-table">
+                <thead>
+                    <tr>
+                        <th>Plan</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                    <tr>
+                        <td>
+                            <div style="font-weight: 500;">{{ tx.plan_name }}</div>
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}</div>
+                        </td>
+                        <td>Ksh {{ tx.amount_kes }}</td>
+                        <td>
+                            <span class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
+                                {{ tx.status | capitalize }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="3" style="text-align:center; padding: 2rem; color: var(--text-secondary);">
+                            No transactions recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Add Router -->
+<div class="modal" id="addRouterModal">
+    <div class="modal-card">
+        <button class="close-btn" onclick="closeAddRouterModal()">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1.5rem;">Add Hotspot Router</h3>
+        
+        <form id="addRouterForm">
+            <div class="form-group">
+                <label for="new_router_name">Router Name</label>
+                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot" required>
+            </div>
+            <div class="form-group">
+                <label for="new_router_location">Location</label>
+                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza" required>
+            </div>
+            <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 1rem;">
+                Register Router <i class="ti ti-check"></i>
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Setup Command -->
+<div class="modal" id="setupCmdModal">
+    <div class="modal-card" style="max-width: 600px;">
+        <button class="close-btn" onclick="closeSetupCmdModal()">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router Setup Command</h3>
+        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1.5rem;">
+            Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.
+        </p>
+
+        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;" id="setupCmdBox">
+            Loading command...
+        </div>
+
+        <div style="display:flex; justify-content: flex-end; gap:10px;">
+            <button class="btn btn-outline" onclick="copySetupCmd()">
+                <i class="ti ti-copy"></i> Copy
+            </button>
+            <button class="btn btn-brand" onclick="closeSetupCmdModal()">
+                Done
+            </button>
+        </div>
+        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
+            <i class="ti ti-check"></i> Setup command copied to clipboard!
+        </div>
+    </div>
+</div>
+
+<script>
+    function copyRefLink() {
+        var copyText = document.getElementById("refLink").value;
+        navigator.clipboard.writeText(copyText);
+        var alertBox = document.getElementById("copyAlert");
+        alertBox.style.display = "block";
+        setTimeout(function() {
+            alertBox.style.display = "none";
+        }, 3000);
+    }
+
+    // Modal Add Router
+    function openAddRouterModal() {
+        document.getElementById("addRouterModal").classList.add("active");
+    }
+    function closeAddRouterModal() {
+        document.getElementById("addRouterModal").classList.remove("active");
+        document.getElementById("addRouterForm").reset();
+    }
+
+    // AJAX Form submission
+    document.getElementById("addRouterForm").addEventListener("submit", function(e) {
+        e.preventDefault();
+        var name = document.getElementById("new_router_name").value;
+        var loc = document.getElementById("new_router_location").value;
+
+        var formData = new FormData();
+        formData.append("name", name);
+        formData.append("location", loc);
+
+        fetch("{{ url_for('reseller_routers_add') }}", {
+            method: "POST",
+            body: formData
+        })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("Failed to add router");
+            }
+            return response.json();
+        })
+        .then(data => {
+            closeAddRouterModal();
+            // Refresh dashboard page to show the newly added router with setup instructions
+            window.location.reload();
+        })
+        .catch(err => {
+            alert("Error: " + err.message);
+        });
+    });
+
+    // Setup command display
+    function showSetupCommand(routerId, name) {
+        document.getElementById("setupModalTitle").innerText = "Configure Router: " + name;
+        document.getElementById("setupCmdBox").innerText = "Retrieving command...";
+        document.getElementById("setupCmdModal").classList.add("active");
+
+        fetch("/reseller/setup-command/" + routerId)
+        .then(res => res.json())
+        .then(data => {
+            if (data.setup_command) {
+                document.getElementById("setupCmdBox").innerText = data.setup_command;
+            } else {
+                document.getElementById("setupCmdBox").innerText = "Error fetching command.";
+            }
+        })
+        .catch(err => {
+            document.getElementById("setupCmdBox").innerText = "Error: " + err.message;
+        });
+    }
+
+    function closeSetupCmdModal() {
+        document.getElementById("setupCmdModal").classList.remove("active");
+        document.getElementById("cmdAlert").style.display = "none";
+    }
+
+    function copySetupCmd() {
+        var text = document.getElementById("setupCmdBox").innerText;
+        navigator.clipboard.writeText(text);
+        var alert = document.getElementById("cmdAlert");
+        alert.style.display = "block";
+        setTimeout(function() {
+            alert.style.display = "none";
+        }, 2000);
+    }
+</script>
+{% endblock %}

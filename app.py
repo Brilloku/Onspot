@@ -13,6 +13,7 @@ import database
 import hmac
 import hashlib
 import json
+from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -43,6 +44,14 @@ def require_admin_session(f):
             return redirect(url_for('admin_login'))
         return f(*args, **kwargs)
     return decorated_function
+
+def reseller_login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if 'reseller_id' not in session:
+            return redirect(url_for('reseller_login'))
+        return f(*args, **kwargs)
+    return decorated
 
 # --- Routes ---
 
@@ -119,6 +128,11 @@ def pay_initiate():
     reseller_id = session.get('reseller_id')
     router_id = session.get('router_id')
     
+    if reseller_id and not router_id:
+        routers = database.get_reseller_routers(reseller_id)
+        if routers:
+            router_id = routers[0]['id']
+            
     database.create_transaction(
         reference, plan['price_kes'], plan_id,
         phone, email, mac, ip,
@@ -306,15 +320,13 @@ def api_pending():
 @app.route('/api/next-session')
 def api_next_session():
     poll_key = request.headers.get('X-Poll-Key')
+    if not poll_key:
+        return "none", 403
     router = database.get_router_by_poll_key(poll_key)
     if not router:
-        # Fallback to shared poll key for backward compatibility
-        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
-            return "none", 403
-        pending = database.get_pending_sessions()
-    else:
-        pending = database.get_pending_sessions_for_router(router['id'])
-        
+        return "none", 403
+    database.update_router_last_seen(router['id'])
+    pending = database.get_pending_sessions_for_router(router['id'])
     if not pending:
         return "none", 200
     s = pending[0]
@@ -368,6 +380,216 @@ def reseller_portal(code):
     }
     
     return render_template('reseller_portal.html', reseller=reseller_stats)
+
+
+# --- Reseller Auth & Dashboard Routes ---
+
+@app.route('/reseller/signup', methods=['GET', 'POST'])
+def reseller_signup():
+    if 'reseller_id' in session:
+        return redirect(url_for('reseller_dashboard'))
+        
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        business_name = request.form.get('business_name', '').strip()
+        phone = request.form.get('phone', '').strip()
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
+        
+        if not name or not business_name or not phone or not password:
+            flash('All fields are required.')
+            return render_template('reseller_signup.html')
+            
+        cleaned_phone = database.clean_reseller_phone(phone)
+        if not cleaned_phone.isdigit() or len(cleaned_phone) not in [10, 11] or not (cleaned_phone.startswith('07') or cleaned_phone.startswith('01')):
+            flash('Invalid phone format. Please use 07XXXXXXXX format.')
+            return render_template('reseller_signup.html')
+            
+        if password != confirm_password:
+            flash('Passwords do not match.')
+            return render_template('reseller_signup.html')
+            
+        existing = database.get_reseller_by_phone(cleaned_phone)
+        if existing:
+            flash('This phone number is already registered.')
+            return render_template('reseller_signup.html')
+            
+        hashed_password = generate_password_hash(password)
+        reseller_id = database.create_reseller(name, cleaned_phone, business_name, hashed_password)
+        
+        session['reseller_id'] = reseller_id
+        return redirect(url_for('reseller_onboarding'))
+        
+    return render_template('reseller_signup.html')
+
+
+@app.route('/reseller/login', methods=['GET', 'POST'])
+def reseller_login():
+    if 'reseller_id' in session:
+        return redirect(url_for('reseller_dashboard'))
+        
+    if request.method == 'POST':
+        phone = request.form.get('phone', '').strip()
+        password = request.form.get('password', '')
+        
+        if not phone or not password:
+            flash('Phone and password are required.')
+            return render_template('reseller_login.html')
+            
+        reseller = database.get_reseller_by_phone(phone)
+        if reseller and reseller['password_hash'] and check_password_hash(reseller['password_hash'], password):
+            session['reseller_id'] = reseller['id']
+            return redirect(url_for('reseller_dashboard'))
+        else:
+            flash('Invalid phone or password.')
+            return render_template('reseller_login.html')
+            
+    return render_template('reseller_login.html')
+
+
+@app.route('/reseller/logout')
+def reseller_logout():
+    session.pop('reseller_id', None)
+    return redirect(url_for('reseller_login'))
+
+
+@app.route('/reseller/onboarding', methods=['GET', 'POST'])
+@reseller_login_required
+def reseller_onboarding():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+        
+    if reseller.get('onboarded'):
+        return redirect(url_for('reseller_dashboard'))
+        
+    step = request.args.get('step', '1')
+    router_info = None
+    
+    if request.method == 'POST':
+        # Step 2: Add first router
+        name = request.form.get('name', '').strip()
+        location = request.form.get('location', '').strip()
+        if not name or not location:
+            flash('Router name and location are required.')
+            return redirect(url_for('reseller_onboarding', step='2'))
+            
+        poll_key = str(uuid.uuid4())
+        router_id = database.create_router(name, location, poll_key)
+        
+        # Link router to reseller
+        conn = database.get_db()
+        cursor = conn.cursor()
+        cursor.execute('UPDATE routers SET reseller_id = %s WHERE id = %s', (reseller['id'], router_id))
+        conn.commit()
+        conn.close()
+        
+        # Store setup instructions for rendering
+        setup_command = (
+            f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+            f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+            f'/file remove [find name=onspot-setup.rsc]'
+        )
+        
+        session['onboarding_router_id'] = router_id
+        session['onboarding_poll_key'] = poll_key
+        session['onboarding_router_name'] = name
+        session['onboarding_setup_command'] = setup_command
+        
+        return redirect(url_for('reseller_onboarding', step='2_command'))
+        
+    if step == '2_command':
+        # Renders the setup command from session
+        router_info = {
+            'name': session.get('onboarding_router_name', 'MikroTik Router'),
+            'setup_command': session.get('onboarding_setup_command', '')
+        }
+        
+    elif step == '3':
+        # Mark as onboarded
+        database.mark_reseller_onboarded(reseller['id'])
+        
+    referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
+    return render_template('reseller_onboarding.html', step=step, reseller=reseller, referral_link=referral_link, router_info=router_info)
+
+
+@app.route('/reseller/dashboard')
+@reseller_login_required
+def reseller_dashboard():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+        
+    if not reseller.get('onboarded'):
+        return redirect(url_for('reseller_onboarding'))
+        
+    stats = database.get_reseller_stats(reseller['id'])
+    routers = database.get_reseller_routers(reseller['id'])
+    transactions = database.get_reseller_transactions(reseller['id'], limit=20)
+    
+    # Format transactions timestamps
+    for tx in transactions:
+        created_at = tx.get('created_at')
+        if created_at is not None and not isinstance(created_at, str):
+            tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
+            
+    referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
+    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, routers=routers, transactions=transactions, referral_link=referral_link)
+
+
+@app.route('/reseller/routers/add', methods=['POST'])
+@reseller_login_required
+def reseller_routers_add():
+    name = request.form.get('name', '').strip()
+    location = request.form.get('location', '').strip()
+    if not name or not location:
+        return jsonify({'error': 'Name and location are required.'}), 400
+        
+    poll_key = str(uuid.uuid4())
+    router_id = database.create_router(name, location, poll_key)
+    
+    # Link router to reseller
+    conn = database.get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE routers SET reseller_id = %s WHERE id = %s', (session['reseller_id'], router_id))
+    conn.commit()
+    conn.close()
+    
+    setup_command = (
+        f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+        f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+        f'/file remove [find name=onspot-setup.rsc]'
+    )
+    
+    return jsonify({
+        'id': router_id,
+        'name': name,
+        'location': location,
+        'status': 'offline',
+        'poll_key': poll_key,
+        'setup_command': setup_command
+    })
+
+
+@app.route('/reseller/setup-command/<int:router_id>')
+@reseller_login_required
+def reseller_setup_command(router_id):
+    conn = database.get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM routers WHERE id = %s AND reseller_id = %s', (router_id, session['reseller_id']))
+    router = cursor.fetchone()
+    conn.close()
+    
+    if not router:
+        return jsonify({'error': 'Router not found or access denied.'}), 403
+        
+    poll_key = router['poll_key']
+    setup_command = (
+        f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+        f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+        f'/file remove [find name=onspot-setup.rsc]'
+    )
+    return jsonify({'setup_command': setup_command})
 
 # --- Admin ---
 
@@ -474,35 +696,42 @@ def admin_resellers_payout():
 
 @app.route('/setup/router-config.rsc')
 def setup_router_config():
-    script = '''# Onspot Auto-Setup Script
+    poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+    
+    # Update router status and last_seen
+    router = database.get_router_by_poll_key(poll_key)
+    if router:
+        database.update_router_last_seen(router['id'])
+        
+    script = f'''# Onspot Auto-Setup Script
 :put "Starting Onspot setup..."
 
 /ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
 
-:do {
+:do {{
     /interface wireless set [find] ssid="Onspot Wifi" disabled=no
     :put "WiFi name set to: Onspot Wifi"
-} on-error={ :put "No wireless interfaces found, skipping SSID set" }
+}} on-error={{ :put "No wireless interfaces found, skipping SSID set" }}
 
 :local lanInterface "bridge"
 
-:do {
+:do {{
     /ip dhcp-server network set [find] dns-server=192.168.88.1
-} on-error={}
+}} on-error={{}}
 
 /ip hotspot remove [find]
 /ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 
 :local dhcpPool ""
-:do {
+:do {{
     :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
-} on-error={}
+}} on-error={{}}
 
-:if ($dhcpPool != "") do={
+:if ($dhcpPool != "") do={{
     /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
-} else={
+}} else={{
     /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
-}
+}}
 :put "Hotspot server created"
 
 /ip hotspot walled-garden ip remove [find]
@@ -516,7 +745,7 @@ def setup_router_config():
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="https://onspot-3hq4.onrender.com/setup/poller.rsc" dst-path=onspot-poller.rsc
+/tool fetch url="https://onspot-3hq4.onrender.com/setup/poller.rsc?key={poll_key}" dst-path=onspot-poller.rsc
 :delay 1
 /import file-name=onspot-poller.rsc
 :delay 1
@@ -529,14 +758,15 @@ def setup_router_config():
 
 @app.route('/setup/poller.rsc')
 def setup_poller():
-    script = '''/system script remove [find name="poll-onspot"]
-/system script add name="poll-onspot" source={
+    poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+    script = f'''/system script remove [find name="poll-onspot"]
+/system script add name="poll-onspot" source={{
     :local appUrl "https://onspot-3hq4.onrender.com";
-    :local pollKey "poll-secret";
-    :do {
+    :local pollKey "{poll_key}";
+    :do {{
         :local response [/tool fetch url=($appUrl . "/api/next-session") http-method=get http-header-field="X-Poll-Key: $pollKey" output=user as-value];
         :local data ($response->"data");
-        :if ($data != "none" && [:len $data] > 3) do={
+        :if ($data != "none" && [:len $data] > 3) do={{
             :local p1 [:find $data "|"];
             :local sid [:tonum [:pick $data 0 $p1]];
             :local rest1 [:pick $data ($p1 + 1) [:len $data]];
@@ -548,19 +778,19 @@ def setup_poller():
             :local durStr [:pick $rest2 ($p3 + 1) [:len $rest2]];
             :local dur [:tonum $durStr];
             :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
-            :if ($mac != "" && $dur != 0) do={
-                :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
-                :do {
+            :if ($mac != "" && $dur != 0) do={{
+                :do {{ /ip hotspot user remove [find mac-address=$mac] }} on-error={{}}
+                :do {{
                     /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
                     :log info ("Onspot: User added " . $mac);
                     /ip hotspot host remove [find mac-address=$mac]
-                } on-error={ :log error ("Onspot: Failed to add " . $mac) }
-                :local postData ("{\\"session_id\\":" . $sid . "}");
+                }} on-error={{ :log error ("Onspot: Failed to add " . $mac) }}
+                :local postData ("{{\\"session_id\\":" . $sid . "}}");
                 /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
-            } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }
-        }
-    } on-error={ :log error "Onspot: Polling error" }
-}
+            }} else={{ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }}
+        }}
+    }} on-error={{ :log error "Onspot: Polling error" }}
+}}
 /system scheduler remove [find name="onspot-poller"]
 /system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test
 :put "Poller installed and scheduled"
@@ -688,9 +918,15 @@ def cleanup_old_records():
     logger.info("Scheduler Job: Running old records cleanup...")
     database.cleanup_old_records()
 
+def check_router_status():
+    """Set routers to 'offline' if last_seen is older than 3 minutes."""
+    logger.info("Scheduler Job: Checking router status updates...")
+    database.set_inactive_routers_offline()
+
 scheduler = BackgroundScheduler()
 scheduler.add_job(expire_sessions, 'interval', minutes=5)
 scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
+scheduler.add_job(check_router_status, 'interval', minutes=2)
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'

@@ -91,6 +91,21 @@ def init_db():
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS router_id INTEGER REFERENCES routers(id)')
 
+    # Reseller custom additions
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS password_hash TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS business_name TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'active\'')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT \'starter\'')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE')
+
+    # Router custom additions
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'offline\'')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP')
+
+    # Session custom additions
+    cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
+
     cursor.execute('SELECT COUNT(*) FROM plans')
     if cursor.fetchone()[0] == 0:
         plans = [
@@ -155,11 +170,17 @@ def get_transaction_by_reference(reference):
 def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None):
     conn = get_db()
     cursor = conn.cursor()
+    
+    # Fetch reseller_id from transaction
+    cursor.execute('SELECT reseller_id FROM transactions WHERE id = %s', (transaction_id,))
+    row = cursor.fetchone()
+    reseller_id = row[0] if row else None
+    
     cursor.execute('''
         INSERT INTO sessions 
-        (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username, status, router_id)
-        VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s)
-    ''', (transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id))
+        (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username, status, router_id, reseller_id)
+        VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
+    ''', (transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id, reseller_id))
     conn.commit()
     conn.close()
 
@@ -264,16 +285,66 @@ def get_reseller_by_id(reseller_id):
     conn.close()
     return reseller
 
-def create_reseller(name, phone, email, commission_percent):
+def clean_reseller_phone(phone):
+    if not phone:
+        return ""
+    # Strip spaces and non-digits (except perhaps +)
+    phone = "".join(c for c in phone if c.isdigit() or c == '+')
+    if phone.startswith('+254'):
+        phone = '0' + phone[4:]
+    elif phone.startswith('254'):
+        phone = '0' + phone[3:]
+    elif phone.startswith('7') and len(phone) == 9:
+        phone = '0' + phone
+    return phone
+
+def create_reseller(name, phone, arg3=None, arg4=None):
     import uuid
     referral_code = str(uuid.uuid4())[:8]
+    
+    cleaned_phone = clean_reseller_phone(phone)
+    
+    # Distinguish call signatures:
+    # 1. create_reseller(name, phone, email, commission_percent) -> from admin
+    # 2. create_reseller(name, phone, business_name, password_hash) -> from signup
+    
+    email = None
+    commission_percent = 10
+    business_name = None
+    password_hash = None
+    onboarded = False
+    
+    is_admin_call = False
+    if arg4 is not None:
+        try:
+            if isinstance(arg4, int):
+                is_admin_call = True
+            elif isinstance(arg4, str) and not arg4.startswith('scrypt:') and not arg4.startswith('pbkdf2:'):
+                if arg4.isdigit():
+                    is_admin_call = True
+        except ValueError:
+            pass
+            
+    if is_admin_call or (arg4 is None and isinstance(arg3, str) and '@' in arg3):
+        # Admin call
+        email = arg3
+        commission_percent = int(arg4) if arg4 is not None else 10
+        onboarded = True  # Admin created resellers are considered onboarded or bypass wizard
+    else:
+        # Signup call
+        business_name = arg3
+        password_hash = arg4
+        email = f"{cleaned_phone}@reseller.onspot.com"
+        commission_percent = 10
+        onboarded = False
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO resellers (name, phone, email, referral_code, commission_percent, balance_kes)
-        VALUES (%s, %s, %s, %s, %s, 0)
+        INSERT INTO resellers (name, phone, email, referral_code, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
+        VALUES (%s, %s, %s, %s, %s, 0, %s, %s, 'starter', %s)
         RETURNING id
-    ''', (name, phone, email, referral_code, commission_percent))
+    ''', (name, cleaned_phone, email, referral_code, commission_percent, business_name, password_hash, onboarded))
     reseller_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
@@ -435,9 +506,38 @@ def get_dashboard_stats():
         'session_health': health
     }
 
+def get_reseller_by_phone(phone):
+    if not phone:
+        return None
+    cleaned_phone = clean_reseller_phone(phone)
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM resellers WHERE phone = %s', (cleaned_phone,))
+    reseller = cursor.fetchone()
+    conn.close()
+    return reseller
+
+def get_reseller_routers(reseller_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT 
+            r.*,
+            (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
+            (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
+        FROM routers r
+        WHERE r.reseller_id = %s
+        ORDER BY r.created_at DESC
+    ''', (reseller_id,))
+    routers = cursor.fetchall()
+    conn.close()
+    return routers
+
 def get_reseller_stats(reseller_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    
+    # Get basic reseller details + sales count + commission
     cursor.execute('''
         SELECT 
             r.*,
@@ -447,5 +547,101 @@ def get_reseller_stats(reseller_id):
         WHERE r.id = %s
     ''', (reseller_id,))
     stats = cursor.fetchone()
+    if not stats:
+        conn.close()
+        return None
+
+    # Get stats filtered to this reseller's routers
+    # Today revenue from success transactions on this reseller's routers
+    cursor.execute('''
+        SELECT COALESCE(SUM(t.amount_kes), 0) as today_revenue
+        FROM transactions t
+        JOIN routers r ON t.router_id = r.id
+        WHERE r.reseller_id = %s AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE
+    ''', (reseller_id,))
+    stats['today_revenue'] = cursor.fetchone()['today_revenue']
+
+    # Week revenue
+    cursor.execute('''
+        SELECT COALESCE(SUM(t.amount_kes), 0) as week_revenue
+        FROM transactions t
+        JOIN routers r ON t.router_id = r.id
+        WHERE r.reseller_id = %s AND t.status = 'success' AND t.created_at >= NOW() - INTERVAL '7 days'
+    ''', (reseller_id,))
+    stats['week_revenue'] = cursor.fetchone()['week_revenue']
+
+    # Total revenue
+    cursor.execute('''
+        SELECT COALESCE(SUM(t.amount_kes), 0) as total_revenue
+        FROM transactions t
+        JOIN routers r ON t.router_id = r.id
+        WHERE r.reseller_id = %s AND t.status = 'success'
+    ''', (reseller_id,))
+    stats['total_revenue'] = cursor.fetchone()['total_revenue']
+
+    # Active sessions count
+    cursor.execute('''
+        SELECT COUNT(*) as active_sessions_count
+        FROM sessions s
+        JOIN routers r ON s.router_id = r.id
+        WHERE r.reseller_id = %s AND s.status = 'active' AND s.expires_at > NOW()
+    ''', (reseller_id,))
+    stats['active_sessions_count'] = cursor.fetchone()['active_sessions_count']
+
+    # Total transactions count
+    cursor.execute('''
+        SELECT COUNT(*) as total_transactions_count
+        FROM transactions t
+        JOIN routers r ON t.router_id = r.id
+        WHERE r.reseller_id = %s
+    ''', (reseller_id,))
+    stats['total_transactions_count'] = cursor.fetchone()['total_transactions_count']
+
     conn.close()
     return stats
+
+def get_reseller_transactions(reseller_id, limit=20):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT t.*, p.name as plan_name 
+        FROM transactions t 
+        LEFT JOIN plans p ON t.plan_id = p.id 
+        JOIN routers r ON t.router_id = r.id
+        WHERE r.reseller_id = %s
+        ORDER BY t.created_at DESC 
+        LIMIT %s
+    ''', (reseller_id, limit))
+    transactions = cursor.fetchall()
+    conn.close()
+    return transactions
+
+def mark_reseller_onboarded(reseller_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE resellers SET onboarded = TRUE WHERE id = %s', (reseller_id,))
+    conn.commit()
+    conn.close()
+
+def update_router_last_seen(router_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE routers 
+        SET last_seen = NOW(), status = 'online' 
+        WHERE id = %s
+    ''', (router_id,))
+    conn.commit()
+    conn.close()
+
+def set_inactive_routers_offline():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE routers 
+        SET status = 'offline' 
+        WHERE last_seen < NOW() - INTERVAL '3 minutes' 
+        AND status = 'online'
+    ''')
+    conn.commit()
+    conn.close()

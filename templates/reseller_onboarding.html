@@ -1,0 +1,250 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Reseller Onboarding — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* --- Onboarding Steps UI --- */
+    .steps-indicator {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 3rem;
+        position: relative;
+        max-width: 600px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .steps-indicator::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: var(--border);
+        z-index: 1;
+        transform: translateY(-50%);
+    }
+
+    .step-node {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--bg-card);
+        border: 2px solid var(--border);
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        font-size: 14px;
+        position: relative;
+        z-index: 2;
+        transition: all 0.3s;
+    }
+
+    .step-node.active {
+        background: var(--brand-dark);
+        border-color: var(--brand);
+        color: #fff;
+        box-shadow: 0 0 15px rgba(29, 158, 117, 0.4);
+    }
+
+    .step-node.completed {
+        background: var(--brand);
+        border-color: var(--brand);
+        color: #fff;
+    }
+
+    .step-label {
+        position: absolute;
+        top: 45px;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        color: var(--text-secondary);
+    }
+    .step-node.active .step-label {
+        color: var(--brand-accent);
+    }
+
+    .setup-command-box {
+        background: #070e0c;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 1.25rem;
+        font-family: monospace;
+        font-size: 13px;
+        color: var(--brand-accent);
+        word-break: break-all;
+        user-select: all;
+        margin: 1.5rem 0;
+        position: relative;
+    }
+
+    .copy-success {
+        display: none;
+        color: var(--brand-accent);
+        font-size: 12px;
+        margin-top: 5px;
+        text-align: right;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 680px; margin: 0 auto;">
+
+    <!-- Steps Indicator -->
+    <div class="steps-indicator">
+        <div class="step-node {% if step == '1' %}active{% elif step in ['2', '2_command', '3'] %}completed{% endif %}">
+            1
+            <div class="step-label">Welcome</div>
+        </div>
+        <div class="step-node {% if step in ['2', '2_command'] %}active{% elif step == '3' %}completed{% endif %}">
+            2
+            <div class="step-label">Add Router</div>
+        </div>
+        <div class="step-node {% if step == '3' %}active{% endif %}">
+            3
+            <div class="step-label">Done</div>
+        </div>
+    </div>
+
+    <!-- Step Content -->
+    <div class="card" style="padding: 2.5rem;">
+        
+        <!-- STEP 1: Welcome & Referral Setup -->
+        {% if step == '1' %}
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Welcome to the Onspot Reseller Program!</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 1.5rem;">
+                As an Onspot Reseller, you earn a percentage of every transaction processed on your routers. You also get a referral link. Customers who connect via your link are tied to your account.
+            </p>
+
+            <div style="background: rgba(29, 158, 117, 0.05); border: 1px dashed var(--border); padding: 1.5rem; border-radius: var(--radius-lg); margin-bottom: 2rem;">
+                <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 0.5rem; color: var(--brand-accent);">Your Referral Link</h4>
+                <div style="display: flex; gap: 10px; align-items: center; margin-top: 0.75rem;">
+                    <input type="text" readonly value="{{ referral_link }}" id="refLink" class="form-control" style="font-family: monospace; font-size: 13px;">
+                    <button class="btn btn-brand" onclick="copyRefLink()" style="padding: 0.75rem 1.25rem;">
+                        <i class="ti ti-copy"></i> Copy
+                    </button>
+                </div>
+                <div id="copySuccess" class="copy-success"><i class="ti ti-check"></i> Link copied!</div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end;">
+                <a href="{{ url_for('reseller_onboarding', step='2') }}" class="btn btn-brand">
+                    Next: Add your first router <i class="ti ti-arrow-right"></i>
+                </a>
+            </div>
+
+        <!-- STEP 2: Add Router Form -->
+        {% elif step == '2' %}
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Add your first hotspot router</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
+                Let's register the MikroTik router you will use at your location. Once registered, you will get a setup command to run on your router.
+            </p>
+
+            <form action="{{ url_for('reseller_onboarding', step='2') }}" method="POST">
+                <div class="form-group">
+                    <label for="name">Router Name</label>
+                    <input type="text" id="name" name="name" class="form-control" placeholder="e.g. Cafe Main Router" required autofocus>
+                </div>
+
+                <div class="form-group">
+                    <label for="location">Location</label>
+                    <input type="text" id="location" name="location" class="form-control" placeholder="e.g. Westlands, Nairobi" required>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; margin-top: 2rem;">
+                    <a href="{{ url_for('reseller_onboarding', step='1') }}" class="btn btn-outline">
+                        <i class="ti ti-arrow-left"></i> Back
+                    </a>
+                    <button type="submit" class="btn btn-brand">
+                        Create Router <i class="ti ti-check"></i>
+                    </button>
+                </div>
+            </form>
+
+        <!-- STEP 2 Command: Setup script instructions -->
+        {% elif step == '2_command' %}
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Configure your router: {{ router_info.name }}</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 1.5rem;">
+                Copy and run this command inside your router terminal to auto-configure it with Onspot.
+            </p>
+
+            <div style="margin-bottom: 2rem;">
+                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.5rem;">Configuration Command</h4>
+                <div class="setup-command-box" id="cmdBox">{{ router_info.setup_command }}</div>
+                <div style="display: flex; justify-content: flex-end; margin-top: -0.75rem;">
+                    <button class="btn btn-outline" onclick="copyCmd()" style="padding: 5px 12px; font-size: 12px;">
+                        <i class="ti ti-copy"></i> Copy Command
+                    </button>
+                </div>
+                <div id="cmdCopySuccess" class="copy-success"><i class="ti ti-check"></i> Command copied!</div>
+            </div>
+
+            <div style="background: rgba(29, 158, 117, 0.03); border: 1px solid var(--border); padding: 1.25rem; border-radius: var(--radius-md); margin-bottom: 2rem;">
+                <h4 style="font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 0.75rem;"><i class="ti ti-info-circle"></i> Instructions</h4>
+                <ol style="margin-left: 1.25rem; font-size: 13.5px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 8px;">
+                    <li>Open <strong>Winbox</strong> and connect to your MikroTik router.</li>
+                    <li>Click on <strong>New Terminal</strong> from the left sidebar.</li>
+                    <li>Paste the copied command directly into the terminal window.</li>
+                    <li>Press <strong>Enter</strong> and wait for the "Onspot setup complete!" message.</li>
+                </ol>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end;">
+                <a href="{{ url_for('reseller_onboarding', step='3') }}" class="btn btn-brand">
+                    Next: Finish <i class="ti ti-arrow-right"></i>
+                </a>
+            </div>
+
+        <!-- STEP 3: Complete -->
+        {% elif step == '3' %}
+            <div style="text-align: center; padding: 1.5rem 0;">
+                <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(42, 191, 142, 0.15); display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; border: 2px solid var(--brand-accent);">
+                    <i class="ti ti-discount-check" style="font-size: 36px; color: var(--brand-accent);"></i>
+                </div>
+                <h2 style="font-size: 24px; font-weight: 600; margin-bottom: 1rem; color: #fff;">You're ready to go!</h2>
+                <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; max-width: 480px; margin: 0 auto 2.5rem;">
+                    Your account has been fully configured and your first router has been added. Connect a client to your hotspot network to verify payments work.
+                </p>
+
+                <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-brand" style="padding: 0.85rem 2rem;">
+                    Go to Dashboard <i class="ti ti-dashboard"></i>
+                </a>
+            </div>
+        {% endif %}
+
+    </div>
+</div>
+
+<script>
+    function copyRefLink() {
+        var copyText = document.getElementById("refLink");
+        copyText.select();
+        copyText.setSelectionRange(0, 99999);
+        navigator.clipboard.writeText(copyText.value);
+        
+        var successMsg = document.getElementById("copySuccess");
+        successMsg.style.display = "block";
+        setTimeout(function() {
+            successMsg.style.display = "none";
+        }, 2000);
+    }
+
+    function copyCmd() {
+        var cmdText = document.getElementById("cmdBox").innerText;
+        navigator.clipboard.writeText(cmdText);
+        
+        var successMsg = document.getElementById("cmdCopySuccess");
+        successMsg.style.display = "block";
+        setTimeout(function() {
+            successMsg.style.display = "none";
+        }, 2000);
+    }
+</script>
+{% endblock %}

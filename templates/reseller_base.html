@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Onspot Reseller{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <style>
+        :root {
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --bg-base: #0a110f;
+            --bg-surface: #101c18;
+            --bg-card: #152520;
+            --border: rgba(29, 158, 117, 0.2);
+            --border-strong: rgba(29, 158, 117, 0.4);
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --brand-dark: #085041;
+            --brand: #1D9E75;
+            --brand-light: #E1F5EE;
+            --brand-accent: #2abf8e;
+            --radius-lg: 12px;
+            --radius-md: 8px;
+            --radius-sm: 4px;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* --- Header / Nav --- */
+        .reseller-nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.25rem 2rem;
+            background: rgba(16, 28, 24, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 20px;
+            font-weight: 600;
+            text-decoration: none;
+            color: var(--text-primary);
+        }
+        .logo span { color: var(--text-primary); }
+        .logo em { color: var(--brand-accent); font-style: normal; }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .nav-links a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: var(--brand-accent);
+        }
+
+        .nav-logout {
+            font-size: 13px;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #f87171;
+            padding: 6px 14px;
+            border-radius: var(--radius-md);
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .nav-logout:hover {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: #f87171;
+        }
+
+        /* --- Main Content --- */
+        .main-container {
+            flex: 1;
+            width: 100%;
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 2.5rem 1.5rem;
+        }
+
+        /* --- Flash Messages --- */
+        .flashes {
+            list-style: none;
+            margin-bottom: 2rem;
+        }
+
+        .flash-message {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+            padding: 1rem 1.25rem;
+            border-radius: var(--radius-md);
+            font-size: 14px;
+            margin-bottom: 0.75rem;
+        }
+
+        /* --- Card Styles --- */
+        .card {
+            background-color: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 2rem;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        /* --- Forms --- */
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 14px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--brand);
+            box-shadow: 0 0 0 2px rgba(29, 158, 117, 0.2);
+        }
+
+        /* --- Buttons --- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 0.75rem 1.5rem;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: var(--radius-md);
+            border: none;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .btn-brand {
+            background: var(--brand);
+            color: #fff;
+        }
+
+        .btn-brand:hover {
+            background: var(--brand-accent);
+            transform: translateY(-1px);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--brand);
+            background: rgba(29, 158, 117, 0.05);
+        }
+
+        /* --- Footer --- */
+        .reseller-footer {
+            text-align: center;
+            padding: 2rem;
+            font-size: 13px;
+            color: var(--text-muted);
+            border-top: 1px solid var(--border);
+            margin-top: auto;
+        }
+
+        /* --- Responsive --- */
+        @media (max-width: 640px) {
+            .reseller-nav {
+                flex-direction: column;
+                gap: 1rem;
+                padding: 1rem;
+            }
+            .nav-links {
+                width: 100%;
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <nav class="reseller-nav">
+        <a href="{% if session.reseller_id %}{{ url_for('reseller_dashboard') }}{% else %}{{ url_for('reseller_login') }}{% endif %}" class="logo">
+            <svg width="24" height="24" viewBox="0 0 36 36">
+                <circle cx="18" cy="18" r="7" fill="#1D9E75"/>
+                <circle cx="18" cy="18" r="13" fill="none" stroke="#1D9E75" stroke-width="1.8" opacity="0.55"/>
+                <circle cx="18" cy="18" r="18" fill="none" stroke="#1D9E75" stroke-width="1.2" opacity="0.28"/>
+            </svg>
+            <span>On</span><em>spot</em>
+        </a>
+        
+        {% if session.reseller_id %}
+        <div class="nav-links">
+            <a href="{{ url_for('reseller_dashboard') }}" class="{% if request.endpoint == 'reseller_dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{{ url_for('reseller_logout') }}" class="nav-logout">Logout</a>
+        </div>
+        {% endif %}
+    </nav>
+
+    <main class="main-container">
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flashes">
+                    {% for msg in messages %}
+                        <li class="flash-message">{{ msg }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="reseller-footer">
+        © 2026 Onspot Reseller · onspot.co.ke
+    </footer>
+
+</body>
+</html>
