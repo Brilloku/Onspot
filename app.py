@@ -76,6 +76,10 @@ def admin_logout():
 
 @app.route('/')
 def index():
+    ip = request.args.get('ip')
+    mac = request.args.get('mac')
+    if ip or mac:
+        return redirect(url_for('portal', **request.args))
     return render_template('landing.html')
 
 @app.route('/portal')
