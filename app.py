@@ -486,8 +486,9 @@ def reseller_onboarding():
         conn.close()
         
         # Store setup instructions for rendering
+        base_url = request.url_root.rstrip('/')
         setup_command = (
-            f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+            f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
             f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
             f'/file remove [find name=onspot-setup.rsc]'
         )
@@ -556,8 +557,9 @@ def reseller_routers_add():
     conn.commit()
     conn.close()
     
+    base_url = request.url_root.rstrip('/')
     setup_command = (
-        f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+        f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
@@ -585,8 +587,9 @@ def reseller_setup_command(router_id):
         return jsonify({'error': 'Router not found or access denied.'}), 403
         
     poll_key = router['poll_key']
+    base_url = request.url_root.rstrip('/')
     setup_command = (
-        f'/tool fetch url="https://onspot-3hq4.onrender.com/setup/router-config.rsc?key={poll_key}" '
+        f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
@@ -704,6 +707,7 @@ def setup_router_config():
     if router:
         database.update_router_last_seen(router['id'])
         
+    base_url = request.url_root.rstrip('/')
     script = f'''# Onspot Auto-Setup Script
 :put "Starting Onspot setup..."
 
@@ -717,36 +721,31 @@ def setup_router_config():
 :local lanInterface "bridge"
 
 :do {{
-    /ip dhcp-server network set [find] dns-server=192.168.88.1
-}} on-error={{}}
+    /interface bridge add name=bridge
+    /interface bridge port add bridge=bridge interface=wlan1
+}} on-error={{ :put "Bridge setup skipped or already exists" }}
 
-/ip hotspot remove [find]
+/ip address add address=10.0.0.1/24 interface=$lanInterface
+
+/ip pool add name=hotspot_pool ranges=10.0.0.10-10.0.0.250
+/ip dhcp-server add name=dhcp1 interface=$lanInterface address-pool=hotspot_pool disabled=no
+/ip dhcp-server network add address=10.0.0.0/24 gateway=10.0.0.1 dns-server=8.8.8.8,1.1.1.1
+
+/ip hotspot profile add name=hsprof1 hotspot-address=10.0.0.1 dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 /ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 
-:local dhcpPool ""
-:do {{
-    :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
-}} on-error={{}}
+/ip hotspot add name=hotspot1 interface=$lanInterface profile=hsprof1 address-pool=hotspot_pool disabled=no
 
-:if ($dhcpPool != "") do={{
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
-}} else={{
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
-}}
-:put "Hotspot server created"
-
-/ip hotspot walled-garden ip remove [find]
-/ip hotspot walled-garden ip add protocol=udp dst-port=53 action=accept comment="DNS UDP"
 /ip hotspot walled-garden ip add protocol=tcp dst-port=53 action=accept comment="DNS TCP"
 /ip hotspot walled-garden ip add dst-address=216.24.57.0/24 action=accept comment="Render origin"
 /ip hotspot walled-garden ip add dst-address=104.18.0.0/16 action=accept comment="Cloudflare - Render and Paystack"
 :put "Walled garden configured"
 
-/tool fetch url="https://onspot-3hq4.onrender.com/setup/login.html" dst-path=hotspot/login.html
+/tool fetch url="{base_url}/setup/login.html" dst-path=hotspot/login.html
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="https://onspot-3hq4.onrender.com/setup/poller.rsc?key={poll_key}" dst-path=onspot-poller.rsc
+/tool fetch url="{base_url}/setup/poller.rsc?key={poll_key}" dst-path=onspot-poller.rsc
 :delay 1
 /import file-name=onspot-poller.rsc
 :delay 1
@@ -760,9 +759,10 @@ def setup_router_config():
 @app.route('/setup/poller.rsc')
 def setup_poller():
     poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+    base_url = request.url_root.rstrip('/')
     script = f'''/system script remove [find name="poll-onspot"]
 /system script add name="poll-onspot" source={{
-    :local appUrl "https://onspot-3hq4.onrender.com";
+    :local appUrl "{base_url}";
     :local pollKey "{poll_key}";
     :do {{
         :local response [/tool fetch url=($appUrl . "/api/next-session") http-method=get http-header-field="X-Poll-Key: $pollKey" output=user as-value];
@@ -801,7 +801,8 @@ def setup_poller():
 
 @app.route('/setup/login.html')
 def setup_login_html():
-    html = '''<!DOCTYPE html>
+    base_url = request.url_root.rstrip('/')
+    html = f'''<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -809,8 +810,8 @@ def setup_login_html():
   <title>Onspot WiFi</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
+    *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{
       font-family: "Outfit", sans-serif;
       background: #0a1a14;
       color: #fff;
@@ -820,61 +821,106 @@ def setup_login_html():
       align-items: center;
       justify-content: center;
       overflow: hidden;
-    }
-    .blob {
-      position: fixed;
-      border-radius: 50%;
+    }}
+    .blob {{
+      position: absolute;
       filter: blur(80px);
-      opacity: 0.18;
-      pointer-events: none;
-    }
-    .blob-1 { width: 340px; height: 340px; background: #1D9E75; top: -80px; left: -80px; }
-    .blob-2 { width: 260px; height: 260px; background: #0e7a5a; bottom: -60px; right: -60px; }
-    .card {
-      position: relative;
-      z-index: 1;
+      z-index: -1;
+      opacity: 0.6;
+    }}
+    .blob-1 {{
+      top: -10%; left: -10%;
+      width: 300px; height: 300px;
+      background: #1D9E75;
+      animation: drift 15s infinite alternate ease-in-out;
+    }}
+    .blob-2 {{
+      bottom: -10%; right: -10%;
+      width: 400px; height: 400px;
+      background: #0c4d37;
+      animation: drift 20s infinite alternate-reverse ease-in-out;
+    }}
+    @keyframes drift {{
+      0% {{ transform: translate(0, 0) scale(1); }}
+      100% {{ transform: translate(50px, 50px) scale(1.1); }}
+    }}
+    .card {{
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 24px;
+      padding: 3rem 2rem;
       text-align: center;
-      padding: 2.5rem 2rem;
-      animation: fadeUp 0.6s ease both;
-    }
-    .logo-ring {
-      width: 90px;
-      height: 90px;
-      margin: 0 auto 1.75rem;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+      max-width: 90%;
+      width: 400px;
+      animation: fadeUp 0.8s ease-out;
+    }}
+    @keyframes fadeUp {{
+      from {{ opacity: 0; transform: translateY(20px); }}
+      to {{ opacity: 1; transform: translateY(0); }}
+    }}
+    .logo-ring {{
+      width: 80px;
+      height: 80px;
+      margin: 0 auto 1.5rem;
       border-radius: 50%;
-      background: linear-gradient(135deg, #1D9E75, #0e5c44);
+      background: rgba(29, 158, 117, 0.1);
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 40px rgba(29,158,117,0.45);
-      animation: pulse-ring 2s ease-in-out infinite;
-    }
-    .logo-ring svg { width: 44px; height: 44px; fill: #fff; }
-    h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 0.35rem; }
-    h1 span { color: #1D9E75; }
-    .tagline { font-size: 0.95rem; opacity: 0.5; font-weight: 300; margin-bottom: 2.25rem; }
-    .dots { display: flex; gap: 8px; justify-content: center; margin-bottom: 1.25rem; }
-    .dot {
-      width: 9px; height: 9px;
+      border: 2px solid rgba(29, 158, 117, 0.3);
+      position: relative;
+    }}
+    .logo-ring::before {{
+      content: "";
+      position: absolute;
+      inset: -6px;
       border-radius: 50%;
+      border: 2px dashed rgba(29, 158, 117, 0.4);
+      animation: spin 8s linear infinite;
+    }}
+    @keyframes spin {{ 100% {{ transform: rotate(360deg); }} }}
+    .logo-ring svg {{ width: 40px; height: 40px; fill: #1D9E75; }}
+    h1 {{
+      font-size: 2.5rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      letter-spacing: -0.5px;
+    }}
+    h1 span {{ color: #1D9E75; }}
+    .tagline {{
+      font-size: 1.1rem;
+      color: rgba(255,255,255,0.7);
+      margin-bottom: 2rem;
+      font-weight: 300;
+    }}
+    .dots {{
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 2rem;
+    }}
+    .dot {{
+      width: 10px; height: 10px;
       background: #1D9E75;
-      animation: bounce 1.2s ease-in-out infinite;
-    }
-    .dot:nth-child(2) { animation-delay: 0.2s; }
-    .dot:nth-child(3) { animation-delay: 0.4s; }
-    .status-text { font-size: 0.82rem; opacity: 0.4; letter-spacing: 0.5px; }
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes pulse-ring {
-      0%, 100% { box-shadow: 0 0 30px rgba(29,158,117,0.35); }
-      50%       { box-shadow: 0 0 55px rgba(29,158,117,0.65); }
-    }
-    @keyframes bounce {
-      0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
-      40%            { transform: scale(1.15); opacity: 1; }
-    }
+      border-radius: 50%;
+      animation: bounce 1.4s infinite ease-in-out both;
+    }}
+    .dot:nth-child(1) {{ animation-delay: -0.32s; }}
+    .dot:nth-child(2) {{ animation-delay: -0.16s; }}
+    @keyframes bounce {{
+      0%, 80%, 100% {{ transform: scale(0); opacity: 0.5; }}
+      40% {{ transform: scale(1); opacity: 1; }}
+    }}
+    .status-text {{
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: #1D9E75;
+      text-transform: uppercase;
+    }}
   </style>
 </head>
 <body>
@@ -896,9 +942,9 @@ def setup_login_html():
     <p class="status-text">CONNECTING YOU NOW&hellip;</p>
   </div>
   <script>
-    setTimeout(function () {
-      window.location.href = "https://onspot-3hq4.onrender.com/portal?ip=$(ip)&mac=$(mac)";
-    }, 1500);
+    setTimeout(function () {{
+      window.location.href = "{base_url}/portal?ip=$(ip)&mac=$(mac)";
+    }}, 1500);
   </script>
 </body>
 </html>'''
