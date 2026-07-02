@@ -488,7 +488,7 @@ def reseller_onboarding():
         # Store setup instructions for rendering
         base_url = request.url_root.rstrip('/')
         setup_command = (
-            f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
+            f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
             f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
             f'/file remove [find name=onspot-setup.rsc]'
         )
@@ -559,7 +559,7 @@ def reseller_routers_add():
     
     base_url = request.url_root.rstrip('/')
     setup_command = (
-        f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
+        f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
@@ -589,7 +589,7 @@ def reseller_setup_command(router_id):
     poll_key = router['poll_key']
     base_url = request.url_root.rstrip('/')
     setup_command = (
-        f'/tool fetch url="{base_url}/setup/router-config.rsc?key={poll_key}" '
+        f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
@@ -699,8 +699,10 @@ def admin_resellers_payout():
 # --- Setup / Auto-config Routes ---
 
 @app.route('/setup/router-config.rsc')
-def setup_router_config():
-    poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+@app.route('/setup/router-config/<poll_key>.rsc')
+def setup_router_config(poll_key=None):
+    if not poll_key:
+        poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
     
     # Update router status and last_seen
     router = database.get_router_by_poll_key(poll_key)
@@ -745,7 +747,7 @@ def setup_router_config():
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="{base_url}/setup/poller.rsc?key={poll_key}" dst-path=onspot-poller.rsc
+/tool fetch url="{base_url}/setup/poller/{poll_key}.rsc" dst-path=onspot-poller.rsc
 :delay 1
 /import file-name=onspot-poller.rsc
 :delay 1
@@ -757,8 +759,10 @@ def setup_router_config():
 
 
 @app.route('/setup/poller.rsc')
-def setup_poller():
-    poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+@app.route('/setup/poller/<poll_key>.rsc')
+def setup_poller(poll_key=None):
+    if not poll_key:
+        poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
     base_url = request.url_root.rstrip('/')
     script = f'''/system script remove [find name="poll-onspot"]
 /system script add name="poll-onspot" source={{
