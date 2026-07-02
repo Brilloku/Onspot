@@ -293,7 +293,7 @@
 <div class="dashboard-header">
     <div>
         <h1 style="font-size: 24px; font-weight: 700; color: #fff;">
-            {{ reseller.business_name }} 
+            {{ reseller.business_name }}
             <span class="tier-badge">{{ reseller.tier }}</span>
         </h1>
         <p style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">
@@ -308,7 +308,8 @@
     </div>
 </div>
 
-<div id="copyAlert" style="display:none; background: rgba(42, 191, 142, 0.15); border: 1px solid var(--brand); color: var(--brand-accent); padding: 10px 15px; border-radius: var(--radius-md); margin-bottom: 1.5rem; font-size: 13px;">
+<div id="copyAlert"
+    style="display:none; background: rgba(42, 191, 142, 0.15); border: 1px solid var(--brand); color: var(--brand-accent); padding: 10px 15px; border-radius: var(--radius-md); margin-bottom: 1.5rem; font-size: 13px;">
     <i class="ti ti-check"></i> Referral link copied successfully!
 </div>
 
@@ -321,7 +322,7 @@
             <div class="stat-val">Ksh {{ stats.today_revenue }}</div>
         </div>
     </div>
-    
+
     <div class="stat-card">
         <div class="stat-icon"><i class="ti ti-calendar-stats"></i></div>
         <div>
@@ -353,10 +354,12 @@
     <div>
         <h4 style="font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 4px;">Upgrade your account</h4>
         <p style="font-size: 13px; color: var(--text-secondary);">
-            You're currently on the free plan (15% per transaction). Upgrade to the Growth plan to keep 92% of your revenue (8% fee).
+            You're currently on the free plan (15% per transaction). Upgrade to the Growth plan to keep 92% of your
+            revenue (8% fee).
         </p>
     </div>
-    <a href="https://wa.me/254712345678?text=Hi%20Onspot,%20I'd%20like%20to%20upgrade%20my%20reseller%20account%20to%20Growth%20plan." target="_blank" class="btn btn-brand" style="background:#25D366;">
+    <a href="https://wa.me/254712345678?text=Hi%20Onspot,%20I'd%20like%20to%20upgrade%20my%20reseller%20account%20to%20Growth%20plan."
+        target="_blank" class="btn btn-brand" style="background:#25D366;">
         <i class="ti ti-brand-whatsapp"></i> Chat on WhatsApp
     </a>
 </div>
@@ -378,7 +381,8 @@
             <div class="router-card" id="router-{{ r.id }}">
                 <div class="router-info">
                     <div class="router-name">
-                        <span class="status-dot {% if r.status == 'online' %}online{% else %}offline{% endif %}" title="{{ r.status | capitalize }}"></span>
+                        <span class="status-dot {% if r.status == 'online' %}online{% else %}offline{% endif %}"
+                            title="{{ r.status | capitalize }}"></span>
                         {{ r.name }}
                     </div>
                     <div class="router-loc"><i class="ti ti-map-pin"></i> {{ r.location }}</div>
@@ -391,19 +395,21 @@
                             <div class="router-stat-lbl">Active</div>
                         </div>
                         <div class="router-stat-box">
-                            <div class="router-stat-val">Ksh {{ r.revenue }}</div>
-                            <div class="router-stat-lbl">Revenue</div>
+                            <div class="router-stat-val">Ksh {{ r.today_revenue }}</div>
+                            <div class="router-stat-lbl">Today</div>
                         </div>
                     </div>
-                    
-                    <button class="btn btn-outline" onclick="showSetupCommand('{{ r.id }}', '{{ r.name }}')" style="font-size: 12px; padding: 6px 10px;">
+
+                    <button class="btn btn-outline" onclick="showSetupCommand('{{ r.id }}', '{{ r.name }}')"
+                        style="font-size: 12px; padding: 6px 10px;">
                         <i class="ti ti-terminal-2"></i> Setup
                     </button>
                 </div>
             </div>
             {% else %}
             <div class="card" style="text-align: center; padding: 3rem; border-style: dashed;">
-                <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 1rem;">No routers configured yet.</p>
+                <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 1rem;">No routers configured
+                    yet.</p>
                 <button class="btn btn-brand" onclick="openAddRouterModal()">
                     <i class="ti ti-plus"></i> Configure first router
                 </button>
@@ -429,11 +435,13 @@
                     <tr>
                         <td>
                             <div style="font-weight: 500;">{{ tx.plan_name }}</div>
-                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}</div>
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}
+                            </div>
                         </td>
                         <td>Ksh {{ tx.amount_kes }}</td>
                         <td>
-                            <span class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
+                            <span
+                                class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
                                 {{ tx.status | capitalize }}
                             </span>
                         </td>
@@ -456,15 +464,17 @@
     <div class="modal-card">
         <button class="close-btn" onclick="closeAddRouterModal()">&times;</button>
         <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1.5rem;">Add Hotspot Router</h3>
-        
+
         <form id="addRouterForm">
             <div class="form-group">
                 <label for="new_router_name">Router Name</label>
-                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot" required>
+                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot"
+                    required>
             </div>
             <div class="form-group">
                 <label for="new_router_location">Location</label>
-                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza" required>
+                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza"
+                    required>
             </div>
             <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 1rem;">
                 Register Router <i class="ti ti-check"></i>
@@ -477,12 +487,14 @@
 <div class="modal" id="setupCmdModal">
     <div class="modal-card" style="max-width: 600px;">
         <button class="close-btn" onclick="closeSetupCmdModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router Setup Command</h3>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router
+            Setup Command</h3>
         <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1.5rem;">
             Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.
         </p>
 
-        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;" id="setupCmdBox">
+        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;"
+            id="setupCmdBox">
             Loading command...
         </div>
 
@@ -494,7 +506,8 @@
                 Done
             </button>
         </div>
-        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
+        <div id="cmdAlert"
+            style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
             <i class="ti ti-check"></i> Setup command copied to clipboard!
         </div>
     </div>
@@ -506,7 +519,7 @@
         navigator.clipboard.writeText(copyText);
         var alertBox = document.getElementById("copyAlert");
         alertBox.style.display = "block";
-        setTimeout(function() {
+        setTimeout(function () {
             alertBox.style.display = "none";
         }, 3000);
     }
@@ -521,7 +534,7 @@
     }
 
     // AJAX Form submission
-    document.getElementById("addRouterForm").addEventListener("submit", function(e) {
+    document.getElementById("addRouterForm").addEventListener("submit", function (e) {
         e.preventDefault();
         var name = document.getElementById("new_router_name").value;
         var loc = document.getElementById("new_router_location").value;
@@ -534,20 +547,20 @@
             method: "POST",
             body: formData
         })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error("Failed to add router");
-            }
-            return response.json();
-        })
-        .then(data => {
-            closeAddRouterModal();
-            // Refresh dashboard page to show the newly added router with setup instructions
-            window.location.reload();
-        })
-        .catch(err => {
-            alert("Error: " + err.message);
-        });
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error("Failed to add router");
+                }
+                return response.json();
+            })
+            .then(data => {
+                closeAddRouterModal();
+                // Refresh dashboard page to show the newly added router with setup instructions
+                window.location.reload();
+            })
+            .catch(err => {
+                alert("Error: " + err.message);
+            });
     });
 
     // Setup command display
@@ -557,17 +570,17 @@
         document.getElementById("setupCmdModal").classList.add("active");
 
         fetch("/reseller/setup-command/" + routerId)
-        .then(res => res.json())
-        .then(data => {
-            if (data.setup_command) {
-                document.getElementById("setupCmdBox").innerText = data.setup_command;
-            } else {
-                document.getElementById("setupCmdBox").innerText = "Error fetching command.";
-            }
-        })
-        .catch(err => {
-            document.getElementById("setupCmdBox").innerText = "Error: " + err.message;
-        });
+            .then(res => res.json())
+            .then(data => {
+                if (data.setup_command) {
+                    document.getElementById("setupCmdBox").innerText = data.setup_command;
+                } else {
+                    document.getElementById("setupCmdBox").innerText = "Error fetching command.";
+                }
+            })
+            .catch(err => {
+                document.getElementById("setupCmdBox").innerText = "Error: " + err.message;
+            });
     }
 
     function closeSetupCmdModal() {
@@ -580,7 +593,7 @@
         navigator.clipboard.writeText(text);
         var alert = document.getElementById("cmdAlert");
         alert.style.display = "block";
-        setTimeout(function() {
+        setTimeout(function () {
             alert.style.display = "none";
         }, 2000);
     }

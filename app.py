@@ -14,6 +14,7 @@ import hmac
 import hashlib
 import json
 from werkzeug.security import generate_password_hash, check_password_hash
+import psycopg2.extras
 
 app = Flask(__name__)
 app.config.from_object(Config)
