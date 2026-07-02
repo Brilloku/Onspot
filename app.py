@@ -727,21 +727,26 @@ def setup_router_config(poll_key=None):
 :local lanInterface "bridge"
 
 :do {{
-    /interface bridge add name=bridge
-    /interface bridge port add bridge=bridge interface=wlan1
-}} on-error={{ :put "Bridge setup skipped or already exists" }}
+    /ip dhcp-server network set [find] dns-server=192.168.88.1
+}} on-error={{}}
 
-/ip address add address=10.0.0.1/24 interface=$lanInterface
-
-/ip pool add name=hotspot_pool ranges=10.0.0.10-10.0.0.250
-/ip dhcp-server add name=dhcp1 interface=$lanInterface address-pool=hotspot_pool disabled=no
-/ip dhcp-server network add address=10.0.0.0/24 gateway=10.0.0.1 dns-server=8.8.8.8,1.1.1.1
-
-/ip hotspot profile add name=hsprof1 hotspot-address=10.0.0.1 dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
+/ip hotspot remove [find]
 /ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 
-/ip hotspot add name=hotspot1 interface=$lanInterface profile=hsprof1 address-pool=hotspot_pool disabled=no
+:local dhcpPool ""
+:do {{
+    :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
+}} on-error={{}}
 
+:if ($dhcpPool != "") do={{
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
+}} else={{
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
+}}
+:put "Hotspot server created"
+
+/ip hotspot walled-garden ip remove [find]
+/ip hotspot walled-garden ip add protocol=udp dst-port=53 action=accept comment="DNS UDP"
 /ip hotspot walled-garden ip add protocol=tcp dst-port=53 action=accept comment="DNS TCP"
 /ip hotspot walled-garden ip add dst-address=216.24.57.0/24 action=accept comment="Render origin"
 /ip hotspot walled-garden ip add dst-address=104.18.0.0/16 action=accept comment="Cloudflare - Render and Paystack"
