@@ -22,12 +22,39 @@
     --text-secondary: #6b7280;
     --text-muted: #9ca3af;
     --surface-1: #ffffff;
+    --surface-2: #f9fafb;
     --border: #e5e7eb;
     --border-strong: #d1d5db;
     --radius: 8px;
     --brand-dark: #085041;
     --brand: #1D9E75;
     --brand-light: #E1F5EE;
+    --nav-bg: rgba(255,255,255,0.92);
+    --cta-gradient-start: #ffffff;
+    --cta-gradient-end: #f0fdf8;
+    --step-hover: #f9fafb;
+    --shadow-plan: rgba(0,0,0,0.08);
+    --shadow-brand: rgba(29,158,117,0.12);
+}
+
+/* --- Dark Mode --- */
+[data-theme="dark"] {
+    --text-primary: #e8ecf1;
+    --text-secondary: #9ca3af;
+    --text-muted: #6b7280;
+    --surface-1: #1a1d21;
+    --surface-2: #22262b;
+    --border: #2e3238;
+    --border-strong: #3a3f47;
+    --brand-dark: #1D9E75;
+    --brand: #2abf8e;
+    --brand-light: rgba(29,158,117,0.15);
+    --nav-bg: rgba(26,29,33,0.92);
+    --cta-gradient-start: #1a1d21;
+    --cta-gradient-end: #14261e;
+    --step-hover: #282c32;
+    --shadow-plan: rgba(0,0,0,0.25);
+    --shadow-brand: rgba(29,158,117,0.2);
 }
 
 /* --- Reset --- */
@@ -54,7 +81,7 @@ body {
     margin: 0 auto;
     position: sticky;
     top: 0;
-    background: rgba(255,255,255,0.92);
+    background: var(--nav-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     z-index: 100;
@@ -69,8 +96,34 @@ body {
     text-decoration: none;
     color: var(--text-primary);
 }
-.logo span { color: var(--brand-dark); }
+.logo span { color: var(--text-primary); }
 .logo em { color: var(--brand); font-style: normal; font-weight: 400; }
+
+/* --- Theme Toggle --- */
+.theme-toggle {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
+    flex-shrink: 0;
+}
+.theme-toggle:hover {
+    border-color: var(--brand);
+    color: var(--brand);
+    transform: scale(1.08);
+}
+.theme-toggle .icon-sun { display: none; }
+.theme-toggle .icon-moon { display: block; }
+[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
 
 .nav-links {
     display: flex;
@@ -88,7 +141,7 @@ body {
 .nav-cta {
     font-size: 14px;
     background: var(--brand-dark);
-    color: var(--brand-light);
+    color: #E1F5EE;
     padding: 8px 18px;
     border-radius: var(--radius);
     border: none;
@@ -156,7 +209,7 @@ body {
 
 .btn-primary {
     background: var(--brand-dark);
-    color: var(--brand-light);
+    color: #E1F5EE;
     padding: 12px 28px;
     border-radius: var(--radius);
     border: none;
@@ -196,6 +249,7 @@ body {
     grid-template-columns: repeat(3, 1fr);
     gap: 1px;
     background: var(--border);
+    border: none;
     border-top: 0.5px solid var(--border);
     border-bottom: 0.5px solid var(--border);
     max-width: 960px;
@@ -267,7 +321,7 @@ body {
     align-items: flex-start;
     transition: background 0.2s;
 }
-.step:hover { background: #f9fafb; }
+.step:hover { background: var(--step-hover); }
 
 .step-num {
     width: 32px;
@@ -312,11 +366,11 @@ body {
 }
 .pricing-plan:hover {
     transform: translateY(-3px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+    box-shadow: 0 8px 24px var(--shadow-plan);
 }
 .pricing-plan.featured {
     border: 2px solid var(--brand);
-    box-shadow: 0 4px 16px rgba(29,158,117,0.12);
+    box-shadow: 0 4px 16px var(--shadow-brand);
 }
 
 .plan-badge-tag {
@@ -380,7 +434,7 @@ body {
 .cta-section {
     padding: 4rem 1.5rem;
     text-align: center;
-    background: linear-gradient(180deg, var(--surface-1), #f0fdf8);
+    background: linear-gradient(180deg, var(--cta-gradient-start), var(--cta-gradient-end));
     max-width: 960px;
     margin: 0 auto;
     border-radius: 20px;
@@ -453,14 +507,20 @@ body {
         <circle cx="18" cy="18" r="13" fill="none" stroke="#1D9E75" stroke-width="1.8" opacity="0.55"/>
         <circle cx="18" cy="18" r="18" fill="none" stroke="#1D9E75" stroke-width="1.2" opacity="0.28"/>
       </svg>
-      <span>On</span><em>spot</em>
+      <span>On</span> <em>spot</em>
     </a>
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
       <a href="#pricing">Pricing</a>
       <a href="{{ url_for('portal') }}">Dashboard</a>
     </div>
-    <a class="nav-cta" href="{{ url_for('portal') }}">Get started ↗</a>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button">
+        <i class="ti ti-moon icon-moon"></i>
+        <i class="ti ti-sun icon-sun"></i>
+      </button>
+      <a class="nav-cta" href="{{ url_for('portal') }}">Get started ↗</a>
+    </div>
   </nav>
 
   <!-- Hero -->
@@ -586,5 +646,42 @@ body {
     © 2026 Onspot · onspot.co.ke · support@onspot.co.ke
   </footer>
 
+  <script>
+    // --- Dark Mode Toggle ---
+    (function() {
+      const toggle = document.getElementById('themeToggle');
+      const html = document.documentElement;
+
+      // Check saved preference or system preference
+      const saved = localStorage.getItem('onspot-theme');
+      if (saved) {
+        html.setAttribute('data-theme', saved);
+      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        html.setAttribute('data-theme', 'dark');
+      }
+
+      toggle.addEventListener('click', function() {
+        const current = html.getAttribute('data-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        if (next === 'light') {
+          html.removeAttribute('data-theme');
+        } else {
+          html.setAttribute('data-theme', 'dark');
+        }
+        localStorage.setItem('onspot-theme', next);
+      });
+    })();
+
+    // --- Smooth scroll for anchor links ---
+    document.querySelectorAll('a[href^="#"]').forEach(function(anchor) {
+      anchor.addEventListener('click', function(e) {
+        var target = document.querySelector(this.getAttribute('href'));
+        if (target) {
+          e.preventDefault();
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+  </script>
 </body>
 </html>
