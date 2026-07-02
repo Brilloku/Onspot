@@ -112,9 +112,14 @@ def pay_initiate():
     reference = str(uuid.uuid4())
     amount_kobo = plan['price_kes'] * 100
     
+    reseller_id = session.get('reseller_id')
+    router_id = session.get('router_id')
+    
     database.create_transaction(
         reference, plan['price_kes'], plan_id,
-        phone, email, mac, ip
+        phone, email, mac, ip,
+        reseller_id=reseller_id,
+        router_id=router_id
     )
     
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
