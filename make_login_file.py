@@ -17,7 +17,7 @@ file_path = os.path.join('hotspot', 'login.html')
 
 html_content = f"""<html>
 <head>
-  <meta http-equiv="refresh" content="0; url=http://{ip}:5000/?ip=$(ip)&mac=$(mac)">
+  <meta http-equiv="refresh" content="0; url=http://{ip}:5000/portal?ip=$(ip)&mac=$(mac)">
 </head>
 <body>
   <p>Redirecting to Onspot WiFi Portal...</p>

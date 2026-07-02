@@ -74,11 +74,11 @@ def admin_logout():
     session.pop('admin_logged_in', None)
     return redirect(url_for('admin_login'))
 
-@app.route('/landing')
-def landing():
+@app.route('/')
+def index():
     return render_template('landing.html')
 
-@app.route('/')
+@app.route('/portal')
 def portal():
     ip = request.args.get('ip')
     mac = request.args.get('mac')
@@ -897,7 +897,7 @@ def setup_login_html():
   </div>
   <script>
     setTimeout(function () {
-      window.location.href = "https://onspot-3hq4.onrender.com/?ip=$(ip)&mac=$(mac)";
+      window.location.href = "https://onspot-3hq4.onrender.com/portal?ip=$(ip)&mac=$(mac)";
     }, 1500);
   </script>
 </body>

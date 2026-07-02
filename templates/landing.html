@@ -501,7 +501,7 @@ body {
 
   <!-- Navigation -->
   <nav class="landing-nav" id="top">
-    <a href="{{ url_for('landing') }}" class="logo">
+    <a href="{{ url_for('index') }}" class="logo">
       <svg width="28" height="28" viewBox="0 0 36 36">
         <circle cx="18" cy="18" r="7" fill="#1D9E75"/>
         <circle cx="18" cy="18" r="13" fill="none" stroke="#1D9E75" stroke-width="1.8" opacity="0.55"/>
@@ -512,14 +512,14 @@ body {
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
       <a href="#pricing">Pricing</a>
-      <a href="{{ url_for('portal') }}">Dashboard</a>
+      <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button">
         <i class="ti ti-moon icon-moon"></i>
         <i class="ti ti-sun icon-sun"></i>
       </button>
-      <a class="nav-cta" href="{{ url_for('portal') }}">Get started ↗</a>
+      <a class="nav-cta" href="{{ url_for('reseller_signup') }}">Get started ↗</a>
     </div>
   </nav>
 
@@ -529,7 +529,7 @@ body {
     <h1>Launch your <em>WiFi hotspot</em> business today</h1>
     <p>Onspot lets you sell internet access at any location — cafés, estates, schools, markets. Your customers pay via M-Pesa, internet starts automatically. No technical skills needed.</p>
     <div class="hero-btns">
-      <a class="btn-primary" href="{{ url_for('portal') }}">Start for free ↗</a>
+      <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Start for free ↗</a>
       <a class="btn-secondary" href="#how-it-works">See how it works</a>
     </div>
   </section>
@@ -638,7 +638,7 @@ body {
   <div class="cta-section">
     <h2>Ready to start earning?</h2>
     <p>Join other Kenyan entrepreneurs already running hotspot businesses with Onspot. Free to start, no technical skills needed.</p>
-    <a class="btn-primary" href="{{ url_for('portal') }}">Create your free account ↗</a>
+    <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Create your free account ↗</a>
   </div>
 
   <!-- Footer -->
