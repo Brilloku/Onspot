@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,32 +11,31 @@
     <style>
         :root {
             --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            --bg-base: #f4f7f5;
-            --bg-surface: #ffffff;
-            --bg-card: #f7faf8;
-            --border: rgba(8, 80, 65, 0.12);
-            --border-strong: rgba(8, 80, 65, 0.2);
-            --text-primary: #14231f;
-            --text-secondary: #5b6d66;
-            --text-muted: #7d8a86;
-            --brand-dark: #085041;
+            --bg-base: #08120f;
+            --bg-surface: #0f231c;
+            --bg-card: #122b22;
+            --border: rgba(29, 158, 117, 0.18);
+            --border-strong: rgba(29, 158, 117, 0.35);
+            --text-primary: #e9f7ef;
+            --text-secondary: #94b9a5;
+            --text-muted: #7b8d82;
             --brand: #1D9E75;
-            --brand-light: #E1F5EE;
-            --brand-accent: #2abf8e;
-            --radius-lg: 12px;
-            --radius-md: 8px;
-            --radius-sm: 4px;
+            --brand-accent: #25d366;
+            --brand-light: rgba(29,158,117,0.15);
+            --radius-lg: 14px;
+            --radius-md: 10px;
+            --radius-sm: 6px;
         }
 
         [data-theme="dark"] {
-            --bg-base: #0a110f;
-            --bg-surface: #101c18;
-            --bg-card: #152520;
-            --border: rgba(29, 158, 117, 0.2);
-            --border-strong: rgba(29, 158, 117, 0.4);
-            --text-primary: #e2e8f0;
-            --text-secondary: #94a3b8;
-            --text-muted: #64748b;
+            --bg-base: #08120f;
+            --bg-surface: #0f231c;
+            --bg-card: #122b22;
+            --border: rgba(29, 158, 117, 0.18);
+            --border-strong: rgba(29, 158, 117, 0.35);
+            --text-primary: #e9f7ef;
+            --text-secondary: #94b9a5;
+            --text-muted: #7b8d82;
         }
 
         *, *::before, *::after {
@@ -61,14 +60,62 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 1.25rem 2rem;
-            background: rgba(16, 28, 24, 0.85);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--border);
+            padding: 1rem 1.5rem;
+            background: rgba(8, 18, 15, 0.96);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
             position: sticky;
             top: 0;
             z-index: 100;
+        }
+
+        .hamburger {
+            display: none;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.04);
+            color: var(--text-secondary);
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .mobile-menu {
+            position: absolute;
+            top: 72px;
+            right: 1.5rem;
+            width: min(240px, calc(100vw - 2rem));
+            background: rgba(15, 33, 25, 0.98);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: var(--radius-lg);
+            box-shadow: 0 18px 45px rgba(0,0,0,0.35);
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-10px);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+
+        .mobile-menu.open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+
+        .mobile-menu a {
+            display: block;
+            padding: 0.95rem 1rem;
+            color: var(--text-primary);
+            text-decoration: none;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            transition: background 0.2s;
+        }
+
+        .mobile-menu a:hover {
+            background: rgba(255,255,255,0.05);
         }
 
         .logo {
@@ -105,6 +152,7 @@
             display: flex;
             align-items: center;
             gap: 0.8rem;
+            position: relative;
         }
 
         .theme-toggle {
@@ -118,11 +166,30 @@
             align-items: center;
             justify-content: center;
             cursor: pointer;
+            position: relative;
         }
 
         .theme-toggle:hover {
             border-color: var(--brand);
             color: var(--brand);
+        }
+
+        .theme-toggle i {
+            font-size: 18px;
+            position: absolute;
+            transition: opacity 0.2s ease;
+        }
+
+        .theme-toggle .icon-sun {
+            opacity: 0;
+        }
+
+        [data-theme="dark"] .theme-toggle .icon-sun {
+            opacity: 1;
+        }
+
+        [data-theme="dark"] .theme-toggle .icon-moon {
+            opacity: 0;
         }
 
         .nav-logout {
@@ -167,11 +234,11 @@
 
         /* --- Card Styles --- */
         .card {
-            background-color: var(--bg-surface);
+            background-color: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: var(--radius-lg);
             padding: 2rem;
-            box-shadow: 0 8px 25px rgba(15, 23, 42, 0.06);
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
         }
 
         /* --- Forms --- */
@@ -187,16 +254,20 @@
             margin-bottom: 0.5rem;
         }
 
-        .form-control, textarea, select, input[type="range"] {
+        input, textarea, select, .form-control, input[type="range"] {
             width: 100%;
             padding: 0.75rem 1rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.15);
+            border: 1px solid rgba(255,255,255,0.08);
             border-radius: var(--radius-md);
             color: var(--text-primary);
             font-family: inherit;
             font-size: 14px;
             transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        input::placeholder, textarea::placeholder {
+            color: rgba(255,255,255,0.55);
         }
 
         textarea {
@@ -237,8 +308,8 @@
         }
 
         .btn-outline {
-            background: transparent;
-            border: 1px solid var(--border);
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
             color: var(--text-primary);
         }
 
@@ -260,14 +331,15 @@
         /* --- Responsive --- */
         @media (max-width: 640px) {
             .reseller-nav {
-                flex-direction: column;
-                gap: 1rem;
+                flex-wrap: wrap;
+                justify-content: space-between;
                 padding: 1rem;
             }
             .nav-links {
-                width: 100%;
-                justify-content: center;
-                flex-wrap: wrap;
+                display: none;
+            }
+            .hamburger {
+                display: inline-flex;
             }
         }
     </style>
@@ -287,12 +359,26 @@
         
         {% if session.reseller_id %}
         <div class="nav-actions">
+            <button class="hamburger" id="mobileMenuToggle" type="button" aria-label="Open menu">
+                <i class="ti ti-menu"></i>
+            </button>
             <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle theme">
-                <i class="ti ti-moon"></i>
+                <i class="ti ti-moon icon-moon"></i>
+                <i class="ti ti-sun icon-sun"></i>
             </button>
             <div class="nav-links">
                 <a href="{{ url_for('reseller_dashboard') }}" class="{% if request.endpoint == 'reseller_dashboard' %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('reseller_packages') }}">Manage Packages</a>
+                <a href="{{ url_for('reseller_dashboard') }}#routers">Manage Routers</a>
+                <a href="{{ url_for('admin_resellers') }}">Admin page</a>
                 <a href="{{ url_for('reseller_logout') }}" class="nav-logout">Logout</a>
+            </div>
+            <div class="mobile-menu" id="mobileMenu">
+                <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
+                <a href="{{ url_for('reseller_packages') }}">Manage Packages</a>
+                <a href="{{ url_for('reseller_dashboard') }}#routers">Manage Routers</a>
+                <a href="{{ url_for('admin_resellers') }}">Admin page</a>
+                <a href="{{ url_for('reseller_logout') }}">Logout</a>
             </div>
         </div>
         {% endif %}
@@ -319,20 +405,35 @@
     <script>
         (function() {
             const toggle = document.getElementById('themeToggle');
+            const menuToggle = document.getElementById('mobileMenuToggle');
+            const mobileMenu = document.getElementById('mobileMenu');
             const html = document.documentElement;
-            if (!toggle) return;
-
-            const saved = localStorage.getItem('onspot-theme');
-            if (saved) {
-                html.setAttribute('data-theme', saved);
+            if (toggle) {
+                const saved = localStorage.getItem('onspot-theme');
+                if (saved) {
+                    html.setAttribute('data-theme', saved);
+                }
+                toggle.addEventListener('click', function() {
+                    const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+                    const next = current === 'dark' ? 'light' : 'dark';
+                    if (next === 'dark') {
+                        html.setAttribute('data-theme', 'dark');
+                    } else {
+                        html.removeAttribute('data-theme');
+                    }
+                    localStorage.setItem('onspot-theme', next);
+                });
             }
-
-            toggle.addEventListener('click', function() {
-                const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-                const next = current === 'dark' ? 'light' : 'dark';
-                html.setAttribute('data-theme', next);
-                localStorage.setItem('onspot-theme', next);
-            });
+            if (menuToggle && mobileMenu) {
+                menuToggle.addEventListener('click', function() {
+                    mobileMenu.classList.toggle('open');
+                });
+                document.addEventListener('click', function(event) {
+                    if (!menuToggle.contains(event.target) && !mobileMenu.contains(event.target)) {
+                        mobileMenu.classList.remove('open');
+                    }
+                });
+            }
         })();
     </script>
 

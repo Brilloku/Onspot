@@ -70,6 +70,24 @@ body {
     -moz-osx-font-smoothing: grayscale;
 }
 
+input, textarea, select {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--text-primary);
+    padding: 0.95rem 1rem;
+    font: inherit;
+}
+
+textarea {
+    min-height: 120px;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-secondary);
+}
+
 /* --- Navbar --- */
 .landing-nav {
     display: flex;
