@@ -39,12 +39,12 @@
                     <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
                 </div>
                 <div class="form-group">
-                    <label for="download_speed_kbps">Download Speed (kbps)</label>
-                    <input type="number" id="download_speed_kbps" name="download_speed_kbps" value="2048" required>
+                    <label for="download_speed_kbps">Download Speed <span id="download_speed_label">2048 kbps</span></label>
+                    <input type="range" id="download_speed_kbps" name="download_speed_kbps" min="256" max="20000" step="256" value="2048" required oninput="updateSpeedLabels()">
                 </div>
                 <div class="form-group">
-                    <label for="upload_speed_kbps">Upload Speed (kbps)</label>
-                    <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" value="1024" required>
+                    <label for="upload_speed_kbps">Upload Speed <span id="upload_speed_label">1024 kbps</span></label>
+                    <input type="range" id="upload_speed_kbps" name="upload_speed_kbps" min="256" max="10000" step="256" value="1024" required oninput="updateSpeedLabels()">
                 </div>
             </div>
             <div class="form-group" style="margin-top: 1rem;">
@@ -54,6 +54,16 @@
             <button type="submit" class="btn btn-brand">Create Package</button>
         </form>
     </div>
+
+    <script>
+        function updateSpeedLabels() {
+            const download = document.getElementById('download_speed_kbps');
+            const upload = document.getElementById('upload_speed_kbps');
+            document.getElementById('download_speed_label').textContent = `${download.value} kbps`;
+            document.getElementById('upload_speed_label').textContent = `${upload.value} kbps`;
+        }
+        document.addEventListener('DOMContentLoaded', updateSpeedLabels);
+    </script>
 
     <div class="card" style="padding: 1rem 0; overflow: hidden;">
         <table style="width: 100%; border-collapse: collapse;">
