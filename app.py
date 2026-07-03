@@ -158,6 +158,16 @@ def pay_initiate():
         'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
     }
     
+    # Include Paystack subaccount split when paying through a reseller
+    if reseller_id:
+        reseller = database.get_reseller_by_id(reseller_id)
+        if reseller and reseller.get('subaccount_code'):
+            commission = int(plan['price_kes'] * database.COMMISSION_RATES.get(reseller['tier'], 0.15) * 100)
+            payload['subaccount'] = reseller['subaccount_code']
+            payload['bearer'] = 'subaccount'
+            payload['transaction_charge'] = commission
+            logger.info(f"Split payment: subaccount={reseller['subaccount_code']}, onspot_keeps={commission} kobo")
+    
     try:
         resp = requests.post(
             'https://api.paystack.co/charge',
@@ -203,15 +213,28 @@ def process_successful_payment(reference):
         database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id)
         
         # Reseller commission processing
+        # Commission is handled automatically by Paystack split payments.
+        # The reseller's subaccount receives funds minus Onspot's transaction_charge.
         reseller_id = tx.get('reseller_id')
         if reseller_id:
             try:
                 reseller_id = int(reseller_id)
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
-                    commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
-                    database.add_reseller_balance(reseller_id, commission)
-                    logger.info(f"Awarded commission of {commission} KES to reseller {reseller['name']} (ID: {reseller['id']})")
+                    if reseller.get('subaccount_code'):
+                        # Split payment handled by Paystack — no manual balance update needed
+                        commission_rate = database.get_commission_for_tier(reseller['tier'])
+                        onspot_keeps = int(tx['amount_kes'] * commission_rate)
+                        logger.info(
+                            f"Paystack split payment settled for reseller {reseller['name']} (ID: {reseller['id']}). "
+                            f"Onspot keeps {onspot_keeps} KES ({commission_rate*100:.0f}%), "
+                            f"reseller receives {tx['amount_kes'] - onspot_keeps} KES via M-Pesa."
+                        )
+                    else:
+                        # Fallback: reseller without subaccount (legacy) — use manual balance
+                        commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
+                        database.add_reseller_balance(reseller_id, commission)
+                        logger.info(f"Legacy commission of {commission} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance")
             except Exception as e:
                 logger.error(f"Error processing reseller commission: {e}")
                 
@@ -512,6 +535,21 @@ def reseller_onboarding():
         }
         
     elif step == '3':
+        # Create Paystack subaccount for automatic M-Pesa settlement
+        if not reseller.get('subaccount_code'):
+            try:
+                percentage_charge = database.get_commission_for_tier(reseller['tier']) * 100
+                subaccount_code = database.create_paystack_subaccount(
+                    reseller.get('business_name') or reseller['name'],
+                    reseller['phone'],
+                    percentage_charge
+                )
+                database.update_reseller_subaccount(reseller['id'], subaccount_code)
+                logger.info(f"Created Paystack subaccount {subaccount_code} for reseller {reseller['name']} (ID: {reseller['id']})")
+            except Exception as e:
+                logger.error(f"Failed to create Paystack subaccount for reseller {reseller['id']}: {e}")
+                flash("Could not set up your payment account. Please contact support.")
+                return redirect(url_for('reseller_onboarding', step='2'))
         # Mark as onboarded
         database.mark_reseller_onboarded(reseller['id'])
         

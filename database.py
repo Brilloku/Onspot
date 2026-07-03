@@ -1,7 +1,15 @@
 import psycopg2
 import psycopg2.extras
+import requests
 from config import Config
 from datetime import datetime, timedelta
+
+# Tier-based commission rates — percentage Onspot keeps from each transaction
+COMMISSION_RATES = {
+    'starter': 0.15,   # Onspot keeps 15%
+    'growth': 0.08,    # Onspot keeps 8%
+    'pro': 0.04        # Onspot keeps 4%
+}
 
 def get_db():
     conn = psycopg2.connect(Config.DATABASE_URL)
@@ -97,6 +105,7 @@ def init_db():
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'active\'')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT \'starter\'')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS subaccount_code TEXT')
 
     # Router custom additions
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
@@ -623,6 +632,49 @@ def mark_reseller_onboarded(reseller_id):
     cursor.execute('UPDATE resellers SET onboarded = TRUE WHERE id = %s', (reseller_id,))
     conn.commit()
     conn.close()
+
+def create_paystack_subaccount(business_name, phone, percentage_charge):
+    """Call Paystack API to create a subaccount for M-Pesa settlement.
+    Returns the subaccount_code string.
+    """
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    payload = {
+        'business_name': business_name,
+        'settlement_bank': 'MPESA',
+        'account_number': phone,
+        'percentage_charge': percentage_charge,
+        'primary_contact_email': f'{phone}@onspot.local'
+    }
+    resp = requests.post(
+        'https://api.paystack.co/subaccount',
+        json=payload,
+        headers=headers,
+        timeout=30
+    )
+    data = resp.json()
+    if not data.get('status'):
+        raise Exception(f"Paystack subaccount creation failed: {data.get('message', 'Unknown error')}")
+    return data['data']['subaccount_code']
+
+
+def update_reseller_subaccount(reseller_id, subaccount_code):
+    """Store the Paystack subaccount_code on the reseller record."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE resellers SET subaccount_code = %s WHERE id = %s',
+        (subaccount_code, reseller_id)
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_commission_for_tier(tier):
+    """Return the Onspot-keeps commission rate for a given tier.
+    Defaults to starter (15%) if tier is unknown.
+    """
+    return COMMISSION_RATES.get(tier, 0.15)
+
 
 def update_router_last_seen(router_id):
     conn = get_db()
