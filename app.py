@@ -560,6 +560,27 @@ def reseller_dashboard():
     return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, routers=routers, transactions=transactions, referral_link=referral_link)
 
 
+@app.route('/reseller/payout-details', methods=['POST'])
+@reseller_login_required
+def reseller_payout_details():
+    bank_name = request.form.get('bank_name', '').strip()
+    account_name = request.form.get('account_name', '').strip()
+    account_number = request.form.get('account_number', '').strip()
+
+    if not bank_name or not account_name or not account_number:
+        flash('Please fill in the bank name, account name, and account number.')
+        return redirect(url_for('reseller_dashboard'))
+
+    database.update_reseller_payout_details(
+        session['reseller_id'],
+        bank_name=bank_name,
+        account_name=account_name,
+        account_number=account_number
+    )
+    flash('Payout details saved successfully.')
+    return redirect(url_for('reseller_dashboard'))
+
+
 @app.route('/reseller/packages')
 @reseller_login_required
 def reseller_packages():
