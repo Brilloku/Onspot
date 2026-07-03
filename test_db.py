@@ -33,6 +33,10 @@ try:
     
     reseller = database.get_reseller_by_id(res_id)
     assert reseller is not None, "Reseller lookup by id failed"
+    database.update_reseller_payout_details(res_id, bank_name='KCB', account_name='Test Reseller', account_number='1234567890')
+    reseller_with_bank = database.get_reseller_by_id(res_id)
+    assert reseller_with_bank['settlement_bank'] == 'KCB', "Bank payout details were not stored"
+    assert reseller_with_bank['settlement_account_number'] == '1234567890', "Bank account number was not stored"
     ref_code = reseller['referral_code']
     print(f"Generated referral code: {ref_code}")
     

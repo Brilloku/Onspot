@@ -125,6 +125,15 @@
                     <h3>{{ plan.name }}</h3>
                     <span class="price-tag">Ksh {{ plan.price_kes }}</span>
                 </div>
+
+                {% if plan.description %}
+                <p style="font-size: 0.8rem; opacity: 0.75; margin-bottom: 0.75rem;">{{ plan.description }}</p>
+                {% endif %}
+                <div style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 0.9rem; line-height: 1.45;">
+                    <div>Duration: {{ plan.duration_minutes // 60 }} hour{% if plan.duration_minutes // 60 != 1 %}s{% endif %}</div>
+                    <div>Download: {{ plan.download_speed_kbps // 1024 if plan.download_speed_kbps >= 1024 else plan.download_speed_kbps }}{% if plan.download_speed_kbps >= 1024 %} Mbps{% else %} kbps{% endif %}</div>
+                    <div>Upload: {{ plan.upload_speed_kbps // 1024 if plan.upload_speed_kbps >= 1024 else plan.upload_speed_kbps }}{% if plan.upload_speed_kbps >= 1024 %} Mbps{% else %} kbps{% endif %}</div>
+                </div>
                 
                 <form action="{{ url_for('pay_initiate') }}" method="POST">
                     <input type="hidden" name="plan_id" value="{{ plan.id }}">

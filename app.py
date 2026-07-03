@@ -100,7 +100,7 @@ def portal():
     if router_id:
         session['router_id'] = router_id
         
-    plans = database.get_all_plans()
+    plans = database.get_plans_for_reseller(session.get('reseller_id'))
     return render_template('portal.html', plans=plans)
 
 @app.route('/pay/initiate', methods=['POST'])
@@ -116,7 +116,7 @@ def pay_initiate():
         flash("Invalid plan selected")
         return redirect(url_for('portal'))
     
-    # Format phone for Paystack M-Pesa charge — must include + prefix
+    # Format phone for Paystack card/charge flow
     if phone.startswith('0'):
         phone_formatted = '+254' + phone[1:]
     elif phone.startswith('+'):
@@ -158,15 +158,11 @@ def pay_initiate():
         'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
     }
     
-    # Include Paystack subaccount split when paying through a reseller
+    # Reseller commissions are tracked internally and paid out to the reseller's bank account later.
     if reseller_id:
         reseller = database.get_reseller_by_id(reseller_id)
-        if reseller and reseller.get('subaccount_code'):
-            commission = int(plan['price_kes'] * database.COMMISSION_RATES.get(reseller['tier'], 0.15) * 100)
-            payload['subaccount'] = reseller['subaccount_code']
-            payload['bearer'] = 'subaccount'
-            payload['transaction_charge'] = commission
-            logger.info(f"Split payment: subaccount={reseller['subaccount_code']}, onspot_keeps={commission} kobo")
+        if reseller:
+            logger.info(f"Reseller referral detected for {reseller['name']} (ID: {reseller['id']})")
     
     try:
         resp = requests.post(
@@ -213,28 +209,18 @@ def process_successful_payment(reference):
         database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id)
         
         # Reseller commission processing
-        # Commission is handled automatically by Paystack split payments.
-        # The reseller's subaccount receives funds minus Onspot's transaction_charge.
+        # The reseller's commission is tracked manually and paid out to their bank account when requested.
         reseller_id = tx.get('reseller_id')
         if reseller_id:
             try:
                 reseller_id = int(reseller_id)
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
-                    if reseller.get('subaccount_code'):
-                        # Split payment handled by Paystack — no manual balance update needed
-                        commission_rate = database.get_commission_for_tier(reseller['tier'])
-                        onspot_keeps = int(tx['amount_kes'] * commission_rate)
-                        logger.info(
-                            f"Paystack split payment settled for reseller {reseller['name']} (ID: {reseller['id']}). "
-                            f"Onspot keeps {onspot_keeps} KES ({commission_rate*100:.0f}%), "
-                            f"reseller receives {tx['amount_kes'] - onspot_keeps} KES via M-Pesa."
-                        )
-                    else:
-                        # Fallback: reseller without subaccount (legacy) — use manual balance
-                        commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
-                        database.add_reseller_balance(reseller_id, commission)
-                        logger.info(f"Legacy commission of {commission} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance")
+                    commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
+                    database.add_reseller_balance(reseller_id, commission)
+                    logger.info(
+                        f"Commission of {commission} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance for bank payout"
+                    )
             except Exception as e:
                 logger.error(f"Error processing reseller commission: {e}")
                 
@@ -535,22 +521,15 @@ def reseller_onboarding():
         }
         
     elif step == '3':
-        # Create Paystack subaccount for automatic M-Pesa settlement
-        if not reseller.get('subaccount_code'):
-            try:
-                percentage_charge = database.get_commission_for_tier(reseller['tier']) * 100
-                subaccount_code = database.create_paystack_subaccount(
-                    reseller.get('business_name') or reseller['name'],
-                    reseller['phone'],
-                    percentage_charge
-                )
-                database.update_reseller_subaccount(reseller['id'], subaccount_code)
-                logger.info(f"Created Paystack subaccount {subaccount_code} for reseller {reseller['name']} (ID: {reseller['id']})")
-            except Exception as e:
-                logger.error(f"Failed to create Paystack subaccount for reseller {reseller['id']}: {e}")
-                flash("Could not set up your payment account. Please contact support.")
-                return redirect(url_for('reseller_onboarding', step='2'))
-        # Mark as onboarded
+        try:
+            database.update_reseller_payout_details(
+                reseller['id'],
+                bank_name=reseller.get('settlement_bank'),
+                account_name=reseller.get('settlement_account_name'),
+                account_number=reseller.get('settlement_account_number')
+            )
+        except Exception as e:
+            logger.error(f"Failed to save payout details for reseller {reseller['id']}: {e}")
         database.mark_reseller_onboarded(reseller['id'])
         
     referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
@@ -579,6 +558,87 @@ def reseller_dashboard():
             
     referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
     return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, routers=routers, transactions=transactions, referral_link=referral_link)
+
+
+@app.route('/reseller/packages')
+@reseller_login_required
+def reseller_packages():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    plans = database.get_reseller_plans(reseller['id'])
+    return render_template('reseller_packages.html', reseller=reseller, plans=plans)
+
+
+@app.route('/reseller/packages/new', methods=['POST'])
+@reseller_login_required
+def reseller_packages_new():
+    reseller_id = session['reseller_id']
+    name = request.form.get('name', '').strip()
+    price_kes = request.form.get('price_kes', '0').strip()
+    duration_minutes = request.form.get('duration_minutes', '60').strip()
+    download_speed_kbps = request.form.get('download_speed_kbps', '1024').strip()
+    upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
+    description = request.form.get('description', '').strip()
+    if not name:
+        flash('Package name is required.')
+        return redirect(url_for('reseller_packages'))
+    try:
+        database.create_plan(
+            name=name,
+            price_kes=int(price_kes),
+            duration_minutes=int(duration_minutes),
+            download_speed_kbps=int(download_speed_kbps),
+            upload_speed_kbps=int(upload_speed_kbps),
+            description=description or None,
+            is_active=True,
+            reseller_id=reseller_id
+        )
+    except ValueError:
+        flash('Price, duration, and speeds must be numbers.')
+        return redirect(url_for('reseller_packages'))
+    flash(f"Package '{name}' created successfully.")
+    return redirect(url_for('reseller_packages'))
+
+
+@app.route('/reseller/packages/<int:plan_id>/edit', methods=['POST'])
+@reseller_login_required
+def reseller_packages_edit(plan_id):
+    reseller_id = session['reseller_id']
+    name = request.form.get('name', '').strip()
+    price_kes = request.form.get('price_kes', '0').strip()
+    duration_minutes = request.form.get('duration_minutes', '60').strip()
+    download_speed_kbps = request.form.get('download_speed_kbps', '1024').strip()
+    upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
+    description = request.form.get('description', '').strip()
+    if not name:
+        flash('Package name is required.')
+        return redirect(url_for('reseller_packages'))
+    try:
+        database.update_plan(
+            plan_id=plan_id,
+            name=name,
+            price_kes=int(price_kes),
+            duration_minutes=int(duration_minutes),
+            download_speed_kbps=int(download_speed_kbps),
+            upload_speed_kbps=int(upload_speed_kbps),
+            description=description or None,
+            is_active=True,
+            reseller_id=reseller_id
+        )
+    except ValueError:
+        flash('Price, duration, and speeds must be numbers.')
+        return redirect(url_for('reseller_packages'))
+    flash(f"Package '{name}' updated successfully.")
+    return redirect(url_for('reseller_packages'))
+
+
+@app.route('/reseller/packages/<int:plan_id>/delete', methods=['POST'])
+@reseller_login_required
+def reseller_packages_delete(plan_id):
+    database.delete_plan(plan_id)
+    flash('Package removed successfully.')
+    return redirect(url_for('reseller_packages'))
 
 
 @app.route('/reseller/routers/add', methods=['POST'])
@@ -682,6 +742,76 @@ def admin_routers():
     routers = database.get_all_routers()
     return render_template('admin_routers.html', routers=routers)
 
+@app.route('/admin/packages')
+@require_admin_session
+def admin_packages():
+    plans = database.get_all_plans()
+    return render_template('admin_packages.html', plans=plans)
+
+@app.route('/admin/packages/new', methods=['POST'])
+@require_admin_session
+def admin_packages_new():
+    name = request.form.get('name', '').strip()
+    price_kes = request.form.get('price_kes', '0').strip()
+    duration_minutes = request.form.get('duration_minutes', '60').strip()
+    download_speed_kbps = request.form.get('download_speed_kbps', '1024').strip()
+    upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
+    description = request.form.get('description', '').strip()
+    if not name:
+        flash('Package name is required.')
+        return redirect(url_for('admin_packages'))
+    try:
+        database.create_plan(
+            name=name,
+            price_kes=int(price_kes),
+            duration_minutes=int(duration_minutes),
+            download_speed_kbps=int(download_speed_kbps),
+            upload_speed_kbps=int(upload_speed_kbps),
+            description=description or None,
+            is_active=True
+        )
+    except ValueError:
+        flash('Price, duration, and speeds must be numbers.')
+        return redirect(url_for('admin_packages'))
+    flash(f"Package '{name}' created successfully.")
+    return redirect(url_for('admin_packages'))
+
+@app.route('/admin/packages/<int:plan_id>/edit', methods=['POST'])
+@require_admin_session
+def admin_packages_edit(plan_id):
+    name = request.form.get('name', '').strip()
+    price_kes = request.form.get('price_kes', '0').strip()
+    duration_minutes = request.form.get('duration_minutes', '60').strip()
+    download_speed_kbps = request.form.get('download_speed_kbps', '1024').strip()
+    upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
+    description = request.form.get('description', '').strip()
+    if not name:
+        flash('Package name is required.')
+        return redirect(url_for('admin_packages'))
+    try:
+        database.update_plan(
+            plan_id=plan_id,
+            name=name,
+            price_kes=int(price_kes),
+            duration_minutes=int(duration_minutes),
+            download_speed_kbps=int(download_speed_kbps),
+            upload_speed_kbps=int(upload_speed_kbps),
+            description=description or None,
+            is_active=True
+        )
+    except ValueError:
+        flash('Price, duration, and speeds must be numbers.')
+        return redirect(url_for('admin_packages'))
+    flash(f"Package '{name}' updated successfully.")
+    return redirect(url_for('admin_packages'))
+
+@app.route('/admin/packages/<int:plan_id>/delete', methods=['POST'])
+@require_admin_session
+def admin_packages_delete(plan_id):
+    database.delete_plan(plan_id)
+    flash('Package removed successfully.')
+    return redirect(url_for('admin_packages'))
+
 @app.route('/admin/routers/new', methods=['POST'])
 @require_admin_session
 def admin_routers_new():
@@ -708,6 +838,9 @@ def admin_resellers_new():
     phone = request.form.get('phone')
     email = request.form.get('email') or f"{phone}@reseller.onspot.com"
     commission = request.form.get('commission_percent', 10)
+    bank_name = request.form.get('bank_name', '').strip()
+    account_name = request.form.get('account_name', '').strip()
+    account_number = request.form.get('account_number', '').strip()
     if not name or not phone:
         flash("Name and phone are required.")
         return redirect(url_for('admin_resellers'))
@@ -715,7 +848,13 @@ def admin_resellers_new():
         commission = int(commission)
     except ValueError:
         commission = 10
-    database.create_reseller(name, phone, email, commission)
+    reseller_id = database.create_reseller(name, phone, email, commission)
+    database.update_reseller_payout_details(
+        reseller_id,
+        bank_name=bank_name or None,
+        account_name=account_name or None,
+        account_number=account_number or None
+    )
     flash(f"Reseller '{name}' created successfully.")
     return redirect(url_for('admin_resellers'))
 

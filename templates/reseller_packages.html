@@ -1,0 +1,90 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Manage Packages — Onspot{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 0 auto; padding: 2rem 1rem 3rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h2 style="margin:0; font-size: 1.4rem;">Your WiFi Packages</h2>
+            <p style="margin: 0.3rem 0 0; color: var(--text-secondary);">Create custom packages for the customers who buy through your portal.</p>
+        </div>
+        <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+          <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+        <h3 style="margin-bottom: 1rem;">Create New Package</h3>
+        <form action="{{ url_for('reseller_packages_new') }}" method="POST">
+            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+                <div class="form-group">
+                    <label for="name">Package Name</label>
+                    <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
+                </div>
+                <div class="form-group">
+                    <label for="price_kes">Price (KES)</label>
+                    <input type="number" id="price_kes" name="price_kes" value="50" required>
+                </div>
+                <div class="form-group">
+                    <label for="duration_minutes">Duration (Minutes)</label>
+                    <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="download_speed_kbps">Download Speed (kbps)</label>
+                    <input type="number" id="download_speed_kbps" name="download_speed_kbps" value="2048" required>
+                </div>
+                <div class="form-group">
+                    <label for="upload_speed_kbps">Upload Speed (kbps)</label>
+                    <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" value="1024" required>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top: 1rem;">
+                <label for="description">Description</label>
+                <textarea id="description" name="description" placeholder="Optional description"></textarea>
+            </div>
+            <button type="submit" class="btn btn-brand">Create Package</button>
+        </form>
+    </div>
+
+    <div class="card" style="padding: 1rem 0; overflow: hidden;">
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: rgba(255,255,255,0.04);">
+                    <th style="padding: 0.9rem 1rem; text-align: left;">Package</th>
+                    <th style="padding: 0.9rem 1rem; text-align: left;">Price / Duration</th>
+                    <th style="padding: 0.9rem 1rem; text-align: left;">Speed</th>
+                    <th style="padding: 0.9rem 1rem; text-align: left;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for plan in plans %}
+                <tr style="border-top: 1px solid var(--border);">
+                    <td style="padding: 0.9rem 1rem;">
+                        <div style="font-weight: 600;">{{ plan.name }}</div>
+                        {% if plan.description %}<div style="font-size: 0.78rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>{% endif %}
+                    </td>
+                    <td style="padding: 0.9rem 1rem;">Ksh {{ plan.price_kes }}<br><span style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</span></td>
+                    <td style="padding: 0.9rem 1rem;">Down: {{ plan.download_speed_kbps }} kbps<br>Up: {{ plan.upload_speed_kbps }} kbps</td>
+                    <td style="padding: 0.9rem 1rem;">
+                        <form action="{{ url_for('reseller_packages_delete', plan_id=plan.id) }}" method="POST" style="display:inline-block;">
+                            <button type="submit" class="btn btn-outline" style="padding: 0.4rem 0.75rem;">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" style="text-align:center; padding: 2rem; opacity:0.5;">No custom packages yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

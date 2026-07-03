@@ -24,7 +24,11 @@ def init_db():
             id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
             price_kes INTEGER NOT NULL,
-            duration_minutes INTEGER NOT NULL
+            duration_minutes INTEGER NOT NULL,
+            download_speed_kbps INTEGER DEFAULT 1024,
+            upload_speed_kbps INTEGER DEFAULT 512,
+            description TEXT,
+            is_active BOOLEAN DEFAULT TRUE
         )
     ''')
 
@@ -106,6 +110,10 @@ def init_db():
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT \'starter\'')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS subaccount_code TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS payout_method TEXT DEFAULT \'bank\'')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_bank TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_account_name TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_account_number TEXT')
 
     # Router custom additions
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
@@ -114,17 +122,22 @@ def init_db():
 
     # Session custom additions
     cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
+    cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS download_speed_kbps INTEGER DEFAULT 1024')
+    cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS upload_speed_kbps INTEGER DEFAULT 512')
+    cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS description TEXT')
+    cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE')
+    cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
 
     cursor.execute('SELECT COUNT(*) FROM plans')
     if cursor.fetchone()[0] == 0:
         plans = [
-            ('1 Hour', 10, 60),
-            ('Full Day', 50, 1440),
-            ('1 Week', 200, 10080),
-            ('1 Month', 500, 43200)
+            ('1 Hour', 10, 60, 1024, 512, 'Fast browsing for short visits', True),
+            ('Full Day', 50, 1440, 2048, 1024, 'Reliable all-day browsing', True),
+            ('1 Week', 200, 10080, 4096, 2048, 'Great for extended stays', True),
+            ('1 Month', 500, 43200, 8192, 4096, 'High-speed unlimited browsing', True)
         ]
         cursor.executemany(
-            'INSERT INTO plans (name, price_kes, duration_minutes) VALUES (%s, %s, %s)',
+            'INSERT INTO plans (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active) VALUES (%s, %s, %s, %s, %s, %s, %s)',
             plans
         )
 
@@ -134,10 +147,36 @@ def init_db():
 def get_all_plans():
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM plans')
+    cursor.execute('SELECT * FROM plans WHERE is_active IS NOT FALSE ORDER BY price_kes ASC')
     plans = cursor.fetchall()
     conn.close()
     return plans
+
+
+def get_default_plans():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM plans WHERE is_active IS NOT FALSE AND reseller_id IS NULL ORDER BY price_kes ASC')
+    plans = cursor.fetchall()
+    conn.close()
+    return plans
+
+
+def get_reseller_plans(reseller_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM plans WHERE is_active IS NOT FALSE AND reseller_id = %s ORDER BY price_kes ASC', (reseller_id,))
+    plans = cursor.fetchall()
+    conn.close()
+    return plans
+
+
+def get_plans_for_reseller(reseller_id=None):
+    if reseller_id:
+        reseller_plans = get_reseller_plans(reseller_id)
+        if reseller_plans:
+            return reseller_plans
+    return get_default_plans()
 
 def get_plan_by_id(plan_id):
     conn = get_db()
@@ -146,6 +185,47 @@ def get_plan_by_id(plan_id):
     plan = cursor.fetchone()
     conn.close()
     return plan
+
+
+def create_plan(name, price_kes, duration_minutes, download_speed_kbps=1024, upload_speed_kbps=512, description=None, is_active=True, reseller_id=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO plans (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING id
+    ''', (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id))
+    plan_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return plan_id
+
+
+def update_plan(plan_id, name, price_kes, duration_minutes, download_speed_kbps=1024, upload_speed_kbps=512, description=None, is_active=True, reseller_id=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE plans
+        SET name = %s,
+            price_kes = %s,
+            duration_minutes = %s,
+            download_speed_kbps = %s,
+            upload_speed_kbps = %s,
+            description = %s,
+            is_active = %s,
+            reseller_id = %s
+        WHERE id = %s
+    ''', (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id, plan_id))
+    conn.commit()
+    conn.close()
+
+
+def delete_plan(plan_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE plans SET is_active = FALSE WHERE id = %s', (plan_id,))
+    conn.commit()
+    conn.close()
 
 def create_transaction(reference, amount_kes, plan_id, phone, email, mac, ip, reseller_id=None, router_id=None):
     conn = get_db()
@@ -634,27 +714,8 @@ def mark_reseller_onboarded(reseller_id):
     conn.close()
 
 def create_paystack_subaccount(business_name, phone, percentage_charge):
-    """Call Paystack API to create a subaccount for M-Pesa settlement.
-    Returns the subaccount_code string.
-    """
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    payload = {
-        'business_name': business_name,
-        'settlement_bank': 'MPESA',
-        'account_number': phone,
-        'percentage_charge': percentage_charge,
-        'primary_contact_email': f'{phone}@onspot.local'
-    }
-    resp = requests.post(
-        'https://api.paystack.co/subaccount',
-        json=payload,
-        headers=headers,
-        timeout=30
-    )
-    data = resp.json()
-    if not data.get('status'):
-        raise Exception(f"Paystack subaccount creation failed: {data.get('message', 'Unknown error')}")
-    return data['data']['subaccount_code']
+    """Legacy placeholder retained for compatibility; bank payouts do not use mobile-money subaccounts."""
+    return None
 
 
 def update_reseller_subaccount(reseller_id, subaccount_code):
@@ -665,6 +726,22 @@ def update_reseller_subaccount(reseller_id, subaccount_code):
         'UPDATE resellers SET subaccount_code = %s WHERE id = %s',
         (subaccount_code, reseller_id)
     )
+    conn.commit()
+    conn.close()
+
+
+def update_reseller_payout_details(reseller_id, bank_name=None, account_name=None, account_number=None):
+    """Store bank payout details for reseller settlements."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE resellers
+        SET settlement_bank = COALESCE(%s, settlement_bank),
+            settlement_account_name = COALESCE(%s, settlement_account_name),
+            settlement_account_number = COALESCE(%s, settlement_account_number),
+            payout_method = 'bank'
+        WHERE id = %s
+    ''', (bank_name, account_name, account_number, reseller_id))
     conn.commit()
     conn.close()
 

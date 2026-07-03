@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Packages - Onspot</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container admin-container" style="padding-top: 2rem; padding-bottom: 4rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem;">
+            <h2 style="margin:0;">WiFi Packages</h2>
+            <a href="{{ url_for('admin') }}" class="btn-pay" style="width:auto; padding:0.6rem 1rem;">Back to Dashboard</a>
+        </div>
+
+        {% with messages = get_flashed_messages() %}
+          {% if messages %}
+            {% for message in messages %}
+              <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+                {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <div class="glass" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+            <h3 style="margin-bottom: 1rem;">Create New Package</h3>
+            <form action="{{ url_for('admin_packages_new') }}" method="POST" class="admin-form">
+                <div class="form-group">
+                    <label for="name">Package Name</label>
+                    <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
+                </div>
+                <div class="form-group">
+                    <label for="price_kes">Price (KES)</label>
+                    <input type="number" id="price_kes" name="price_kes" value="50" required>
+                </div>
+                <div class="form-group">
+                    <label for="duration_minutes">Duration (Minutes)</label>
+                    <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="download_speed_kbps">Download Speed (kbps)</label>
+                    <input type="number" id="download_speed_kbps" name="download_speed_kbps" value="2048" required>
+                </div>
+                <div class="form-group">
+                    <label for="upload_speed_kbps">Upload Speed (kbps)</label>
+                    <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" value="1024" required>
+                </div>
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" name="description" placeholder="Optional package description"></textarea>
+                </div>
+                <button type="submit" class="btn-pay">Create Package</button>
+            </form>
+        </div>
+
+        <div class="glass" style="padding: 0; overflow: hidden;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>Price / Duration</th>
+                        <th>Speed</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for plan in plans %}
+                    <tr>
+                        <td>
+                            <div style="font-weight: 600;">{{ plan.name }}</div>
+                            {% if plan.description %}
+                            <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div>Ksh {{ plan.price_kes }}</div>
+                            <div style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</div>
+                        </td>
+                        <td>
+                            <div>Down: {{ plan.download_speed_kbps }} kbps</div>
+                            <div>Up: {{ plan.upload_speed_kbps }} kbps</div>
+                        </td>
+                        <td>
+                            <form action="{{ url_for('admin_packages_edit', plan_id=plan.id) }}" method="POST" style="margin-bottom: 0.5rem;">
+                                <input type="hidden" name="name" value="{{ plan.name }}">
+                                <input type="hidden" name="price_kes" value="{{ plan.price_kes }}">
+                                <input type="hidden" name="duration_minutes" value="{{ plan.duration_minutes }}">
+                                <input type="hidden" name="download_speed_kbps" value="{{ plan.download_speed_kbps }}">
+                                <input type="hidden" name="upload_speed_kbps" value="{{ plan.upload_speed_kbps }}">
+                                <input type="hidden" name="description" value="{{ plan.description or '' }}">
+                                <button type="submit" class="btn-small" style="padding: 0.25rem 0.6rem;">Edit</button>
+                            </form>
+                            <form action="{{ url_for('admin_packages_delete', plan_id=plan.id) }}" method="POST">
+                                <button type="submit" class="btn-small btn-small-danger" style="padding: 0.25rem 0.6rem;">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
