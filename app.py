@@ -560,24 +560,36 @@ def reseller_dashboard():
     return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, routers=routers, transactions=transactions, referral_link=referral_link)
 
 
-@app.route('/reseller/payout-details', methods=['POST'])
+@app.route('/reseller/payout-request', methods=['POST'])
 @reseller_login_required
-def reseller_payout_details():
-    bank_name = request.form.get('bank_name', '').strip()
-    account_name = request.form.get('account_name', '').strip()
-    account_number = request.form.get('account_number', '').strip()
+def reseller_payout_request():
+    amount = request.form.get('amount', '').strip()
+    mpesa_number = request.form.get('mpesa_number', '').strip()
 
-    if not bank_name or not account_name or not account_number:
-        flash('Please fill in the bank name, account name, and account number.')
+    if not amount or not mpesa_number:
+        flash('Please enter an amount and M-Pesa number.')
         return redirect(url_for('reseller_dashboard'))
 
-    database.update_reseller_payout_details(
-        session['reseller_id'],
-        bank_name=bank_name,
-        account_name=account_name,
-        account_number=account_number
-    )
-    flash('Payout details saved successfully.')
+    try:
+        amount = int(amount)
+    except ValueError:
+        flash('Amount must be a whole number.')
+        return redirect(url_for('reseller_dashboard'))
+
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+
+    if amount < 500:
+        flash('Minimum payout request is Ksh 500.')
+        return redirect(url_for('reseller_dashboard'))
+
+    if amount > reseller['balance_kes']:
+        flash('You cannot request more than your available balance.')
+        return redirect(url_for('reseller_dashboard'))
+
+    database.record_reseller_payout(session['reseller_id'], amount=amount, mpesa_number=mpesa_number)
+    flash('Payout request submitted successfully. We will process it shortly.')
     return redirect(url_for('reseller_dashboard'))
 
 
@@ -890,13 +902,21 @@ def admin_resellers_payout():
         reseller_id = int(reseller_id)
         success = database.record_reseller_payout(reseller_id)
         if success:
-            flash("Payout processed successfully. Balance reset to 0.")
+            flash("Payout request created successfully.")
         else:
-            flash("Payout failed. Reseller not found or balance is already 0.")
+            flash("Payout request failed. Reseller not found or balance is too low.")
     except Exception as e:
         logger.error(f"Payout exception: {e}")
         flash(f"Payout failed: {e}")
     return redirect(url_for('admin_resellers'))
+
+
+@app.route('/admin/payouts/<int:payout_id>/mark-processed', methods=['POST'])
+@require_admin_session
+def admin_mark_payout_processed(payout_id):
+    database.mark_reseller_payout_processed(payout_id)
+    flash('Payout marked as processed.')
+    return redirect(url_for('admin'))
 
 # --- Setup / Auto-config Routes ---
 

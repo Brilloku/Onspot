@@ -368,28 +368,24 @@
 <div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
         <div>
-            <div style="font-weight: 600; color: #fff;">Bank payout details</div>
-            <div style="font-size: 0.82rem; color: var(--text-secondary);">Enter the bank account where your commissions should be paid.</div>
+            <div style="font-weight: 600; color: #fff;">Request M-Pesa payout</div>
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">Request a payout from your available balance. Minimum request is Ksh 500.</div>
         </div>
         <a href="{{ url_for('reseller_packages') }}" class="btn btn-brand" style="padding: 0.5rem 0.9rem; font-size: 12px;">Manage Packages</a>
     </div>
 
-    <form action="{{ url_for('reseller_payout_details') }}" method="POST">
+    <form action="{{ url_for('reseller_payout_request') }}" method="POST">
         <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
             <div class="form-group">
-                <label for="bank_name">Bank Name</label>
-                <input type="text" id="bank_name" name="bank_name" value="{{ reseller.settlement_bank or '' }}" placeholder="e.g. Equity Bank" required>
+                <label for="amount">Amount (KES)</label>
+                <input type="number" id="amount" name="amount" min="500" step="50" placeholder="e.g. 1000" required>
             </div>
             <div class="form-group">
-                <label for="account_name">Account Name</label>
-                <input type="text" id="account_name" name="account_name" value="{{ reseller.settlement_account_name or '' }}" placeholder="e.g. Jane Doe" required>
-            </div>
-            <div class="form-group">
-                <label for="account_number">Account Number</label>
-                <input type="text" id="account_number" name="account_number" value="{{ reseller.settlement_account_number or '' }}" placeholder="e.g. 1234567890" required>
+                <label for="mpesa_number">M-Pesa Number</label>
+                <input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" placeholder="e.g. 0712345678" required>
             </div>
         </div>
-        <button type="submit" class="btn btn-brand" style="margin-top: 1rem;">Save Payout Details</button>
+        <button type="submit" class="btn btn-brand" style="margin-top: 1rem;">Request Payout</button>
     </form>
 </div>
 

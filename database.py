@@ -61,7 +61,11 @@ def init_db():
             id SERIAL PRIMARY KEY,
             reseller_id INTEGER REFERENCES resellers(id) ON DELETE CASCADE,
             amount INTEGER NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            mpesa_number TEXT NOT NULL,
+            status TEXT DEFAULT 'pending',
+            requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            processed_at TIMESTAMP,
+            reference TEXT
         )
     ''')
 
@@ -110,10 +114,8 @@ def init_db():
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS tier TEXT DEFAULT \'starter\'')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS onboarded BOOLEAN DEFAULT FALSE')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS subaccount_code TEXT')
-    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS payout_method TEXT DEFAULT \'bank\'')
-    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_bank TEXT')
-    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_account_name TEXT')
-    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS settlement_account_number TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS payout_method TEXT DEFAULT \'mpesa\'')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS mpesa_number TEXT')
 
     # Router custom additions
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
@@ -465,23 +467,51 @@ def get_all_resellers():
     conn.close()
     return resellers
 
-def record_reseller_payout(reseller_id):
+def record_reseller_payout(reseller_id, amount=None, mpesa_number=None):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT balance_kes FROM resellers WHERE id = %s', (reseller_id,))
+    cursor.execute('SELECT balance_kes, mpesa_number FROM resellers WHERE id = %s', (reseller_id,))
     row = cursor.fetchone()
     if not row:
         conn.close()
         return False
     balance = row[0]
-    cursor.execute('UPDATE resellers SET balance_kes = 0 WHERE id = %s', (reseller_id,))
+    payout_number = mpesa_number or row[1]
+    if not payout_number:
+        conn.close()
+        return False
+    payout_amount = amount if amount is not None else balance
+    if payout_amount <= 0 or payout_amount > balance:
+        conn.close()
+        return False
+    cursor.execute('UPDATE resellers SET balance_kes = balance_kes - %s WHERE id = %s', (payout_amount, reseller_id))
     cursor.execute('''
-        INSERT INTO reseller_payouts (reseller_id, amount)
-        VALUES (%s, %s)
-    ''', (reseller_id, balance))
+        INSERT INTO reseller_payouts (reseller_id, amount, mpesa_number, status, reference)
+        VALUES (%s, %s, %s, 'pending', %s)
+    ''', (reseller_id, payout_amount, payout_number, f"payout-{reseller_id}-{datetime.now().timestamp()}"))
     conn.commit()
     conn.close()
     return True
+
+
+def get_reseller_payout_requests(reseller_id=None):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    if reseller_id is None:
+        cursor.execute('SELECT * FROM reseller_payouts ORDER BY requested_at DESC')
+    else:
+        cursor.execute('SELECT * FROM reseller_payouts WHERE reseller_id = %s ORDER BY requested_at DESC', (reseller_id,))
+    payouts = cursor.fetchall()
+    conn.close()
+    return payouts
+
+
+def mark_reseller_payout_processed(payout_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE reseller_payouts SET status = %s, processed_at = %s WHERE id = %s', ('processed', datetime.now(), payout_id))
+    conn.commit()
+    conn.close()
 
 # --- Automated Session Expiry and Cleanup Functions ---
 
