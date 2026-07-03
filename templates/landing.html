@@ -430,6 +430,52 @@ body {
     margin-right: auto;
 }
 
+/* --- FAQ --- */
+.faq-list {
+    display: grid;
+    gap: 14px;
+}
+
+.faq-item {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-2);
+    padding: 1rem 1.1rem;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.03);
+}
+
+.faq-item summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+    display: none;
+}
+
+.faq-item .faq-icon {
+    color: var(--brand);
+    font-size: 14px;
+    transition: transform 0.2s ease;
+}
+
+.faq-item[open] .faq-icon {
+    transform: rotate(45deg);
+}
+
+.faq-item p {
+    margin-top: 0.7rem;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+}
+
 /* --- CTA Section --- */
 .cta-section {
     padding: 4rem 1.5rem;
@@ -485,15 +531,27 @@ body {
 
 /* --- Responsive --- */
 @media (max-width: 768px) {
-    .nav-links { display: none; }
+    .landing-nav {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.8rem;
+        padding: 0.9rem 1rem;
+    }
+    .nav-links {
+        order: 3;
+        width: 100%;
+        justify-content: center;
+        gap: 1rem;
+    }
     .plans-grid { grid-template-columns: 1fr; }
     .stats-bar { grid-template-columns: 1fr; }
-    .hero { padding: 3rem 1.5rem 2.5rem; }
+    .hero { padding: 3rem 1.25rem 2.25rem; }
 }
 
 @media (max-width: 480px) {
     .hero-btns { flex-direction: column; align-items: center; }
     .btn-primary, .btn-secondary { width: 100%; text-align: center; }
+    .section { padding: 3rem 1rem; }
 }
 </style>
 </head>
@@ -512,6 +570,7 @@ body {
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
       <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
       <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
@@ -631,6 +690,31 @@ body {
           <li><span class="check"><i class="ti ti-check"></i></span>Priority support</li>
         </ul>
       </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section" id="faq">
+    <div class="section-label">FAQ</div>
+    <h2>Helpful answers for new hotspot owners</h2>
+    <p>Everything you need to get started, troubleshoot your setup, and understand payouts.</p>
+    <div class="faq-list">
+      <details class="faq-item">
+        <summary>How do I troubleshoot the router onboarding?<span class="faq-icon">+</span></summary>
+        <p>Make sure the router has internet access, the MikroTik terminal can reach the internet, and the onboarding command is pasted once. If the splash page does not appear, restart the router and confirm the hotspot profile is enabled.</p>
+      </details>
+      <details class="faq-item">
+        <summary>How do payouts work?<span class="faq-icon">+</span></summary>
+        <p>Once a customer pays, your commission is added to your internal balance. You can request a payout from your dashboard and the admin will send it to your M-Pesa number manually.</p>
+      </details>
+      <details class="faq-item">
+        <summary>Can I set my own prices and speeds?<span class="faq-icon">+</span></summary>
+        <p>Yes. Resellers can create their own packages, set custom prices, durations, and speeds, and those options remain visible only in the reseller dashboard.</p>
+      </details>
+      <details class="faq-item">
+        <summary>What if my customers cannot connect?<span class="faq-icon">+</span></summary>
+        <p>Ask them to reconnect to the hotspot, confirm they are on the correct WiFi name, and verify that the payment was completed. If the issue persists, restart the router and check the portal URL.</p>
+      </details>
     </div>
   </section>
 
