@@ -300,22 +300,7 @@
             Owner: {{ reseller.name }} | Phone: {{ reseller.phone }}
         </p>
     </div>
-    <div style="display: flex; gap: 10px; align-items: center;">
-        <button class="btn btn-outline" onclick="copyRefLink()" style="font-size: 13px;">
-            <i class="ti ti-link"></i> Copy Ref Link
-        </button>
-        <input type="hidden" id="refLink" value="{{ referral_link }}">
-    </div>
-</div>
 
-<div id="copyAlert"
-    style="display:none; background: rgba(42, 191, 142, 0.15); border: 1px solid var(--brand); color: var(--brand-accent); padding: 10px 15px; border-radius: var(--radius-md); margin-bottom: 1.5rem; font-size: 13px;">
-    <i class="ti ti-check"></i> Referral link copied successfully!
-</div>
-
-<!-- Stats Row -->
-<div class="stats-grid">
-    <div class="stat-card">
         <div class="stat-icon"><i class="ti ti-calendar-event"></i></div>
         <div>
             <div class="stat-lbl">Today's Revenue</div>
@@ -365,7 +350,17 @@
 </div>
 {% endif %}
 
-<div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem;">
+<div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem; background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap;">
+        <div>
+            <div style="font-weight: 600; color: #fff;">Router management is now on its own page.</div>
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">Go to the router page to add, view, and configure each hotspot.</div>
+        </div>
+        <a href="{{ url_for('reseller_routers') }}" class="btn btn-brand" style="padding: 0.7rem 1rem; font-size: 13px;">Manage Routers</a>
+    </div>
+</div>
+
+<div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem; background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
     <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
         <div>
             <div style="font-weight: 600; color: #fff;">Request M-Pesa payout</div>
@@ -389,247 +384,41 @@
     </form>
 </div>
 
-<!-- Split Sections -->
-<div class="sections-grid">
-    <!-- Left: Routers List -->
-    <div>
-        <div class="section-title">
-            <span>Your Hotspot Routers</span>
-            <button class="btn btn-brand" onclick="openAddRouterModal()" style="font-size: 12px; padding: 6px 12px;">
-                <i class="ti ti-plus"></i> Add Router
-            </button>
-        </div>
-
-        <div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                <div>
-                    <div style="font-weight: 600; color: #fff;">Custom Packages</div>
-                    <div style="font-size: 0.8rem; color: var(--text-secondary);">Create packages your customers can buy from your portal.</div>
-                </div>
-                <a href="{{ url_for('reseller_packages') }}" class="btn btn-brand" style="padding: 0.5rem 0.9rem; font-size: 12px;">Manage Packages</a>
-            </div>
-        </div>
-
-        <div class="routers-list" id="routersList">
-            {% for r in routers %}
-            <div class="router-card" id="router-{{ r.id }}">
-                <div class="router-info">
-                    <div class="router-name">
-                        <span class="status-dot {% if r.status == 'online' %}online{% else %}offline{% endif %}"
-                            title="{{ r.status | capitalize }}"></span>
-                        {{ r.name }}
-                    </div>
-                    <div class="router-loc"><i class="ti ti-map-pin"></i> {{ r.location }}</div>
-                </div>
-
-                <div style="display:flex; align-items:center; gap:1.5rem;">
-                    <div class="router-stats">
-                        <div class="router-stat-box">
-                            <div class="router-stat-val">{{ r.active_sessions_count }}</div>
-                            <div class="router-stat-lbl">Active</div>
-                        </div>
-                        <div class="router-stat-box">
-                            <div class="router-stat-val">Ksh {{ r.today_revenue }}</div>
-                            <div class="router-stat-lbl">Today</div>
-                        </div>
-                    </div>
-
-                    <button class="btn btn-outline" onclick="showSetupCommand('{{ r.id }}', '{{ r.name }}')"
-                        style="font-size: 12px; padding: 6px 10px;">
-                        <i class="ti ti-terminal-2"></i> Setup
-                    </button>
-                </div>
-            </div>
-            {% else %}
-            <div class="card" style="text-align: center; padding: 3rem; border-style: dashed;">
-                <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 1rem;">No routers configured
-                    yet.</p>
-                <button class="btn btn-brand" onclick="openAddRouterModal()">
-                    <i class="ti ti-plus"></i> Configure first router
-                </button>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-
-    <!-- Right: Recent Activity -->
-    <div>
-        <div class="section-title">Recent Transactions</div>
-        <div class="table-container">
-            <table class="tx-table">
-                <thead>
-                    <tr>
-                        <th>Plan</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for tx in transactions %}
-                    <tr>
-                        <td>
-                            <div style="font-weight: 500;">{{ tx.plan_name }}</div>
-                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}
-                            </div>
-                        </td>
-                        <td>Ksh {{ tx.amount_kes }}</td>
-                        <td>
-                            <span
-                                class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
-                                {{ tx.status | capitalize }}
-                            </span>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="3" style="text-align:center; padding: 2rem; color: var(--text-secondary);">
-                            No transactions recorded yet.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+<div class="card" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
+    <div class="section-title">Recent Transactions</div>
+    <div class="table-container">
+        <table class="tx-table">
+            <thead>
+                <tr>
+                    <th>Plan</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in transactions %}
+                <tr>
+                    <td>
+                        <div style="font-weight: 500;">{{ tx.plan_name }}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}</div>
+                    </td>
+                    <td>Ksh {{ tx.amount_kes }}</td>
+                    <td>
+                        <span class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
+                            {{ tx.status | capitalize }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="3" style="text-align:center; padding: 2rem; color: var(--text-secondary);">
+                        No transactions recorded yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
 
-<!-- Modal: Add Router -->
-<div class="modal" id="addRouterModal">
-    <div class="modal-card">
-        <button class="close-btn" onclick="closeAddRouterModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1.5rem;">Add Hotspot Router</h3>
-
-        <form id="addRouterForm">
-            <div class="form-group">
-                <label for="new_router_name">Router Name</label>
-                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot"
-                    required>
-            </div>
-            <div class="form-group">
-                <label for="new_router_location">Location</label>
-                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza"
-                    required>
-            </div>
-            <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 1rem;">
-                Register Router <i class="ti ti-check"></i>
-            </button>
-        </form>
-    </div>
-</div>
-
-<!-- Modal: Setup Command -->
-<div class="modal" id="setupCmdModal">
-    <div class="modal-card" style="max-width: 600px;">
-        <button class="close-btn" onclick="closeSetupCmdModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router
-            Setup Command</h3>
-        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1.5rem;">
-            Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.
-        </p>
-
-        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;"
-            id="setupCmdBox">
-            Loading command...
-        </div>
-
-        <div style="display:flex; justify-content: flex-end; gap:10px;">
-            <button class="btn btn-outline" onclick="copySetupCmd()">
-                <i class="ti ti-copy"></i> Copy
-            </button>
-            <button class="btn btn-brand" onclick="closeSetupCmdModal()">
-                Done
-            </button>
-        </div>
-        <div id="cmdAlert"
-            style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
-            <i class="ti ti-check"></i> Setup command copied to clipboard!
-        </div>
-    </div>
-</div>
-
-<script>
-    function copyRefLink() {
-        var copyText = document.getElementById("refLink").value;
-        navigator.clipboard.writeText(copyText);
-        var alertBox = document.getElementById("copyAlert");
-        alertBox.style.display = "block";
-        setTimeout(function () {
-            alertBox.style.display = "none";
-        }, 3000);
-    }
-
-    // Modal Add Router
-    function openAddRouterModal() {
-        document.getElementById("addRouterModal").classList.add("active");
-    }
-    function closeAddRouterModal() {
-        document.getElementById("addRouterModal").classList.remove("active");
-        document.getElementById("addRouterForm").reset();
-    }
-
-    // AJAX Form submission
-    document.getElementById("addRouterForm").addEventListener("submit", function (e) {
-        e.preventDefault();
-        var name = document.getElementById("new_router_name").value;
-        var loc = document.getElementById("new_router_location").value;
-
-        var formData = new FormData();
-        formData.append("name", name);
-        formData.append("location", loc);
-
-        fetch("{{ url_for('reseller_routers_add') }}", {
-            method: "POST",
-            body: formData
-        })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error("Failed to add router");
-                }
-                return response.json();
-            })
-            .then(data => {
-                closeAddRouterModal();
-                // Refresh dashboard page to show the newly added router with setup instructions
-                window.location.reload();
-            })
-            .catch(err => {
-                alert("Error: " + err.message);
-            });
-    });
-
-    // Setup command display
-    function showSetupCommand(routerId, name) {
-        document.getElementById("setupModalTitle").innerText = "Configure Router: " + name;
-        document.getElementById("setupCmdBox").innerText = "Retrieving command...";
-        document.getElementById("setupCmdModal").classList.add("active");
-
-        fetch("/reseller/setup-command/" + routerId)
-            .then(res => res.json())
-            .then(data => {
-                if (data.setup_command) {
-                    document.getElementById("setupCmdBox").innerText = data.setup_command;
-                } else {
-                    document.getElementById("setupCmdBox").innerText = "Error fetching command.";
-                }
-            })
-            .catch(err => {
-                document.getElementById("setupCmdBox").innerText = "Error: " + err.message;
-            });
-    }
-
-    function closeSetupCmdModal() {
-        document.getElementById("setupCmdModal").classList.remove("active");
-        document.getElementById("cmdAlert").style.display = "none";
-    }
-
-    function copySetupCmd() {
-        var text = document.getElementById("setupCmdBox").innerText;
-        navigator.clipboard.writeText(text);
-        var alert = document.getElementById("cmdAlert");
-        alert.style.display = "block";
-        setTimeout(function () {
-            alert.style.display = "none";
-        }, 2000);
-    }
-</script>
 {% endblock %}

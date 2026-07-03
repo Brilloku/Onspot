@@ -37,12 +37,6 @@ try:
     reseller_with_bank = database.get_reseller_by_id(res_id)
     assert reseller_with_bank['settlement_bank'] == 'KCB', "Bank payout details were not stored"
     assert reseller_with_bank['settlement_account_number'] == '1234567890', "Bank account number was not stored"
-    ref_code = reseller['referral_code']
-    print(f"Generated referral code: {ref_code}")
-    
-    reseller_by_code = database.get_reseller_by_code(ref_code)
-    assert reseller_by_code is not None, "Reseller lookup by code failed"
-    assert reseller_by_code['id'] == res_id
     print("[SUCCESS] Reseller lookup verified.")
     
     # 3. Test Transaction creation & commission processing

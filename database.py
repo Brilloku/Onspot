@@ -49,12 +49,12 @@ def init_db():
             name TEXT NOT NULL,
             phone TEXT,
             email TEXT,
-            referral_code TEXT UNIQUE NOT NULL,
             commission_percent INTEGER DEFAULT 10,
             balance_kes INTEGER DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    cursor.execute('ALTER TABLE resellers DROP COLUMN IF EXISTS referral_code')
 
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS reseller_payouts (
@@ -358,16 +358,6 @@ def get_all_routers():
 
 # --- Reseller Functions ---
 
-def get_reseller_by_code(code):
-    if not code:
-        return None
-    conn = get_db()
-    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM resellers WHERE referral_code = %s', (code,))
-    reseller = cursor.fetchone()
-    conn.close()
-    return reseller
-
 def get_reseller_by_id(reseller_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -390,9 +380,6 @@ def clean_reseller_phone(phone):
     return phone
 
 def create_reseller(name, phone, arg3=None, arg4=None):
-    import uuid
-    referral_code = str(uuid.uuid4())[:8]
-    
     cleaned_phone = clean_reseller_phone(phone)
     
     # Distinguish call signatures:
@@ -432,10 +419,10 @@ def create_reseller(name, phone, arg3=None, arg4=None):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO resellers (name, phone, email, referral_code, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
-        VALUES (%s, %s, %s, %s, %s, 0, %s, %s, 'starter', %s)
+        INSERT INTO resellers (name, phone, email, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
+        VALUES (%s, %s, %s, %s, 0, %s, %s, 'starter', %s)
         RETURNING id
-    ''', (name, cleaned_phone, email, referral_code, commission_percent, business_name, password_hash, onboarded))
+    ''', (name, cleaned_phone, email, commission_percent, business_name, password_hash, onboarded))
     reseller_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
@@ -589,7 +576,6 @@ def get_dashboard_stats():
         SELECT 
             r.id,
             r.name,
-            r.referral_code,
             r.commission_percent,
             r.balance_kes,
             COUNT(t.id) as sales_count,

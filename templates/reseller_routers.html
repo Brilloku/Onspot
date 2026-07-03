@@ -1,0 +1,267 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Manage Routers — Onspot{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 0 auto; padding: 2rem 1rem 3rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+        <div>
+            <h2 style="margin:0; font-size: 1.4rem;">Hotspot Routers</h2>
+            <p style="margin: 0.3rem 0 0; color: var(--text-secondary);">Add and configure your routers from one place.</p>
+        </div>
+        <div style="display:flex; gap:0.75rem; flex-wrap: wrap;">
+            <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
+            <a href="{{ url_for('reseller_packages') }}" class="btn btn-outline">Manage Packages</a>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+          <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <div>
+                <div style="font-weight: 600; color: #fff;">Add a new router</div>
+                <div style="font-size: 0.9rem; color: var(--text-secondary);">Once added, use the setup command to configure the MikroTik router.</div>
+            </div>
+            <button class="btn btn-brand" onclick="openAddRouterModal()" style="padding: 0.7rem 1rem; font-size: 13px;">Add Router</button>
+        </div>
+        <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary);">Routers are linked to your reseller account and will be available in your hotspot portal once configured.</p>
+    </div>
+
+    <div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
+        {% if routers %}
+            <div style="display:grid; gap: 1rem;">
+                {% for router in routers %}
+                <div class="router-card" style="padding: 1rem; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                    <div style="display:flex; justify-content:space-between; gap: 1rem; flex-wrap: wrap; align-items:center;">
+                        <div>
+                            <div style="font-size: 1rem; font-weight: 700; color: #fff;">{{ router.name }}</div>
+                            <div style="font-size: 0.9rem; color: var(--text-secondary); margin-top: 0.35rem;">{{ router.location }}</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap: 0.75rem; flex-wrap: wrap;">
+                            <span class="badge {% if router.status == 'online' %}badge-success{% else %}badge-pending{% endif %}" style="padding: 0.5rem 0.75rem; font-size: 12px;">{{ router.status | capitalize }}</span>
+                            <button class="btn btn-outline" onclick="showSetupCommand('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}')">
+                                <i class="ti ti-terminal-2"></i> Setup
+                            </button>
+                            <button class="btn btn-outline" onclick="openEditRouterModal('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}', '{{ router.location|replace("'", "\\'") }}')">
+                                <i class="ti ti-edit"></i> Edit
+                            </button>
+                            <button class="btn btn-danger" onclick="confirmDeleteRouter('{{ router.id }}', '{{ router.name }}')">
+                                <i class="ti ti-trash"></i> Delete
+                            </button>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-top: 1rem;">
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                            <div style="font-weight: 600; color: #fff;">Active Sessions</div>
+                            {{ router.active_sessions_count }}
+                        </div>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                            <div style="font-weight: 600; color: #fff;">Today Revenue</div>
+                            Ksh {{ router.today_revenue }}
+                        </div>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                            <div style="font-weight: 600; color: #fff;">Total Revenue</div>
+                            Ksh {{ router.revenue }}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div style="text-align:center; padding: 2rem; color: var(--text-secondary);">
+                <p style="margin-bottom: 1rem;">No routers configured yet.</p>
+                <button class="btn btn-brand" onclick="openAddRouterModal()">Add your first router</button>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Modal: Add Router -->
+<div class="modal" id="addRouterModal">
+    <div class="modal-card">
+        <button class="close-btn" onclick="closeAddRouterModal()">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1.5rem;">Add Hotspot Router</h3>
+        <form id="addRouterForm">
+            <div class="form-group">
+                <label for="new_router_name">Router Name</label>
+                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot" required>
+            </div>
+            <div class="form-group">
+                <label for="new_router_location">Location</label>
+                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza" required>
+            </div>
+            <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 1rem;">Register Router <i class="ti ti-check"></i></button>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Setup Command -->
+<div class="modal" id="setupCmdModal">
+    <div class="modal-card" style="max-width: 600px;">
+        <button class="close-btn" onclick="closeSetupCmdModal()">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router Setup Command</h3>
+        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1.5rem;">Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.</p>
+        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;" id="setupCmdBox">Loading command...</div>
+        <div style="display:flex; justify-content: flex-end; gap:10px;">
+            <button class="btn btn-outline" onclick="copySetupCmd()"><i class="ti ti-copy"></i> Copy</button>
+            <button class="btn btn-brand" onclick="closeSetupCmdModal()">Done</button>
+        </div>
+        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;"><i class="ti ti-check"></i> Setup command copied to clipboard!</div>
+    </div>
+</div>
+
+<!-- Modal: Edit Router -->
+<div class="modal" id="editRouterModal">
+    <div class="modal-card" style="max-width: 520px;">
+        <button class="close-btn" onclick="closeEditRouterModal()">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;">Edit Router</h3>
+        <form id="editRouterForm">
+            <input type="hidden" id="edit_router_id">
+            <div class="form-group">
+                <label for="edit_router_name">Router Name</label>
+                <input type="text" id="edit_router_name" class="form-control" placeholder="Router name" required>
+            </div>
+            <div class="form-group">
+                <label for="edit_router_location">Location</label>
+                <input type="text" id="edit_router_location" class="form-control" placeholder="Router location" required>
+            </div>
+            <div style="display:flex; justify-content:space-between; gap: 0.75rem; margin-top: 1rem;">
+                <button type="button" class="btn btn-danger" onclick="confirmDeleteRouter(document.getElementById('edit_router_id').value, document.getElementById('edit_router_name').value)">Delete Router</button>
+                <button type="submit" class="btn btn-brand" style="flex: 1;">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openAddRouterModal() {
+        document.getElementById('addRouterModal').classList.add('active');
+    }
+    function closeAddRouterModal() {
+        document.getElementById('addRouterModal').classList.remove('active');
+        document.getElementById('addRouterForm').reset();
+    }
+    document.getElementById('addRouterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = document.getElementById('new_router_name').value;
+        var loc = document.getElementById('new_router_location').value;
+        var formData = new FormData();
+        formData.append('name', name);
+        formData.append('location', loc);
+        fetch("{{ url_for('reseller_routers_add') }}", {
+            method: 'POST',
+            body: formData
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Failed to add router');
+                }
+                return response.json();
+            })
+            .then(data => {
+                closeAddRouterModal();
+                window.location.reload();
+            })
+            .catch(err => {
+                alert('Error: ' + err.message);
+            });
+    });
+    function showSetupCommand(routerId, name) {
+        document.getElementById('setupModalTitle').innerText = 'Configure Router: ' + name;
+        document.getElementById('setupCmdBox').innerText = 'Retrieving command...';
+        document.getElementById('setupCmdModal').classList.add('active');
+        fetch('/reseller/setup-command/' + routerId)
+            .then(res => res.json())
+            .then(data => {
+                if (data.setup_command) {
+                    document.getElementById('setupCmdBox').innerText = data.setup_command;
+                } else {
+                    document.getElementById('setupCmdBox').innerText = 'Error fetching command.';
+                }
+            })
+            .catch(err => {
+                document.getElementById('setupCmdBox').innerText = 'Error: ' + err.message;
+            });
+    }
+    function closeSetupCmdModal() {
+        document.getElementById('setupCmdModal').classList.remove('active');
+        document.getElementById('cmdAlert').style.display = 'none';
+    }
+    function copySetupCmd() {
+        var text = document.getElementById('setupCmdBox').innerText;
+        navigator.clipboard.writeText(text);
+        var alert = document.getElementById('cmdAlert');
+        alert.style.display = 'block';
+        setTimeout(function () { alert.style.display = 'none'; }, 2000);
+    }
+
+    function openEditRouterModal(routerId, routerName, routerLocation) {
+        document.getElementById('edit_router_id').value = routerId;
+        document.getElementById('edit_router_name').value = routerName;
+        document.getElementById('edit_router_location').value = routerLocation;
+        document.getElementById('editRouterModal').classList.add('active');
+    }
+
+    function closeEditRouterModal() {
+        document.getElementById('editRouterModal').classList.remove('active');
+        document.getElementById('editRouterForm').reset();
+    }
+
+    document.getElementById('editRouterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var routerId = document.getElementById('edit_router_id').value;
+        var name = document.getElementById('edit_router_name').value;
+        var location = document.getElementById('edit_router_location').value;
+        var formData = new FormData();
+        formData.append('name', name);
+        formData.append('location', location);
+
+        fetch('/reseller/routers/' + routerId + '/edit', {
+            method: 'POST',
+            body: formData
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.ok) {
+                    closeEditRouterModal();
+                    window.location.reload();
+                } else {
+                    throw new Error(data.error || 'Unable to update router');
+                }
+            })
+            .catch(err => {
+                alert('Error: ' + err.message);
+            });
+    });
+
+    function confirmDeleteRouter(routerId, routerName) {
+        if (!confirm('Delete router "' + routerName + '"? This cannot be undone.')) {
+            return;
+        }
+        fetch('/reseller/routers/' + routerId + '/delete', {
+            method: 'POST'
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.ok) {
+                    closeEditRouterModal();
+                    window.location.reload();
+                } else {
+                    throw new Error(data.error || 'Unable to delete router');
+                }
+            })
+            .catch(err => {
+                alert('Error: ' + err.message);
+            });
+    }
+</script>
+{% endblock %}

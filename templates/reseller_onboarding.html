@@ -116,24 +116,12 @@
     <!-- Step Content -->
     <div class="card" style="padding: 2.5rem;">
         
-        <!-- STEP 1: Welcome & Referral Setup -->
+        <!-- STEP 1: Welcome -->
         {% if step == '1' %}
             <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Welcome to the Onspot Reseller Program!</h2>
             <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 1.5rem;">
-                As an Onspot Reseller, you earn a percentage of every transaction processed on your routers. You also get a referral link. Customers who connect via your link are tied to your account.
+                As an Onspot Reseller, you earn a percentage of every transaction processed through your routers. Your balance is tracked internally and payout requests are handled manually.
             </p>
-
-            <div style="background: rgba(29, 158, 117, 0.05); border: 1px dashed var(--border); padding: 1.5rem; border-radius: var(--radius-lg); margin-bottom: 2rem;">
-                <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 0.5rem; color: var(--brand-accent);">Your Referral Link</h4>
-                <div style="display: flex; gap: 10px; align-items: center; margin-top: 0.75rem;">
-                    <input type="text" readonly value="{{ referral_link }}" id="refLink" class="form-control" style="font-family: monospace; font-size: 13px;">
-                    <button class="btn btn-brand" onclick="copyRefLink()" style="padding: 0.75rem 1.25rem;">
-                        <i class="ti ti-copy"></i> Copy
-                    </button>
-                </div>
-                <div id="copySuccess" class="copy-success"><i class="ti ti-check"></i> Link copied!</div>
-            </div>
-
             <div style="display: flex; justify-content: flex-end;">
                 <a href="{{ url_for('reseller_onboarding', step='2') }}" class="btn btn-brand">
                     Next: Add your first router <i class="ti ti-arrow-right"></i>
@@ -223,19 +211,6 @@
 </div>
 
 <script>
-    function copyRefLink() {
-        var copyText = document.getElementById("refLink");
-        copyText.select();
-        copyText.setSelectionRange(0, 99999);
-        navigator.clipboard.writeText(copyText.value);
-        
-        var successMsg = document.getElementById("copySuccess");
-        successMsg.style.display = "block";
-        setTimeout(function() {
-            successMsg.style.display = "none";
-        }, 2000);
-    }
-
     function copyCmd() {
         var cmdText = document.getElementById("cmdBox").innerText;
         navigator.clipboard.writeText(cmdText);

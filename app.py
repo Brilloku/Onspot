@@ -86,17 +86,10 @@ def index():
 def portal():
     ip = request.args.get('ip')
     mac = request.args.get('mac')
-    ref = request.args.get('ref')
     router_id = request.args.get('router_id') or request.args.get('router')
     
     if ip: session['ip'] = ip
     if mac: session['mac'] = mac
-    
-    if ref:
-        reseller = database.get_reseller_by_code(ref)
-        if reseller:
-            session['reseller_id'] = reseller['id']
-            
     if router_id:
         session['router_id'] = router_id
         
@@ -162,7 +155,7 @@ def pay_initiate():
     if reseller_id:
         reseller = database.get_reseller_by_id(reseller_id)
         if reseller:
-            logger.info(f"Reseller referral detected for {reseller['name']} (ID: {reseller['id']})")
+            logger.info(f"Reseller account used for payment by {reseller['name']} (ID: {reseller['id']})")
     
     try:
         resp = requests.post(
@@ -216,7 +209,8 @@ def process_successful_payment(reference):
                 reseller_id = int(reseller_id)
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
-                    commission = int(tx['amount_kes'] * reseller['commission_percent'] / 100)
+                    commission_rate = max(0, min(int(reseller.get('commission_percent', 0)), 100))
+                    commission = max(0, int(tx['amount_kes'] * commission_rate / 100))
                     database.add_reseller_balance(reseller_id, commission)
                     logger.info(
                         f"Commission of {commission} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance for bank payout"
@@ -376,26 +370,6 @@ def session_activated():
 
 # --- Reseller Portal ---
 
-@app.route('/reseller/<code>')
-def reseller_portal(code):
-    reseller = database.get_reseller_by_code(code)
-    if not reseller:
-        return render_template('error.html')
-        
-    stats = database.get_reseller_stats(reseller['id'])
-    reseller_stats = {
-        'name': reseller['name'],
-        'commission_percent': reseller['commission_percent'],
-        'balance': reseller['balance_kes'],
-        'sales_count': stats['sales_count'],
-        'total_commission_earned': stats['total_commission_earned'],
-        'referral_code': reseller['referral_code'],
-        'referral_link': f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
-    }
-    
-    return render_template('reseller_portal.html', reseller=reseller_stats)
-
-
 # --- Reseller Auth & Dashboard Routes ---
 
 @app.route('/reseller/signup', methods=['GET', 'POST'])
@@ -532,8 +506,7 @@ def reseller_onboarding():
             logger.error(f"Failed to save payout details for reseller {reseller['id']}: {e}")
         database.mark_reseller_onboarded(reseller['id'])
         
-    referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
-    return render_template('reseller_onboarding.html', step=step, reseller=reseller, referral_link=referral_link, router_info=router_info)
+    return render_template('reseller_onboarding.html', step=step, reseller=reseller, router_info=router_info)
 
 
 @app.route('/reseller/dashboard')
@@ -547,7 +520,6 @@ def reseller_dashboard():
         return redirect(url_for('reseller_onboarding'))
         
     stats = database.get_reseller_stats(reseller['id'])
-    routers = database.get_reseller_routers(reseller['id'])
     transactions = database.get_reseller_transactions(reseller['id'], limit=20)
     
     # Format transactions timestamps
@@ -556,8 +528,20 @@ def reseller_dashboard():
         if created_at is not None and not isinstance(created_at, str):
             tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
             
-    referral_link = f"{request.url_root.rstrip('/')}/?ref={reseller['referral_code']}"
-    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, routers=routers, transactions=transactions, referral_link=referral_link)
+    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions)
+
+
+@app.route('/reseller/routers')
+@reseller_login_required
+def reseller_routers():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    if not reseller.get('onboarded'):
+        return redirect(url_for('reseller_onboarding'))
+
+    routers = database.get_reseller_routers(reseller['id'])
+    return render_template('reseller_routers.html', reseller=reseller, routers=routers)
 
 
 @app.route('/reseller/payout-request', methods=['POST'])
@@ -603,6 +587,11 @@ def reseller_packages():
     return render_template('reseller_packages.html', reseller=reseller, plans=plans)
 
 
+def _parse_speed_to_kbps(raw_value):
+    value = int(str(raw_value).strip())
+    return value if value > 1000 else value * 1024
+
+
 @app.route('/reseller/packages/new', methods=['POST'])
 @reseller_login_required
 def reseller_packages_new():
@@ -621,8 +610,8 @@ def reseller_packages_new():
             name=name,
             price_kes=int(price_kes),
             duration_minutes=int(duration_minutes),
-            download_speed_kbps=int(download_speed_kbps),
-            upload_speed_kbps=int(upload_speed_kbps),
+            download_speed_kbps=_parse_speed_to_kbps(download_speed_kbps),
+            upload_speed_kbps=_parse_speed_to_kbps(upload_speed_kbps),
             description=description or None,
             is_active=True,
             reseller_id=reseller_id
@@ -653,8 +642,8 @@ def reseller_packages_edit(plan_id):
             name=name,
             price_kes=int(price_kes),
             duration_minutes=int(duration_minutes),
-            download_speed_kbps=int(download_speed_kbps),
-            upload_speed_kbps=int(upload_speed_kbps),
+            download_speed_kbps=_parse_speed_to_kbps(download_speed_kbps),
+            upload_speed_kbps=_parse_speed_to_kbps(upload_speed_kbps),
             description=description or None,
             is_active=True,
             reseller_id=reseller_id
@@ -707,6 +696,42 @@ def reseller_routers_add():
         'poll_key': poll_key,
         'setup_command': setup_command
     })
+
+
+@app.route('/reseller/routers/<int:router_id>/edit', methods=['POST'])
+@reseller_login_required
+def reseller_routers_edit(router_id):
+    name = request.form.get('name', '').strip()
+    location = request.form.get('location', '').strip()
+    if not name or not location:
+        return jsonify({'error': 'Name and location are required.'}), 400
+    conn = database.get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT id FROM routers WHERE id = %s AND reseller_id = %s', (router_id, session['reseller_id']))
+    router = cursor.fetchone()
+    if not router:
+        conn.close()
+        return jsonify({'error': 'Router not found or access denied.'}), 404
+    cursor.execute('UPDATE routers SET name = %s, location = %s WHERE id = %s', (name, location, router_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'ok': True, 'name': name, 'location': location})
+
+
+@app.route('/reseller/routers/<int:router_id>/delete', methods=['POST'])
+@reseller_login_required
+def reseller_routers_delete(router_id):
+    conn = database.get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT id FROM routers WHERE id = %s AND reseller_id = %s', (router_id, session['reseller_id']))
+    router = cursor.fetchone()
+    if not router:
+        conn.close()
+        return jsonify({'error': 'Router not found or access denied.'}), 404
+    cursor.execute('UPDATE routers SET status = %s, reseller_id = NULL WHERE id = %s', ('deleted', router_id))
+    conn.commit()
+    conn.close()
+    return jsonify({'ok': True})
 
 
 @app.route('/reseller/setup-command/<int:router_id>')
@@ -798,8 +823,8 @@ def admin_packages_new():
             name=name,
             price_kes=int(price_kes),
             duration_minutes=int(duration_minutes),
-            download_speed_kbps=int(download_speed_kbps),
-            upload_speed_kbps=int(upload_speed_kbps),
+            download_speed_kbps=_parse_speed_to_kbps(download_speed_kbps),
+            upload_speed_kbps=_parse_speed_to_kbps(upload_speed_kbps),
             description=description or None,
             is_active=True
         )
@@ -827,8 +852,8 @@ def admin_packages_edit(plan_id):
             name=name,
             price_kes=int(price_kes),
             duration_minutes=int(duration_minutes),
-            download_speed_kbps=int(download_speed_kbps),
-            upload_speed_kbps=int(upload_speed_kbps),
+            download_speed_kbps=_parse_speed_to_kbps(download_speed_kbps),
+            upload_speed_kbps=_parse_speed_to_kbps(upload_speed_kbps),
             description=description or None,
             is_active=True
         )
@@ -969,6 +994,12 @@ def setup_router_config(poll_key=None):
 /ip hotspot walled-garden ip add dst-address=216.24.57.0/24 action=accept comment="Render origin"
 /ip hotspot walled-garden ip add dst-address=104.18.0.0/16 action=accept comment="Cloudflare - Render and Paystack"
 :put "Walled garden configured"
+
+:put "Clearing any previous Onspot files from router storage..."
+:do {{ /file remove [find type="file"] }} on-error={{ :put "No previous files found, skipping cleanup" }}
+:do {{ /file remove [find name="hotspot/login.html"] }} on-error={{}}
+:do {{ /file remove [find name="onspot-setup.rsc"] }} on-error={{}}
+:do {{ /file remove [find name="onspot-poller.rsc"] }} on-error={{}}
 
 /tool fetch url="{base_url}/setup/login.html" dst-path=hotspot/login.html
 :delay 1

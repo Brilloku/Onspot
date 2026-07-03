@@ -52,9 +52,9 @@
                         <thead>
                             <tr>
                                 <th>Reseller / Info</th>
-                                <th>Referral Link</th>
                                 <th>Commission % / Earned</th>
-                                <th>Balance / Payout</th>
+                                <th>Balance</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -64,15 +64,6 @@
                                     <div style="font-weight: 600;">{{ r.name }}</div>
                                     <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.1rem;">📞 {{ r.phone or 'No Phone' }}</div>
                                     <div style="font-size: 0.75rem; opacity: 0.4;">✉️ {{ r.email or 'No Email' }}</div>
-                                </td>
-                                <td>
-                                    <div class="copy-link-container" style="margin-bottom: 0.25rem;">
-                                        <span id="ref-{{ r.id }}" style="font-family: monospace; font-size: 0.7rem;">onspot-3hq4.onrender.com/?ref={{ r.referral_code }}</span>
-                                        <button class="copy-link-btn" onclick="copyRefLink('ref-{{ r.id }}')">Copy</button>
-                                    </div>
-                                    <div style="font-size: 0.7rem;">
-                                        <a href="{{ url_for('reseller_portal', code=r.referral_code) }}" target="_blank" style="color: #60a5fa; text-decoration: none;">View Portal &rarr;</a>
-                                    </div>
                                 </td>
                                 <td>
                                     <div style="font-size: 0.85rem; font-weight: bold;">{{ r.commission_percent }}% rate</div>
@@ -86,6 +77,8 @@
                                         M-Pesa: {{ r.mpesa_number }}
                                     </div>
                                     {% endif %}
+                                </td>
+                                <td>
                                     {% if r.balance_kes > 0 %}
                                     <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?');">
                                         <input type="hidden" name="reseller_id" value="{{ r.id }}">
@@ -149,31 +142,14 @@
                 
                 <div class="glass" style="margin-top: 1.5rem; padding: 1.25rem; font-size: 0.8rem; opacity: 0.7; border-color: rgba(139, 92, 246, 0.2);">
                     <h4 style="color: #a78bfa; margin-bottom: 0.5rem; font-weight: 600;">Reseller System</h4>
-                    <p style="margin-bottom: 0.5rem; line-height: 1.35;">Resellers earn commissions on transactions made via their referral links. Link visits drop cookies or session values to track conversions.</p>
-                    <p style="line-height: 1.35;">Payouts are requested by the reseller and processed manually via M-Pesa from your side. Keep track of transfer receipts outside the system.</p>
+                    <p style="margin-bottom: 0.5rem; line-height: 1.35;">Resellers earn commissions on transactions processed through their routers. Earnings are tracked internally and paid out manually.</p>
+                    <p style="line-height: 1.35;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
                 </div>
             </div>
         </div>
     </div>
 
     <script>
-        function copyRefLink(elementId) {
-            const domain = window.location.origin;
-            const pathValue = document.getElementById(elementId).innerText;
-            const fullLink = "https://" + pathValue.split('//').pop();
-            navigator.clipboard.writeText(fullLink).then(() => {
-                const button = document.querySelector(`[onclick="copyRefLink('${elementId}')"]`);
-                const originalText = button.innerText;
-                button.innerText = 'Copied!';
-                button.style.color = '#34d399';
-                setTimeout(() => {
-                    button.innerText = originalText;
-                    button.style.color = '';
-                }, 2000);
-            }).catch(err => {
-                alert('Could not copy text: ' + err);
-            });
-        }
     </script>
 </body>
 </html>

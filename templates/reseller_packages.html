@@ -39,12 +39,12 @@
                     <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
                 </div>
                 <div class="form-group">
-                    <label for="download_speed_kbps">Download Speed <span id="download_speed_label">2048 kbps</span></label>
-                    <input type="range" id="download_speed_kbps" name="download_speed_kbps" min="5" max="25000" step="5" value="2048" required oninput="updateSpeedLabels()">
+                    <label for="download_speed_kbps">Download Speed <span id="download_speed_label">2 Mbps</span></label>
+                    <input type="range" id="download_speed_kbps" name="download_speed_kbps" min="1" max="100" step="1" value="2" required oninput="updateSpeedLabels()">
                 </div>
                 <div class="form-group">
-                    <label for="upload_speed_kbps">Upload Speed <span id="upload_speed_label">1024 kbps</span></label>
-                    <input type="range" id="upload_speed_kbps" name="upload_speed_kbps" min="5" max="12000" step="5" value="1024" required oninput="updateSpeedLabels()">
+                    <label for="upload_speed_kbps">Upload Speed <span id="upload_speed_label">1 Mbps</span></label>
+                    <input type="range" id="upload_speed_kbps" name="upload_speed_kbps" min="1" max="50" step="1" value="1" required oninput="updateSpeedLabels()">
                 </div>
             </div>
             <div class="form-group" style="margin-top: 1rem;">
@@ -59,8 +59,8 @@
         function updateSpeedLabels() {
             const download = document.getElementById('download_speed_kbps');
             const upload = document.getElementById('upload_speed_kbps');
-            document.getElementById('download_speed_label').textContent = `${download.value} kbps`;
-            document.getElementById('upload_speed_label').textContent = `${upload.value} kbps`;
+            document.getElementById('download_speed_label').textContent = `${download.value} Mbps`;
+            document.getElementById('upload_speed_label').textContent = `${upload.value} Mbps`;
         }
         document.addEventListener('DOMContentLoaded', updateSpeedLabels);
     </script>
@@ -83,7 +83,7 @@
                         {% if plan.description %}<div style="font-size: 0.78rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>{% endif %}
                     </td>
                     <td style="padding: 0.9rem 1rem;">Ksh {{ plan.price_kes }}<br><span style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</span></td>
-                    <td style="padding: 0.9rem 1rem;">Down: {{ plan.download_speed_kbps }} kbps<br>Up: {{ plan.upload_speed_kbps }} kbps</td>
+                    <td style="padding: 0.9rem 1rem;">Down: {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps<br>Up: {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</td>
                     <td style="padding: 0.9rem 1rem;">
                         <form action="{{ url_for('reseller_packages_delete', plan_id=plan.id) }}" method="POST" style="display:inline-block;">
                             <button type="submit" class="btn btn-outline" style="padding: 0.4rem 0.75rem;">Delete</button>

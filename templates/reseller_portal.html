@@ -26,23 +26,18 @@
                 <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 42px; width: auto; object-fit: contain;">
             </div>
             <h2 style="font-size: 1.5rem; margin-top: 1rem; font-weight: 600;">Welcome, {{ reseller.name }}!</h2>
-            <p style="opacity: 0.7; font-size: 0.9rem; margin-top: 0.25rem;">Monitor your referrals and commission status in real-time.</p>
+            <p style="opacity: 0.7; font-size: 0.9rem; margin-top: 0.25rem;">Monitor your commission earnings and payout history in real-time.</p>
         </header>
 
-        <!-- Referral Link Block -->
         <div class="glass mb-8" style="padding: 1.5rem; border-color: rgba(29, 158, 117, 0.4);">
-            <h3 style="font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; margin-bottom: 0.75rem;">Your Referral Link</h3>
-            <div style="display: flex; gap: 0.75rem; align-items: stretch;">
-                <input type="text" id="refLink" value="{{ reseller.referral_link }}" readonly style="flex-grow: 1; padding: 0.75rem 1rem; border-radius: 10px; font-family: monospace; font-size: 0.85rem; background: rgba(0,0,0,0.25);">
-                <button onclick="copyRef()" class="btn-pay" style="width: auto; padding: 0.75rem 1.5rem; margin: 0; font-size: 0.95rem; border-radius: 10px;">Copy Link</button>
-            </div>
-            <p style="font-size: 0.75rem; opacity: 0.5; margin-top: 0.5rem; line-height: 1.3;">Share this link. Anyone who visits the portal using this link and completes a payment will automatically earn you a <strong>{{ reseller.commission_percent }}%</strong> commission!</p>
+            <h3 style="font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; margin-bottom: 0.75rem;">Commission Summary</h3>
+            <p style="margin:0; font-size: 0.9rem; color: var(--text-secondary); line-height: 1.5;">Commissions are earned on successful payments processed through your assigned routers. Your current available balance is shown below, and payout requests are handled manually by admin.</p>
         </div>
 
         <!-- Stats Grid -->
         <div class="grid grid-cols-3 mb-8" style="gap: 1rem;">
             <div class="glass" style="padding: 1.25rem; text-align: center; border-left: 3px solid #3b82f6;">
-                <div style="font-size: 0.7rem; text-transform: uppercase; opacity: 0.5; margin-bottom: 0.25rem;">Total Referrals</div>
+                <div style="font-size: 0.7rem; text-transform: uppercase; opacity: 0.5; margin-bottom: 0.25rem;">Total Sales</div>
                 <div style="font-size: 1.6rem; font-weight: 700; color: #60a5fa;">{{ reseller.sales_count }}</div>
             </div>
             <div class="glass" style="padding: 1.25rem; text-align: center; border-left: 3px solid #1D9E75;">
@@ -58,7 +53,7 @@
         <div class="glass" style="padding: 1.5rem; font-size: 0.85rem; line-height: 1.4; opacity: 0.8;">
             <h4 style="margin-bottom: 0.5rem; font-weight: 600; color: white;">How commissions are paid:</h4>
             <ul style="padding-left: 1.25rem;">
-                <li style="margin-bottom: 0.25rem;">Commission is calculated instantly on every successful payment referred by your link.</li>
+                <li style="margin-bottom: 0.25rem;">Commission is calculated instantly on every successful payment routed through your assigned routers.</li>
                 <li style="margin-bottom: 0.25rem;">Your current rate is <strong>{{ reseller.commission_percent }}%</strong> of the plan price in KES.</li>
                 <li>Payouts are requested from your available balance and processed manually by the administrator via M-Pesa.</li>
             </ul>
@@ -70,23 +65,6 @@
     </div>
 
     <script>
-        function copyRef() {
-            const copyText = document.getElementById("refLink");
-            copyText.select();
-            copyText.setSelectionRange(0, 99999); // For mobile devices
-            navigator.clipboard.writeText(copyText.value).then(() => {
-                const copyBtn = document.querySelector('button[onclick="copyRef()"]');
-                const originalText = copyBtn.innerText;
-                copyBtn.innerText = "Copied!";
-                copyBtn.style.background = "#085041";
-                setTimeout(() => {
-                    copyBtn.innerText = originalText;
-                    copyBtn.style.background = "";
-                }, 2000);
-            }).catch(err => {
-                alert("Could not copy: " + err);
-            });
-        }
     </script>
 </body>
 </html>
