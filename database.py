@@ -462,6 +462,14 @@ def can_reseller_add_router(reseller_id):
     conn.close()
     return count < limit
 
+def get_reseller_router_count(reseller_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT COUNT(*) FROM routers WHERE reseller_id = %s', (reseller_id,))
+    count = cursor.fetchone()[0]
+    conn.close()
+    return count
+
 def add_reseller_balance(reseller_id, amount):
     conn = get_db()
     cursor = conn.cursor()
