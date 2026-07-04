@@ -268,9 +268,53 @@ def pay_webhook():
     event_data = request.json
     if event_data.get('event') == 'charge.success':
         reference = event_data.get('data', {}).get('reference')
-        process_successful_payment(reference)
+        if database.get_reseller_upgrade_by_reference(reference):
+            verify_and_process_upgrade(reference)
+        else:
+            process_successful_payment(reference)
             
     return 'OK', 200
+
+def format_mpesa_phone(phone):
+    phone = phone.strip()
+    if phone.startswith('0'):
+        return '+254' + phone[1:]
+    if phone.startswith('+'):
+        return phone
+    if phone.startswith('254'):
+        return '+' + phone
+    return '+254' + phone
+
+def verify_and_process_upgrade(reference):
+    upgrade = database.get_reseller_upgrade_by_reference(reference)
+    if not upgrade:
+        return {'status': 'not_found'}
+
+    if upgrade['status'] == 'success':
+        return {'status': 'success', 'tier': upgrade['target_tier']}
+    if upgrade['status'] == 'failed':
+        return {'status': 'failed'}
+
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    try:
+        resp = requests.get(
+            f'https://api.paystack.co/transaction/verify/{reference}',
+            headers=headers,
+            timeout=20
+        )
+        data = resp.json()
+        paystack_status = data.get('data', {}).get('status')
+        if data.get('status') and paystack_status == 'success':
+            database.mark_reseller_upgrade_status(reference, 'success')
+            database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
+            return {'status': 'success', 'tier': upgrade['target_tier']}
+        if paystack_status == 'failed':
+            database.mark_reseller_upgrade_status(reference, 'failed')
+            return {'status': 'failed'}
+    except Exception as e:
+        logger.error(f"Upgrade verify exception: {e}")
+
+    return {'status': 'pending'}
 
 @app.route('/success')
 def success():
@@ -561,7 +605,21 @@ def reseller_routers():
         return redirect(url_for('reseller_onboarding'))
 
     routers = database.get_reseller_routers(reseller['id'])
-    return render_template('reseller_routers.html', reseller=reseller, routers=routers)
+    can_add_router = database.can_reseller_add_router(reseller['id'])
+    router_count = database.get_reseller_router_count(reseller['id'])
+    router_limit = database.get_reseller_tier_limit(reseller.get('tier', 'starter'))
+    next_tier = database.get_next_tier(reseller.get('tier', 'starter'))
+    next_tier_price = database.TIER_UPGRADE_PRICES.get(next_tier) if next_tier else None
+    return render_template(
+        'reseller_routers.html',
+        reseller=reseller,
+        routers=routers,
+        can_add_router=can_add_router,
+        router_count=router_count,
+        router_limit=router_limit,
+        next_tier=next_tier,
+        next_tier_price=next_tier_price
+    )
 
 
 @app.route('/reseller/payout-request', methods=['POST'])
@@ -687,7 +745,14 @@ def reseller_packages_delete(plan_id):
 @reseller_login_required
 def reseller_routers_add():
     if not database.can_reseller_add_router(session['reseller_id']):
-        return jsonify({'error': 'You have reached the router limit for your plan. Please upgrade to add more.'}), 403
+        reseller = database.get_reseller_by_id(session['reseller_id'])
+        next_tier = database.get_next_tier((reseller or {}).get('tier', 'starter'))
+        return jsonify({
+            'error': 'You have reached the router limit for your plan. Please upgrade to add more.',
+            'upgrade_required': True,
+            'next_tier': next_tier,
+            'next_tier_price': database.TIER_UPGRADE_PRICES.get(next_tier) if next_tier else None
+        }), 403
         
     name = request.form.get('name', '').strip()
     location = request.form.get('location', '').strip()
@@ -754,6 +819,111 @@ def reseller_routers_delete(router_id):
     cursor.execute('UPDATE routers SET status = %s, reseller_id = NULL WHERE id = %s', ('deleted', router_id))
     conn.commit()
     conn.close()
+    return jsonify({'ok': True})
+
+
+@app.route('/reseller/upgrade/initiate', methods=['POST'])
+@reseller_login_required
+def reseller_upgrade_initiate():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return jsonify({'error': 'Reseller not found.'}), 404
+
+    target_tier = request.form.get('target_tier', '').strip()
+    phone = request.form.get('phone', '').strip() or reseller.get('phone', '')
+    expected_next = database.get_next_tier(reseller.get('tier', 'starter'))
+
+    if not expected_next:
+        return jsonify({'error': 'You are already on the highest plan.'}), 400
+    if target_tier != expected_next:
+        return jsonify({'error': 'Invalid upgrade target.'}), 400
+
+    amount_kes = database.TIER_UPGRADE_PRICES.get(target_tier)
+    if not amount_kes:
+        return jsonify({'error': 'Upgrade pricing is not configured for this plan.'}), 400
+    if not phone:
+        return jsonify({'error': 'M-Pesa phone number is required.'}), 400
+
+    phone_formatted = format_mpesa_phone(phone)
+    email = f"{phone_formatted.replace('+', '')}@onspot.com"
+    reference = f"upg_{uuid.uuid4().hex}"
+
+    database.create_reseller_upgrade(session['reseller_id'], target_tier, amount_kes, reference)
+
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    payload = {
+        'email': email,
+        'amount': amount_kes * 100,
+        'currency': 'KES',
+        'reference': reference,
+        'mobile_money': {
+            'phone': phone_formatted,
+            'provider': 'mpesa'
+        },
+        'metadata': {
+            'type': 'reseller_upgrade',
+            'reseller_id': session['reseller_id'],
+            'target_tier': target_tier
+        }
+    }
+
+    try:
+        resp = requests.post(
+            'https://api.paystack.co/charge',
+            json=payload,
+            headers=headers,
+            timeout=30
+        )
+        data = resp.json()
+        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success', 'pay_offline']:
+            session['upgrade_reference'] = reference
+            session['upgrade_target_tier'] = target_tier
+            return jsonify({
+                'ok': True,
+                'reference': reference,
+                'target_tier': target_tier,
+                'amount_kes': amount_kes
+            })
+        database.mark_reseller_upgrade_status(reference, 'failed')
+        logger.error(f"Upgrade charge error: {data}")
+        return jsonify({'error': 'Payment failed. Please check your phone number and try again.'}), 400
+    except Exception as e:
+        database.mark_reseller_upgrade_status(reference, 'failed')
+        logger.error(f"Upgrade charge exception: {e}")
+        return jsonify({'error': 'Something went wrong. Please try again.'}), 500
+
+
+@app.route('/reseller/upgrade/status')
+@reseller_login_required
+def reseller_upgrade_status():
+    reference = session.get('upgrade_reference')
+    if not reference:
+        return jsonify({'status': 'not_found'})
+
+    upgrade = database.get_reseller_upgrade_by_reference(reference)
+    if not upgrade or upgrade['reseller_id'] != session['reseller_id']:
+        return jsonify({'status': 'not_found'})
+
+    result = verify_and_process_upgrade(reference)
+    if result['status'] == 'success':
+        session.pop('upgrade_reference', None)
+        session.pop('upgrade_target_tier', None)
+    elif result['status'] == 'failed':
+        session.pop('upgrade_reference', None)
+        session.pop('upgrade_target_tier', None)
+    return jsonify(result)
+
+
+@app.route('/reseller/upgrade/cancel', methods=['POST'])
+@reseller_login_required
+def reseller_upgrade_cancel():
+    reference = session.get('upgrade_reference')
+    if reference:
+        upgrade = database.get_reseller_upgrade_by_reference(reference)
+        if upgrade and upgrade['reseller_id'] == session['reseller_id'] and upgrade['status'] == 'pending':
+            database.mark_reseller_upgrade_status(reference, 'failed')
+    session.pop('upgrade_reference', None)
+    session.pop('upgrade_target_tier', None)
     return jsonify({'ok': True})
 
 

@@ -2,266 +2,773 @@
 
 {% block title %}Manage Routers — Onspot{% endblock %}
 
+{% block extra_css %}
+<style>
+    .routers-page-header {
+        margin-bottom: 1.75rem;
+    }
+
+    .routers-page-header h1 {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #fff;
+        margin-bottom: 0.35rem;
+    }
+
+    .routers-page-header p {
+        color: var(--text-secondary);
+        font-size: 0.95rem;
+    }
+
+    .add-router-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+        padding: 1.35rem 1.5rem;
+        margin-bottom: 2rem;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+    }
+
+    .add-router-card__left {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        flex: 1;
+        min-width: 240px;
+    }
+
+    .router-icon-circle {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: rgba(29, 158, 117, 0.12);
+        border: 1px solid rgba(29, 158, 117, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--brand-accent);
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .add-router-card__title {
+        font-size: 1rem;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 0.35rem;
+    }
+
+    .add-router-card__desc {
+        font-size: 0.88rem;
+        color: var(--text-secondary);
+        line-height: 1.5;
+        max-width: 520px;
+    }
+
+    .section-heading {
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 1rem;
+    }
+
+    .router-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .router-item {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.25rem 1.5rem;
+    }
+
+    .router-item__top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1.25rem;
+    }
+
+    .router-item__identity {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        min-width: 0;
+    }
+
+    .router-item__name {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+    }
+
+    .router-item__location {
+        font-size: 0.88rem;
+        color: var(--text-secondary);
+        margin-top: 0.2rem;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: capitalize;
+        border: 1px solid rgba(255,255,255,0.08);
+        background: rgba(255,255,255,0.05);
+        color: var(--text-secondary);
+    }
+
+    .status-badge.online {
+        background: rgba(42, 191, 142, 0.15);
+        border-color: rgba(42, 191, 142, 0.3);
+        color: var(--brand-accent);
+    }
+
+    .router-item__actions {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+    }
+
+    .router-stats-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .router-stat-label {
+        font-size: 0.82rem;
+        color: var(--text-secondary);
+        margin-bottom: 0.25rem;
+    }
+
+    .router-stat-value {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #fff;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 3rem 1.5rem;
+        color: var(--text-secondary);
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+    }
+
+    .plan-usage {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        margin-top: 0.35rem;
+    }
+
+    .btn-danger {
+        background: rgba(127, 29, 29, 0.85);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        color: #fecaca;
+    }
+
+    .btn-danger:hover {
+        background: rgba(153, 27, 27, 0.95);
+        transform: translateY(-1px);
+    }
+
+    .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.78);
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+        padding: 1rem;
+    }
+
+    .modal.active {
+        display: flex;
+    }
+
+    .modal-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        width: 100%;
+        max-width: 520px;
+        padding: 2rem;
+        position: relative;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .close-btn {
+        position: absolute;
+        top: 1rem;
+        right: 1rem;
+        font-size: 22px;
+        color: var(--text-secondary);
+        background: none;
+        border: none;
+        cursor: pointer;
+        line-height: 1;
+    }
+
+    .close-btn:hover {
+        color: #fff;
+    }
+
+    .upgrade-benefits {
+        background: rgba(29, 158, 117, 0.08);
+        border: 1px solid rgba(29, 158, 117, 0.2);
+        border-radius: var(--radius-md);
+        padding: 1rem 1.1rem;
+        margin: 1rem 0 1.25rem;
+        font-size: 0.88rem;
+        color: var(--text-secondary);
+        line-height: 1.6;
+    }
+
+    .upgrade-benefits strong {
+        color: #fff;
+    }
+
+    .payment-waiting {
+        text-align: center;
+    }
+
+    .payment-ring {
+        width: 70px;
+        height: 70px;
+        margin: 0 auto 1.25rem;
+        background: linear-gradient(135deg, #1D9E75, #0e5c44);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 30px rgba(29, 158, 117, 0.35);
+        color: #fff;
+        font-size: 1.75rem;
+    }
+
+    .payment-dots {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        margin: 1.25rem 0 1.5rem;
+    }
+
+    .payment-dots span {
+        width: 10px;
+        height: 10px;
+        background: var(--brand);
+        border-radius: 50%;
+        animation: routerBounce 1.2s infinite;
+    }
+
+    .payment-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .payment-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes routerBounce {
+        0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
+        40% { transform: scale(1.15); opacity: 1; }
+    }
+
+    .payment-timer {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        margin-bottom: 1rem;
+    }
+
+    .alert-inline {
+        display: none;
+        margin-top: 0.85rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: var(--radius-md);
+        font-size: 0.85rem;
+    }
+
+    .alert-inline.error {
+        display: block;
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.25);
+        color: #fca5a5;
+    }
+
+    .alert-inline.success {
+        display: block;
+        background: rgba(42, 191, 142, 0.12);
+        border: 1px solid rgba(42, 191, 142, 0.25);
+        color: #6ee7b7;
+    }
+
+    .setup-cmd-box {
+        background: #070e0c;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 1.25rem;
+        font-family: monospace;
+        font-size: 13px;
+        color: var(--brand-accent);
+        word-break: break-all;
+        user-select: all;
+        margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 720px) {
+        .router-stats-row {
+            grid-template-columns: 1fr;
+        }
+
+        .add-router-card {
+            align-items: flex-start;
+        }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div style="max-width: 1000px; margin: 0 auto; padding: 2rem 1rem 3rem;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-        <div>
-            <h2 style="margin:0; font-size: 1.4rem;">Hotspot Routers</h2>
-            <p style="margin: 0.3rem 0 0; color: var(--text-secondary);">Add and configure your routers from one place.</p>
-        </div>
-        <div style="display:flex; gap:0.75rem; flex-wrap: wrap;">
-            <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
-            <a href="{{ url_for('reseller_packages') }}" class="btn btn-outline">Manage Packages</a>
-        </div>
-    </div>
-
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-          <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
-            {{ message }}
-          </div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
-
-    <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
-            <div>
-                <div style="font-weight: 600; color: #fff;">Add a new router</div>
-                <div style="font-size: 0.9rem; color: var(--text-secondary);">Once added, use the setup command to configure the MikroTik router.</div>
-            </div>
-            <button class="btn btn-brand" onclick="openAddRouterModal()" style="padding: 0.7rem 1rem; font-size: 13px;">Add Router</button>
-        </div>
-        <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary);">Routers are linked to your reseller account and will be available in your hotspot portal once configured.</p>
-    </div>
-
-    <div class="card" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem;">
-        {% if routers %}
-            <div style="display:grid; gap: 1rem;">
-                {% for router in routers %}
-                <div class="router-card" style="padding: 1rem; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-                    <div style="display:flex; justify-content:space-between; gap: 1rem; flex-wrap: wrap; align-items:center;">
-                        <div>
-                            <div style="font-size: 1rem; font-weight: 700; color: #fff;">{{ router.name }}</div>
-                            <div style="font-size: 0.9rem; color: var(--text-secondary); margin-top: 0.35rem;">{{ router.location }}</div>
-                        </div>
-                        <div style="display:flex; align-items:center; gap: 0.75rem; flex-wrap: wrap;">
-                            <span class="badge {% if router.status == 'online' %}badge-success{% else %}badge-pending{% endif %}" style="padding: 0.5rem 0.75rem; font-size: 12px;">{{ router.status | capitalize }}</span>
-                            <button class="btn btn-outline" onclick="showSetupCommand('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}')">
-                                <i class="ti ti-terminal-2"></i> Setup
-                            </button>
-                            <button class="btn btn-outline" onclick="openEditRouterModal('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}', '{{ router.location|replace("'", "\\'") }}')">
-                                <i class="ti ti-edit"></i> Edit
-                            </button>
-                            <button class="btn btn-danger" onclick="confirmDeleteRouter('{{ router.id }}', '{{ router.name }}')">
-                                <i class="ti ti-trash"></i> Delete
-                            </button>
-                        </div>
-                    </div>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-top: 1rem;">
-                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
-                            <div style="font-weight: 600; color: #fff;">Active Sessions</div>
-                            {{ router.active_sessions_count }}
-                        </div>
-                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
-                            <div style="font-weight: 600; color: #fff;">Today Revenue</div>
-                            Ksh {{ router.today_revenue }}
-                        </div>
-                        <div style="font-size: 0.85rem; color: var(--text-secondary);">
-                            <div style="font-weight: 600; color: #fff;">Total Revenue</div>
-                            Ksh {{ router.revenue }}
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        {% else %}
-            <div style="text-align:center; padding: 2rem; color: var(--text-secondary);">
-                <p style="margin-bottom: 1rem;">No routers configured yet.</p>
-                <button class="btn btn-brand" onclick="openAddRouterModal()">Add your first router</button>
-            </div>
-        {% endif %}
-    </div>
+<div class="routers-page-header">
+    <h1>Hotspot Routers</h1>
+    <p>Add and configure your routers from one place.</p>
+    <div class="plan-usage">{{ router_count }} of {{ router_limit }} router{{ 's' if router_limit != 1 else '' }} used on your {{ reseller.tier | capitalize }} plan</div>
 </div>
+
+<div class="add-router-card">
+    <div class="add-router-card__left">
+        <div class="router-icon-circle"><i class="ti ti-router"></i></div>
+        <div>
+            <div class="add-router-card__title">Add a new router</div>
+            <div class="add-router-card__desc">
+                Once added, use the setup command to configure the MikroTik router. Routers are linked to your reseller account and will be available in your hotspot portal once configured.
+            </div>
+        </div>
+    </div>
+    <button type="button" class="btn btn-brand" onclick="handleAddRouterClick()" style="padding: 0.75rem 1.25rem; white-space: nowrap;">
+        Add Router
+    </button>
+</div>
+
+<div class="section-heading">Your Routers</div>
+
+{% if routers %}
+<div class="router-list">
+    {% for router in routers %}
+    <div class="router-item">
+        <div class="router-item__top">
+            <div class="router-item__identity">
+                <div class="router-icon-circle" style="width: 44px; height: 44px; font-size: 1.2rem;">
+                    <i class="ti ti-router"></i>
+                </div>
+                <div>
+                    <div class="router-item__name">
+                        {{ router.name }}
+                        <span class="status-badge {% if router.status == 'online' %}online{% endif %}">{{ router.status or 'offline' }}</span>
+                    </div>
+                    <div class="router-item__location">{{ router.location }}</div>
+                </div>
+            </div>
+            <div class="router-item__actions">
+                <button type="button" class="btn btn-outline" onclick="showSetupCommand('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}')">
+                    <i class="ti ti-terminal-2"></i> Setup
+                </button>
+                <button type="button" class="btn btn-danger" onclick="confirmDeleteRouter('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}')">
+                    <i class="ti ti-trash"></i> Delete
+                </button>
+            </div>
+        </div>
+        <div class="router-stats-row">
+            <div>
+                <div class="router-stat-label">Active Sessions</div>
+                <div class="router-stat-value">{{ router.active_sessions_count or 0 }}</div>
+            </div>
+            <div>
+                <div class="router-stat-label">Today Revenue</div>
+                <div class="router-stat-value">Ksh {{ router.today_revenue or 0 }}</div>
+            </div>
+            <div>
+                <div class="router-stat-label">Total Revenue</div>
+                <div class="router-stat-value">Ksh {{ router.revenue or 0 }}</div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="router-icon-circle" style="margin: 0 auto 1rem;"><i class="ti ti-router"></i></div>
+    <p style="margin-bottom: 1rem;">No routers configured yet.</p>
+    <button type="button" class="btn btn-brand" onclick="handleAddRouterClick()">Add your first router</button>
+</div>
+{% endif %}
 
 <!-- Modal: Add Router -->
 <div class="modal" id="addRouterModal">
     <div class="modal-card">
-        <button class="close-btn" onclick="closeAddRouterModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1.5rem;">Add Hotspot Router</h3>
+        <button type="button" class="close-btn" onclick="closeAddRouterModal()" aria-label="Close">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.35rem;">Add Hotspot Router</h3>
+        <p style="color: var(--text-secondary); font-size: 0.88rem; margin-bottom: 1.25rem;">Register a new MikroTik router to your account.</p>
         <form id="addRouterForm">
             <div class="form-group">
                 <label for="new_router_name">Router Name</label>
-                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Reception Hotspot" required>
+                <input type="text" id="new_router_name" class="form-control" placeholder="e.g. Cyber Kiambu" required>
             </div>
             <div class="form-group">
                 <label for="new_router_location">Location</label>
-                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Ground Floor, Plaza" required>
+                <input type="text" id="new_router_location" class="form-control" placeholder="e.g. Kiambu" required>
             </div>
-            <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 1rem;">Register Router <i class="ti ti-check"></i></button>
+            <div id="addRouterError" class="alert-inline"></div>
+            <button type="submit" class="btn btn-brand" style="width: 100%; margin-top: 0.5rem;">
+                Register Router <i class="ti ti-check"></i>
+            </button>
         </form>
+    </div>
+</div>
+
+<!-- Modal: Upgrade Plan -->
+<div class="modal" id="upgradeModal">
+    <div class="modal-card">
+        <button type="button" class="close-btn" onclick="closeUpgradeModal()" aria-label="Close">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.35rem;">Upgrade Required</h3>
+        <p style="color: var(--text-secondary); font-size: 0.88rem;">
+            You've reached the router limit for your {{ reseller.tier | capitalize }} plan ({{ router_limit }} router{{ 's' if router_limit != 1 else '' }}).
+        </p>
+
+        {% if next_tier %}
+        <div class="upgrade-benefits">
+            Upgrade to <strong>{{ next_tier | capitalize }}</strong> for
+            <strong>Ksh {{ next_tier_price }}/month</strong>
+            {% if next_tier == 'growth' %}
+            — up to 5 routers and an 8% transaction fee.
+            {% elif next_tier == 'pro' %}
+            — unlimited routers and a 4% transaction fee.
+            {% endif %}
+        </div>
+        <form id="upgradeForm">
+            <input type="hidden" name="target_tier" value="{{ next_tier }}">
+            <div class="form-group">
+                <label for="upgrade_phone">M-Pesa Phone Number</label>
+                <input type="tel" id="upgrade_phone" name="phone" class="form-control" value="{{ reseller.phone or '' }}" placeholder="e.g. 0712345678" required>
+            </div>
+            <div id="upgradeError" class="alert-inline"></div>
+            <button type="submit" class="btn btn-brand" style="width: 100%;">
+                Pay Ksh {{ next_tier_price }} &amp; Upgrade
+            </button>
+        </form>
+        {% else %}
+        <div class="upgrade-benefits">
+            You're already on the highest plan. Contact support if you need more capacity.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Modal: Payment Waiting -->
+<div class="modal" id="paymentModal">
+    <div class="modal-card payment-waiting">
+        <button type="button" class="close-btn" onclick="cancelUpgradePayment()" aria-label="Close">&times;</button>
+        <div class="payment-ring"><i class="ti ti-device-mobile"></i></div>
+        <h3 style="font-size: 1.25rem; font-weight: 600; color: #fff; margin-bottom: 0.5rem;">Awaiting Payment</h3>
+        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5;">
+            Check your phone for the M-Pesa prompt and enter your PIN to complete the upgrade.
+        </p>
+        <div class="payment-dots"><span></span><span></span><span></span></div>
+        <div class="payment-timer" id="paymentTimer">Time remaining: 15s</div>
+        <div id="paymentMessage" class="alert-inline"></div>
+        <button type="button" class="btn btn-outline" onclick="cancelUpgradePayment()">Cancel Payment</button>
     </div>
 </div>
 
 <!-- Modal: Setup Command -->
 <div class="modal" id="setupCmdModal">
     <div class="modal-card" style="max-width: 600px;">
-        <button class="close-btn" onclick="closeSetupCmdModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;" id="setupModalTitle">Router Setup Command</h3>
-        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1.5rem;">Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.</p>
-        <div style="background: #070e0c; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 1.25rem; font-family: monospace; font-size: 13px; color: var(--brand-accent); word-break: break-all; user-select: all; margin-bottom: 1.5rem;" id="setupCmdBox">Loading command...</div>
+        <button type="button" class="close-btn" onclick="closeSetupCmdModal()" aria-label="Close">&times;</button>
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.75rem;" id="setupModalTitle">Router Setup Command</h3>
+        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1rem;">
+            Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.
+        </p>
+        <div class="setup-cmd-box" id="setupCmdBox">Loading command...</div>
         <div style="display:flex; justify-content: flex-end; gap:10px;">
-            <button class="btn btn-outline" onclick="copySetupCmd()"><i class="ti ti-copy"></i> Copy</button>
-            <button class="btn btn-brand" onclick="closeSetupCmdModal()">Done</button>
+            <button type="button" class="btn btn-outline" onclick="copySetupCmd()"><i class="ti ti-copy"></i> Copy</button>
+            <button type="button" class="btn btn-brand" onclick="closeSetupCmdModal()">Done</button>
         </div>
-        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;"><i class="ti ti-check"></i> Setup command copied to clipboard!</div>
-    </div>
-</div>
-
-<!-- Modal: Edit Router -->
-<div class="modal" id="editRouterModal">
-    <div class="modal-card" style="max-width: 520px;">
-        <button class="close-btn" onclick="closeEditRouterModal()">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 1rem;">Edit Router</h3>
-        <form id="editRouterForm">
-            <input type="hidden" id="edit_router_id">
-            <div class="form-group">
-                <label for="edit_router_name">Router Name</label>
-                <input type="text" id="edit_router_name" class="form-control" placeholder="Router name" required>
-            </div>
-            <div class="form-group">
-                <label for="edit_router_location">Location</label>
-                <input type="text" id="edit_router_location" class="form-control" placeholder="Router location" required>
-            </div>
-            <div style="display:flex; justify-content:space-between; gap: 0.75rem; margin-top: 1rem;">
-                <button type="button" class="btn btn-danger" onclick="confirmDeleteRouter(document.getElementById('edit_router_id').value, document.getElementById('edit_router_name').value)">Delete Router</button>
-                <button type="submit" class="btn btn-brand" style="flex: 1;">Save Changes</button>
-            </div>
-        </form>
+        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
+            <i class="ti ti-check"></i> Setup command copied to clipboard!
+        </div>
     </div>
 </div>
 
 <script>
+    const CAN_ADD_ROUTER = {{ can_add_router | tojson }};
+    const PAYMENT_TIMEOUT_SECONDS = 15;
+    let paymentPollTimer = null;
+    let paymentCountdownTimer = null;
+    let paymentSecondsLeft = PAYMENT_TIMEOUT_SECONDS;
+    let reloadAfterSetupClose = false;
+
+    function setInlineAlert(el, message, type) {
+        if (!el) return;
+        el.textContent = message;
+        el.className = 'alert-inline ' + type;
+        el.style.display = message ? 'block' : 'none';
+    }
+
+    function clearInlineAlert(el) {
+        if (!el) return;
+        el.textContent = '';
+        el.className = 'alert-inline';
+        el.style.display = 'none';
+    }
+
+    function handleAddRouterClick() {
+        if (CAN_ADD_ROUTER) {
+            openAddRouterModal();
+        } else {
+            openUpgradeModal();
+        }
+    }
+
     function openAddRouterModal() {
+        clearInlineAlert(document.getElementById('addRouterError'));
         document.getElementById('addRouterModal').classList.add('active');
     }
+
     function closeAddRouterModal() {
         document.getElementById('addRouterModal').classList.remove('active');
         document.getElementById('addRouterForm').reset();
+        clearInlineAlert(document.getElementById('addRouterError'));
     }
+
+    function openUpgradeModal() {
+        clearInlineAlert(document.getElementById('upgradeError'));
+        document.getElementById('upgradeModal').classList.add('active');
+    }
+
+    function closeUpgradeModal() {
+        document.getElementById('upgradeModal').classList.remove('active');
+        clearInlineAlert(document.getElementById('upgradeError'));
+    }
+
+    function openPaymentModal() {
+        paymentSecondsLeft = PAYMENT_TIMEOUT_SECONDS;
+        document.getElementById('paymentTimer').textContent = 'Time remaining: ' + paymentSecondsLeft + 's';
+        clearInlineAlert(document.getElementById('paymentMessage'));
+        document.getElementById('paymentModal').classList.add('active');
+        startPaymentPolling();
+    }
+
+    function closePaymentModal() {
+        document.getElementById('paymentModal').classList.remove('active');
+        stopPaymentPolling();
+    }
+
+    function stopPaymentPolling() {
+        if (paymentPollTimer) {
+            clearInterval(paymentPollTimer);
+            paymentPollTimer = null;
+        }
+        if (paymentCountdownTimer) {
+            clearInterval(paymentCountdownTimer);
+            paymentCountdownTimer = null;
+        }
+    }
+
+    function startPaymentPolling() {
+        stopPaymentPolling();
+
+        paymentCountdownTimer = setInterval(function () {
+            paymentSecondsLeft -= 1;
+            document.getElementById('paymentTimer').textContent = 'Time remaining: ' + Math.max(paymentSecondsLeft, 0) + 's';
+            if (paymentSecondsLeft <= 0) {
+                stopPaymentPolling();
+                setInlineAlert(
+                    document.getElementById('paymentMessage'),
+                    'Payment timed out after 15 seconds. Please try again.',
+                    'error'
+                );
+                fetch("{{ url_for('reseller_upgrade_cancel') }}", { method: 'POST' });
+            }
+        }, 1000);
+
+        paymentPollTimer = setInterval(function () {
+            if (paymentSecondsLeft <= 0) {
+                return;
+            }
+            fetch("{{ url_for('reseller_upgrade_status') }}")
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'success') {
+                        stopPaymentPolling();
+                        setInlineAlert(
+                            document.getElementById('paymentMessage'),
+                            'Upgrade successful! Reloading...',
+                            'success'
+                        );
+                        setTimeout(function () { window.location.reload(); }, 800);
+                    } else if (data.status === 'failed' || data.status === 'not_found') {
+                        stopPaymentPolling();
+                        setInlineAlert(
+                            document.getElementById('paymentMessage'),
+                            'Payment failed or was cancelled. Please try again.',
+                            'error'
+                        );
+                    }
+                })
+                .catch(function () {});
+        }, 2000);
+    }
+
+    function cancelUpgradePayment() {
+        stopPaymentPolling();
+        fetch("{{ url_for('reseller_upgrade_cancel') }}", { method: 'POST' })
+            .finally(function () {
+                closePaymentModal();
+            });
+    }
+
     document.getElementById('addRouterForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        var name = document.getElementById('new_router_name').value;
-        var loc = document.getElementById('new_router_location').value;
+        var errorEl = document.getElementById('addRouterError');
+        clearInlineAlert(errorEl);
+
         var formData = new FormData();
-        formData.append('name', name);
-        formData.append('location', loc);
+        formData.append('name', document.getElementById('new_router_name').value.trim());
+        formData.append('location', document.getElementById('new_router_location').value.trim());
+
         fetch("{{ url_for('reseller_routers_add') }}", {
             method: 'POST',
             body: formData
         })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Failed to add router');
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    return { ok: response.ok, data: data };
+                });
+            })
+            .then(function (result) {
+                if (result.ok) {
+                    closeAddRouterModal();
+                    showSetupCommand(result.data.id, result.data.name, true);
+                    return;
                 }
-                return response.json();
+                if (result.data.upgrade_required) {
+                    closeAddRouterModal();
+                    openUpgradeModal();
+                    return;
+                }
+                setInlineAlert(errorEl, result.data.error || 'Failed to add router.', 'error');
             })
-            .then(data => {
-                closeAddRouterModal();
-                window.location.reload();
-            })
-            .catch(err => {
-                alert('Error: ' + err.message);
+            .catch(function () {
+                setInlineAlert(errorEl, 'Something went wrong. Please try again.', 'error');
             });
     });
-    function showSetupCommand(routerId, name) {
+
+    var upgradeForm = document.getElementById('upgradeForm');
+    if (upgradeForm) {
+        upgradeForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var errorEl = document.getElementById('upgradeError');
+            clearInlineAlert(errorEl);
+
+            fetch("{{ url_for('reseller_upgrade_initiate') }}", {
+                method: 'POST',
+                body: new FormData(upgradeForm)
+            })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (!result.ok) {
+                        setInlineAlert(errorEl, result.data.error || 'Unable to start payment.', 'error');
+                        return;
+                    }
+                    closeUpgradeModal();
+                    openPaymentModal();
+                })
+                .catch(function () {
+                    setInlineAlert(errorEl, 'Something went wrong. Please try again.', 'error');
+                });
+        });
+    }
+
+    function showSetupCommand(routerId, name, reloadOnClose) {
+        reloadAfterSetupClose = !!reloadOnClose;
         document.getElementById('setupModalTitle').innerText = 'Configure Router: ' + name;
         document.getElementById('setupCmdBox').innerText = 'Retrieving command...';
         document.getElementById('setupCmdModal').classList.add('active');
         fetch('/reseller/setup-command/' + routerId)
-            .then(res => res.json())
-            .then(data => {
-                if (data.setup_command) {
-                    document.getElementById('setupCmdBox').innerText = data.setup_command;
-                } else {
-                    document.getElementById('setupCmdBox').innerText = 'Error fetching command.';
-                }
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                document.getElementById('setupCmdBox').innerText = data.setup_command || 'Error fetching command.';
             })
-            .catch(err => {
+            .catch(function (err) {
                 document.getElementById('setupCmdBox').innerText = 'Error: ' + err.message;
             });
     }
+
     function closeSetupCmdModal() {
         document.getElementById('setupCmdModal').classList.remove('active');
         document.getElementById('cmdAlert').style.display = 'none';
+        if (reloadAfterSetupClose) {
+            window.location.reload();
+        }
+        reloadAfterSetupClose = false;
     }
+
     function copySetupCmd() {
-        var text = document.getElementById('setupCmdBox').innerText;
-        navigator.clipboard.writeText(text);
-        var alert = document.getElementById('cmdAlert');
-        alert.style.display = 'block';
-        setTimeout(function () { alert.style.display = 'none'; }, 2000);
+        navigator.clipboard.writeText(document.getElementById('setupCmdBox').innerText);
+        document.getElementById('cmdAlert').style.display = 'block';
+        setTimeout(function () {
+            document.getElementById('cmdAlert').style.display = 'none';
+        }, 2000);
     }
-
-    function openEditRouterModal(routerId, routerName, routerLocation) {
-        document.getElementById('edit_router_id').value = routerId;
-        document.getElementById('edit_router_name').value = routerName;
-        document.getElementById('edit_router_location').value = routerLocation;
-        document.getElementById('editRouterModal').classList.add('active');
-    }
-
-    function closeEditRouterModal() {
-        document.getElementById('editRouterModal').classList.remove('active');
-        document.getElementById('editRouterForm').reset();
-    }
-
-    document.getElementById('editRouterForm').addEventListener('submit', function (e) {
-        e.preventDefault();
-        var routerId = document.getElementById('edit_router_id').value;
-        var name = document.getElementById('edit_router_name').value;
-        var location = document.getElementById('edit_router_location').value;
-        var formData = new FormData();
-        formData.append('name', name);
-        formData.append('location', location);
-
-        fetch('/reseller/routers/' + routerId + '/edit', {
-            method: 'POST',
-            body: formData
-        })
-            .then(response => response.json())
-            .then(data => {
-                if (data.ok) {
-                    closeEditRouterModal();
-                    window.location.reload();
-                } else {
-                    throw new Error(data.error || 'Unable to update router');
-                }
-            })
-            .catch(err => {
-                alert('Error: ' + err.message);
-            });
-    });
 
     function confirmDeleteRouter(routerId, routerName) {
         if (!confirm('Delete router "' + routerName + '"? This cannot be undone.')) {
             return;
         }
-        fetch('/reseller/routers/' + routerId + '/delete', {
-            method: 'POST'
-        })
-            .then(response => response.json())
-            .then(data => {
+        fetch('/reseller/routers/' + routerId + '/delete', { method: 'POST' })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
                 if (data.ok) {
-                    closeEditRouterModal();
                     window.location.reload();
                 } else {
-                    throw new Error(data.error || 'Unable to delete router');
+                    alert(data.error || 'Unable to delete router.');
                 }
             })
-            .catch(err => {
-                alert('Error: ' + err.message);
+            .catch(function () {
+                alert('Something went wrong. Please try again.');
             });
     }
+
+    document.querySelectorAll('.modal').forEach(function (modal) {
+        modal.addEventListener('click', function (event) {
+            if (event.target === modal) {
+                if (modal.id === 'paymentModal') {
+                    cancelUpgradePayment();
+                } else {
+                    modal.classList.remove('active');
+                }
+            }
+        });
+    });
 </script>
 {% endblock %}

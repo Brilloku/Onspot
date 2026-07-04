@@ -11,6 +11,25 @@ COMMISSION_RATES = {
     'pro': 0.04        # Onspot keeps 4%
 }
 
+TIER_LIMITS = {
+    'starter': 1,
+    'growth': 5,
+    'pro': 1000
+}
+
+TIER_UPGRADE_PRICES = {
+    'growth': 500,
+    'pro': 1500
+}
+
+TIER_COMMISSION_PERCENT = {
+    'starter': 85,
+    'growth': 92,
+    'pro': 96
+}
+
+TIER_ORDER = ['starter', 'growth', 'pro']
+
 def get_db():
     conn = psycopg2.connect(Config.DATABASE_URL)
     return conn
@@ -129,6 +148,18 @@ def init_db():
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS description TEXT')
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE')
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS reseller_upgrades (
+            id SERIAL PRIMARY KEY,
+            reseller_id INTEGER REFERENCES resellers(id) ON DELETE CASCADE,
+            target_tier TEXT NOT NULL,
+            amount_kes INTEGER NOT NULL,
+            paystack_reference TEXT UNIQUE NOT NULL,
+            status TEXT DEFAULT 'pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
 
     cursor.execute('SELECT COUNT(*) FROM plans')
     if cursor.fetchone()[0] == 0:
@@ -435,30 +466,34 @@ def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
     conn.close()
     return reseller_id
 
+def get_reseller_tier_limit(tier):
+    return TIER_LIMITS.get(tier or 'starter', 1)
+
+def get_next_tier(tier):
+    tier = tier or 'starter'
+    if tier not in TIER_ORDER:
+        return 'growth'
+    idx = TIER_ORDER.index(tier)
+    if idx >= len(TIER_ORDER) - 1:
+        return None
+    return TIER_ORDER[idx + 1]
+
 def can_reseller_add_router(reseller_id):
-    tier_limits = {
-        'starter': 1,
-        'growth': 5,
-        'pro': 1000  # Practically unlimited
-    }
-    
     conn = get_db()
     cursor = conn.cursor()
-    
-    # Get reseller tier
+
     cursor.execute('SELECT tier FROM resellers WHERE id = %s', (reseller_id,))
     reseller = cursor.fetchone()
     if not reseller:
         conn.close()
         return False
-        
+
     tier = reseller[0] or 'starter'
-    limit = tier_limits.get(tier, 1)
-    
-    # Count current routers
+    limit = get_reseller_tier_limit(tier)
+
     cursor.execute('SELECT COUNT(*) FROM routers WHERE reseller_id = %s', (reseller_id,))
     count = cursor.fetchone()[0]
-    
+
     conn.close()
     return count < limit
 
@@ -469,6 +504,48 @@ def get_reseller_router_count(reseller_id):
     count = cursor.fetchone()[0]
     conn.close()
     return count
+
+def create_reseller_upgrade(reseller_id, target_tier, amount_kes, reference):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO reseller_upgrades (reseller_id, target_tier, amount_kes, paystack_reference, status)
+        VALUES (%s, %s, %s, %s, 'pending')
+        RETURNING id
+    ''', (reseller_id, target_tier, amount_kes, reference))
+    upgrade_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return upgrade_id
+
+def get_reseller_upgrade_by_reference(reference):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM reseller_upgrades WHERE paystack_reference = %s', (reference,))
+    upgrade = cursor.fetchone()
+    conn.close()
+    return upgrade
+
+def mark_reseller_upgrade_status(reference, status):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE reseller_upgrades SET status = %s WHERE paystack_reference = %s',
+        (status, reference)
+    )
+    conn.commit()
+    conn.close()
+
+def upgrade_reseller_tier(reseller_id, tier):
+    commission_percent = TIER_COMMISSION_PERCENT.get(tier, 85)
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE resellers SET tier = %s, commission_percent = %s WHERE id = %s',
+        (tier, commission_percent, reseller_id)
+    )
+    conn.commit()
+    conn.close()
 
 def add_reseller_balance(reseller_id, amount):
     conn = get_db()
