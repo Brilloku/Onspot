@@ -381,6 +381,7 @@ def reseller_signup():
         name = request.form.get('name', '').strip()
         business_name = request.form.get('business_name', '').strip()
         phone = request.form.get('phone', '').strip()
+        tier = request.form.get('tier', 'starter')
         password = request.form.get('password', '')
         confirm_password = request.form.get('confirm_password', '')
         
@@ -403,7 +404,7 @@ def reseller_signup():
             return render_template('reseller_signup.html')
             
         hashed_password = generate_password_hash(password)
-        reseller_id = database.create_reseller(name, cleaned_phone, business_name, hashed_password)
+        reseller_id = database.create_reseller(name, cleaned_phone, business_name, hashed_password, tier=tier)
         
         session['reseller_id'] = reseller_id
         return redirect(url_for('reseller_onboarding'))
@@ -456,6 +457,10 @@ def reseller_onboarding():
     
     if request.method == 'POST':
         # Step 2: Add first router
+        if not database.can_reseller_add_router(reseller['id']):
+            flash('You have reached the router limit for your plan. Please upgrade to add more.')
+            return redirect(url_for('reseller_onboarding', step='2'))
+            
         name = request.form.get('name', '').strip()
         location = request.form.get('location', '').strip()
         if not name or not location:
@@ -522,13 +527,28 @@ def reseller_dashboard():
     stats = database.get_reseller_stats(reseller['id'])
     transactions = database.get_reseller_transactions(reseller['id'], limit=20)
     
+    # Calculate router limit and count
+    tier_limits = {
+        'starter': 1,
+        'growth': 5,
+        'pro': 1000  # Practically unlimited
+    }
+    router_limit = tier_limits.get(reseller.get('tier', 'starter'), 1)
+    router_count = database.get_reseller_router_count(reseller['id'])
+
+    next_tier = None
+    if reseller.get('tier') == 'starter':
+        next_tier = 'growth'
+    elif reseller.get('tier') == 'growth':
+        next_tier = 'pro'
+    
     # Format transactions timestamps
     for tx in transactions:
         created_at = tx.get('created_at')
         if created_at is not None and not isinstance(created_at, str):
             tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
             
-    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions)
+    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions, router_count=router_count, router_limit=router_limit, next_tier=next_tier)
 
 
 @app.route('/reseller/routers')
@@ -666,6 +686,9 @@ def reseller_packages_delete(plan_id):
 @app.route('/reseller/routers/add', methods=['POST'])
 @reseller_login_required
 def reseller_routers_add():
+    if not database.can_reseller_add_router(session['reseller_id']):
+        return jsonify({'error': 'You have reached the router limit for your plan. Please upgrade to add more.'}), 403
+        
     name = request.form.get('name', '').strip()
     location = request.form.get('location', '').strip()
     if not name or not location:

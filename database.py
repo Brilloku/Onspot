@@ -379,7 +379,7 @@ def clean_reseller_phone(phone):
         phone = '0' + phone
     return phone
 
-def create_reseller(name, phone, arg3=None, arg4=None):
+def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
     cleaned_phone = clean_reseller_phone(phone)
     
     # Distinguish call signatures:
@@ -387,7 +387,14 @@ def create_reseller(name, phone, arg3=None, arg4=None):
     # 2. create_reseller(name, phone, business_name, password_hash) -> from signup
     
     email = None
-    commission_percent = 10
+    # commission_percent mapping based on tier
+    tier_commissions = {
+        'starter': 85,
+        'growth': 92,
+        'pro': 96
+    }
+    
+    commission_percent = tier_commissions.get(tier, 85)
     business_name = None
     password_hash = None
     onboarded = False
@@ -402,31 +409,58 @@ def create_reseller(name, phone, arg3=None, arg4=None):
                     is_admin_call = True
         except ValueError:
             pass
-            
+
     if is_admin_call or (arg4 is None and isinstance(arg3, str) and '@' in arg3):
         # Admin call
         email = arg3
-        commission_percent = int(arg4) if arg4 is not None else 10
+        commission_percent = int(arg4) if arg4 is not None else 85
         onboarded = True  # Admin created resellers are considered onboarded or bypass wizard
     else:
         # Signup call
         business_name = arg3
         password_hash = arg4
         email = f"{cleaned_phone}@reseller.onspot.com"
-        commission_percent = 10
+        # commission_percent already set from tier
         onboarded = False
 
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO resellers (name, phone, email, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
-        VALUES (%s, %s, %s, %s, 0, %s, %s, 'starter', %s)
+        VALUES (%s, %s, %s, %s, 0, %s, %s, %s, %s)
         RETURNING id
-    ''', (name, cleaned_phone, email, commission_percent, business_name, password_hash, onboarded))
+    ''', (name, cleaned_phone, email, commission_percent, business_name, password_hash, tier, onboarded))
     reseller_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
     return reseller_id
+
+def can_reseller_add_router(reseller_id):
+    tier_limits = {
+        'starter': 1,
+        'growth': 5,
+        'pro': 1000  # Practically unlimited
+    }
+    
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Get reseller tier
+    cursor.execute('SELECT tier FROM resellers WHERE id = %s', (reseller_id,))
+    reseller = cursor.fetchone()
+    if not reseller:
+        conn.close()
+        return False
+        
+    tier = reseller[0] or 'starter'
+    limit = tier_limits.get(tier, 1)
+    
+    # Count current routers
+    cursor.execute('SELECT COUNT(*) FROM routers WHERE reseller_id = %s', (reseller_id,))
+    count = cursor.fetchone()[0]
+    
+    conn.close()
+    return count < limit
 
 def add_reseller_balance(reseller_id, amount):
     conn = get_db()
