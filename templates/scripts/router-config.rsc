@@ -15,6 +15,11 @@
 
 :do { /ip dhcp-server network set [find] dns-server=192.168.88.1 } on-error={}
 
+:do { /ip hotspot print count-only } on-error={
+    :put "ERROR: /ip hotspot is not available on this router. Install or enable the RouterOS hotspot package, then rerun setup."
+    :error "Missing /ip hotspot"
+}
+
 /ip hotspot remove [find]
 /ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 
