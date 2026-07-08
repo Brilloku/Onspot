@@ -1,0 +1,35 @@
+/system script remove [find name="poll-onspot"]
+/system script add name="poll-onspot" source={
+    :local appUrl "{{ base_url }}";
+    :local pollKey "{{ poll_key }}";
+    :do {
+        :local response [/tool fetch url=($appUrl . "/api/next-session") http-method=get http-header-field="X-Poll-Key: $pollKey" output=user as-value];
+        :local data ($response->"data");
+        :if ($data != "none" && [:len $data] > 3) do={
+            :local p1 [:find $data "|"];
+            :local sid [:tonum [:pick $data 0 $p1]];
+            :local rest1 [:pick $data ($p1 + 1) [:len $data]];
+            :local p2 [:find $rest1 "|"];
+            :local mac [:pick $rest1 0 $p2];
+            :local rest2 [:pick $rest1 ($p2 + 1) [:len $rest1]];
+            :local p3 [:find $rest2 "|"];
+            :local user [:pick $rest2 0 $p3];
+            :local durStr [:pick $rest2 ($p3 + 1) [:len $rest2]];
+            :local dur [:tonum $durStr];
+            :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
+            :if ($mac != "" && $dur != 0) do={
+                :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
+                :do {
+                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
+                    :log info ("Onspot: User added " . $mac);
+                    /ip hotspot host remove [find mac-address=$mac]
+                } on-error={ :log error ("Onspot: Failed to add " . $mac) }
+                :local postData ("{\"session_id\":" . $sid . "}");
+                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
+            } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }
+        }
+    } on-error={ :log error "Onspot: Polling error" }
+}
+/system scheduler remove [find name="onspot-poller"]
+/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test
+:put "Poller installed and scheduled"

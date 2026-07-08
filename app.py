@@ -1150,75 +1150,11 @@ def setup_router_config(poll_key=None):
         database.update_router_last_seen(router['id'])
         
     base_url = request.url_root.rstrip('/')
-    script = f'''# Onspot Auto-Setup Script
-:put "Starting Onspot setup..."
-
-/ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
-
-:local wirelessInterfaces [/interface wireless find]
-:if ([:len $wirelessInterfaces] > 0) do={
-    /interface wireless set $wirelessInterfaces ssid="Onspot Wifi" disabled=no
-    :put "WiFi name set to: Onspot Wifi"
-} else={
-    :put "No wireless interfaces found, skipping SSID set"
-}
-
-:local lanInterface "bridge"
-
-:do={{
-    /ip dhcp-server network set [find] dns-server=192.168.88.1
-}} on-error={{}}
-
-/ip hotspot remove [find]
-/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
-
-:local dhcpPool ""
-:do={{
-    :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
-}} on-error={{}}
-
-:if ($dhcpPool != "") do={{
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
-}} else={{
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
-}}
-:put "Hotspot server created"
-
-/ip hotspot walled-garden ip remove [find]
-/ip hotspot walled-garden ip add protocol=udp dst-port=53 action=accept comment="DNS UDP"
-/ip hotspot walled-garden ip add protocol=tcp dst-port=53 action=accept comment="DNS TCP"
-/ip hotspot walled-garden ip add dst-address=216.24.57.0/24 action=accept comment="Render origin"
-/ip hotspot walled-garden ip add dst-address=104.18.0.0/16 action=accept comment="Cloudflare - Render and Paystack"
-:put "Walled garden configured"
-
-:put "Clearing any previous Onspot files from router storage..."
-:do={{
-    /file remove [find type="file"]
-}} on-error={{
-    :put "No previous files found, skipping cleanup"
-}}
-:do={{
-    /file remove [find name="hotspot/login.html"]
-}} on-error={{}}
-:do={{
-    /file remove [find name="onspot-setup.rsc"]
-}} on-error={{}}
-:do={{
-    /file remove [find name="onspot-poller.rsc"]
-}} on-error={{}}
-
-/tool fetch url="{base_url}/setup/login.html" dst-path=hotspot/login.html
-:delay 1
-:put "Login page installed"
-
-/tool fetch url="{base_url}/setup/poller/{poll_key}.rsc" dst-path=onspot-poller.rsc
-:delay 1
-/import file-name=onspot-poller.rsc
-:delay 1
-/file remove [find name=onspot-poller.rsc]
-
-:put "Onspot setup complete! Connect a device to test."
-'''
+    script = render_template(
+        'scripts/router-config.rsc',
+        base_url=base_url,
+        poll_key=poll_key,
+    )
     return Response(script, mimetype='text/plain')
 
 
@@ -1228,42 +1164,11 @@ def setup_poller(poll_key=None):
     if not poll_key:
         poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
     base_url = request.url_root.rstrip('/')
-    script = f'''/system script remove [find name="poll-onspot"]
-/system script add name="poll-onspot" source={{
-    :local appUrl "{base_url}";
-    :local pollKey "{poll_key}";
-    :do {{
-        :local response [/tool fetch url=($appUrl . "/api/next-session") http-method=get http-header-field="X-Poll-Key: $pollKey" output=user as-value];
-        :local data ($response->"data");
-        :if ($data != "none" && [:len $data] > 3) do={{
-            :local p1 [:find $data "|"];
-            :local sid [:tonum [:pick $data 0 $p1]];
-            :local rest1 [:pick $data ($p1 + 1) [:len $data]];
-            :local p2 [:find $rest1 "|"];
-            :local mac [:pick $rest1 0 $p2];
-            :local rest2 [:pick $rest1 ($p2 + 1) [:len $rest1]];
-            :local p3 [:find $rest2 "|"];
-            :local user [:pick $rest2 0 $p3];
-            :local durStr [:pick $rest2 ($p3 + 1) [:len $rest2]];
-            :local dur [:tonum $durStr];
-            :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
-            :if ($mac != "" && $dur != 0) do={{
-                :do {{ /ip hotspot user remove [find mac-address=$mac] }} on-error={{}}
-                :do {{
-                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
-                    :log info ("Onspot: User added " . $mac);
-                    /ip hotspot host remove [find mac-address=$mac]
-                }} on-error={{ :log error ("Onspot: Failed to add " . $mac) }}
-                :local postData ("{{\\"session_id\\":" . $sid . "}}");
-                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
-            }} else={{ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }}
-        }}
-    }} on-error={{ :log error "Onspot: Polling error" }}
-}}
-/system scheduler remove [find name="onspot-poller"]
-/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test
-:put "Poller installed and scheduled"
-'''
+    script = render_template(
+        'scripts/poller.rsc',
+        base_url=base_url,
+        poll_key=poll_key,
+    )
     return Response(script, mimetype='text/plain')
 
 
