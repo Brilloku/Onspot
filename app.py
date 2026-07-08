@@ -1155,10 +1155,13 @@ def setup_router_config(poll_key=None):
 
 /ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
 
-:do {{
-    /interface wireless set [find] ssid="Onspot Wifi" disabled=no
+:local wirelessInterfaces [/interface wireless find]
+:if ([:len $wirelessInterfaces] > 0) do={
+    /interface wireless set $wirelessInterfaces ssid="Onspot Wifi" disabled=no
     :put "WiFi name set to: Onspot Wifi"
-}} on-error={{ :put "No wireless interfaces found, skipping SSID set" }}
+} else={
+    :put "No wireless interfaces found, skipping SSID set"
+}
 
 :local lanInterface "bridge"
 
