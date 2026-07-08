@@ -1165,7 +1165,7 @@ def setup_router_config(poll_key=None):
 
 :local lanInterface "bridge"
 
-:do {{
+:do={{
     /ip dhcp-server network set [find] dns-server=192.168.88.1
 }} on-error={{}}
 
@@ -1173,7 +1173,7 @@ def setup_router_config(poll_key=None):
 /ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
 
 :local dhcpPool ""
-:do {{
+:do={{
     :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool]
 }} on-error={{}}
 
@@ -1192,10 +1192,20 @@ def setup_router_config(poll_key=None):
 :put "Walled garden configured"
 
 :put "Clearing any previous Onspot files from router storage..."
-:do {{ /file remove [find type="file"] }} on-error={{ :put "No previous files found, skipping cleanup" }}
-:do {{ /file remove [find name="hotspot/login.html"] }} on-error={{}}
-:do {{ /file remove [find name="onspot-setup.rsc"] }} on-error={{}}
-:do {{ /file remove [find name="onspot-poller.rsc"] }} on-error={{}}
+:do={{
+    /file remove [find type="file"]
+}} on-error={{
+    :put "No previous files found, skipping cleanup"
+}}
+:do={{
+    /file remove [find name="hotspot/login.html"]
+}} on-error={{}}
+:do={{
+    /file remove [find name="onspot-setup.rsc"]
+}} on-error={{}}
+:do={{
+    /file remove [find name="onspot-poller.rsc"]
+}} on-error={{}}
 
 /tool fetch url="{base_url}/setup/login.html" dst-path=hotspot/login.html
 :delay 1
