@@ -46,7 +46,7 @@
 :do { /file remove [find name="onspot-setup.rsc"] } on-error={}
 :do { /file remove [find name="onspot-poller.rsc"] } on-error={}
 
-/tool fetch url="{{ base_url }}/setup/login.html" dst-path=hotspot/login.html
+/tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" dst-path=hotspot/login.html
 :delay 1
 :put "Login page installed"
 

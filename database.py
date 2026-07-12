@@ -406,6 +406,16 @@ def get_router_by_poll_key(poll_key):
     conn.close()
     return router
 
+def get_router_by_id(router_id):
+    if not router_id:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM routers WHERE id = %s', (router_id,))
+    router = cursor.fetchone()
+    conn.close()
+    return router
+
 def get_pending_sessions_for_router(router_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -1283,7 +1293,8 @@ def is_trusted_device(mac, router_id):
     reseller_id_of_router = row[0]
     cursor.execute('''
         SELECT 1 FROM trusted_devices
-        WHERE LOWER(mac_address) = LOWER(%s)
+        WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') =
+              REPLACE(REPLACE(LOWER(%s), ':', ''), '-', '')
           AND (
               owner_type = 'platform_admin'
               OR (owner_type = 'reseller' AND owner_id = %s)
@@ -1323,6 +1334,7 @@ def add_trusted_device(mac, owner_type, owner_id, label, created_by):
     """Add a trusted device. Raises ValueError if MAC already exists in scope."""
     if not mac or not label:
         raise ValueError('MAC address and label are required.')
+    mac = mac.strip().replace('-', ':').upper()
     conn = get_db()
     cursor = conn.cursor()
     try:

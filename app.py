@@ -114,7 +114,18 @@ def portal():
     if ip: session['ip'] = ip
     if mac: session['mac'] = mac
     if router_id:
-        session['router_id'] = router_id
+        try:
+            router = database.get_router_by_id(int(router_id))
+        except (TypeError, ValueError):
+            router = None
+        if router:
+            session['router_id'] = str(router['id'])
+            if router.get('reseller_id'):
+                session['portal_reseller_id'] = router['reseller_id']
+            else:
+                session.pop('portal_reseller_id', None)
+        else:
+            logger.warning(f"Portal request used unknown router_id: {router_id}")
 
     # --- Trusted device bypass (runs before any payment or voucher UI) ---
     _mac = session.get('mac')
@@ -131,7 +142,7 @@ def portal():
         except Exception as e:
             logger.error(f"Trusted device check error: {e}")
 
-    plans = database.get_plans_for_reseller(session.get('reseller_id'))
+    plans = database.get_plans_for_reseller(session.get('portal_reseller_id'))
     return render_template('portal.html', plans=plans)
 
 @app.route('/pay/initiate', methods=['POST'])
@@ -161,7 +172,7 @@ def pay_initiate():
     reference = str(uuid.uuid4())
     amount_kobo = plan['price_kes'] * 100
     
-    reseller_id = session.get('reseller_id')
+    reseller_id = session.get('portal_reseller_id')
     router_id = session.get('router_id')
     
     if reseller_id and not router_id:
@@ -1431,8 +1442,11 @@ def setup_poller(poll_key=None):
 
 
 @app.route('/setup/login.html')
-def setup_login_html():
+@app.route('/setup/login/<poll_key>.html')
+def setup_login_html(poll_key=None):
     base_url = request.url_root.rstrip('/')
+    router = database.get_router_by_poll_key(poll_key) if poll_key else None
+    router_query = f"&router_id={router['id']}" if router else ""
     html = f'''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1574,7 +1588,7 @@ def setup_login_html():
   </div>
   <script>
     setTimeout(function () {{
-      window.location.href = "{base_url}/portal?ip=$(ip)&mac=$(mac)";
+      window.location.href = "{base_url}/portal?ip=$(ip)&mac=$(mac){router_query}";
     }}, 1500);
   </script>
 </body>
