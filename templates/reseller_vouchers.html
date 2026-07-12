@@ -1,0 +1,309 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Vouchers — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 2rem;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    /* Quota bar */
+    .quota-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+    }
+    .quota-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 0.75rem;
+    }
+    .quota-label { font-size: 13px; color: var(--text-secondary); font-weight: 500; }
+    .quota-numbers { font-size: 13px; color: var(--text-muted); }
+    .quota-track {
+        width: 100%;
+        height: 8px;
+        background: rgba(255,255,255,0.06);
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .quota-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, var(--brand), var(--brand-accent));
+        transition: width 0.6s ease;
+    }
+    .quota-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .quota-fill.danger { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+    /* Generate form */
+    .generate-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 2rem;
+        margin-bottom: 2rem;
+    }
+    .generate-title {
+        font-size: 17px;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1.25rem;
+        margin-bottom: 1.5rem;
+    }
+    .cost-preview {
+        background: rgba(29, 158, 117, 0.08);
+        border: 1px solid rgba(29, 158, 117, 0.25);
+        border-radius: var(--radius-md);
+        padding: 1rem 1.25rem;
+        margin-bottom: 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+    .cost-label { font-size: 13px; color: var(--text-secondary); }
+    .cost-value { font-size: 20px; font-weight: 700; color: var(--brand-accent); }
+    .cost-breakdown { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Batch table */
+    .table-wrapper {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+    .section-header {
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--border);
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+    }
+    table.data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+    }
+    .data-table th {
+        background: rgba(0,0,0,0.2);
+        padding: 0.85rem 1.25rem;
+        text-align: left;
+        font-weight: 600;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+    }
+    .data-table td {
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-primary);
+        vertical-align: middle;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    .pill-green { background: rgba(37, 211, 102, 0.12); color: var(--brand-accent); }
+    .pill-blue  { background: rgba(59, 130, 246, 0.12); color: #60a5fa; }
+    .pill-amber { background: rgba(245, 158, 11, 0.12); color: #fbbf24; }
+    .pill-red   { background: rgba(239, 68, 68, 0.12);  color: #f87171; }
+
+    .empty-state {
+        padding: 3.5rem 2rem;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .empty-icon { font-size: 48px; margin-bottom: 1rem; opacity: 0.5; }
+
+    select option { background: #0f231c; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 style="font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 4px;">Vouchers</h1>
+        <p style="font-size: 14px; color: var(--text-secondary);">Generate and manage prepaid access codes for offline sales.</p>
+    </div>
+    <div style="display:flex; gap: 0.75rem; align-items: center;">
+        <span style="font-size: 13px; color: var(--text-secondary);">Balance: <strong style="color: var(--brand-accent);">Ksh {{ reseller.balance_kes }}</strong></span>
+    </div>
+</div>
+
+<!-- Quota bar -->
+{% set pct = ((outstanding / quota * 100) | round(1)) if quota > 0 else 0 %}
+<div class="quota-card">
+    <div class="quota-header">
+        <span class="quota-label"><i class="ti ti-ticket"></i> Outstanding Voucher Quota</span>
+        <span class="quota-numbers">{{ outstanding }} / {{ quota }} used</span>
+    </div>
+    <div class="quota-track">
+        <div class="quota-fill {% if pct >= 90 %}danger{% elif pct >= 70 %}warn{% endif %}"
+             style="width: {{ [pct, 100] | min }}%;"></div>
+    </div>
+    <p style="font-size: 12px; color: var(--text-muted); margin-top: 0.6rem;">
+        {{ quota - outstanding }} slot(s) remaining. Slots free up when vouchers are redeemed or expire.
+    </p>
+</div>
+
+<!-- Generate form -->
+<div class="generate-card">
+    <div class="generate-title">
+        <i class="ti ti-plus-circle" style="color: var(--brand-accent);"></i>
+        Generate a New Batch
+    </div>
+    <form method="POST" action="{{ url_for('reseller_vouchers_generate') }}" id="generateForm">
+        <div class="form-grid">
+            <div class="form-group" style="margin:0;">
+                <label for="plan_id">Plan</label>
+                <select name="plan_id" id="plan_id" required>
+                    {% for plan in plans %}
+                    <option value="{{ plan.id }}"
+                            data-price="{{ plan.price_kes }}"
+                            data-commission="{{ reseller.commission_percent }}">
+                        {{ plan.name }} — Ksh {{ plan.price_kes }}
+                    </option>
+                    {% else %}
+                    <option disabled>No plans available</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label for="quantity">Quantity (1–500)</label>
+                <input type="number" name="quantity" id="quantity" min="1" max="500" value="10" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label for="expires_in_days">Expires In (days, 7–180)</label>
+                <input type="number" name="expires_in_days" id="expires_in_days" min="7" max="180" value="30" required>
+            </div>
+        </div>
+
+        <div class="cost-preview" id="costPreview">
+            <div>
+                <div class="cost-label">Total Cost (deducted from your balance now)</div>
+                <div class="cost-breakdown" id="costBreakdown">—</div>
+            </div>
+            <div class="cost-value" id="costValue">Ksh —</div>
+        </div>
+
+        {% if quota - outstanding <= 0 %}
+        <p style="color: #f87171; font-size: 13px; margin-bottom: 1rem;">
+            <i class="ti ti-alert-circle"></i> You've reached your quota limit. Wait for vouchers to be redeemed or expire.
+        </p>
+        {% endif %}
+
+        <button type="submit" class="btn btn-brand" {% if not plans or quota - outstanding <= 0 %}disabled{% endif %}>
+            <i class="ti ti-ticket"></i> Generate Vouchers
+        </button>
+    </form>
+</div>
+
+<!-- Batch history -->
+<div class="table-wrapper">
+    <div class="section-header">Batch History</div>
+    {% if batches %}
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Created</th>
+                <th>Plan</th>
+                <th>Qty</th>
+                <th>Unused</th>
+                <th>Redeemed</th>
+                <th>Expired / Voided</th>
+                <th>Cost</th>
+                <th>Expiry</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for b in batches %}
+            <tr>
+                <td style="white-space: nowrap;">
+                    <div style="font-weight: 500;">{{ b.created_at.strftime('%b %d, %Y') }}</div>
+                    <div style="font-size: 11px; color: var(--text-muted);">{{ b.created_at.strftime('%H:%M') }}</div>
+                </td>
+                <td>{{ b.plan_name }}</td>
+                <td style="font-weight: 600;">{{ b.quantity }}</td>
+                <td><span class="pill pill-green">{{ b.unused_count }} unused</span></td>
+                <td><span class="pill pill-blue">{{ b.redeemed_count }} redeemed</span></td>
+                <td>
+                    {% if b.expired_count or b.voided_count %}
+                    <span class="pill pill-red">{{ b.expired_count + b.voided_count }}</span>
+                    {% else %}<span style="color: var(--text-muted);">—</span>{% endif %}
+                </td>
+                <td>Ksh {{ "%.0f"|format(b.total_cost) }}</td>
+                <td>{{ b.expires_in_days }}d</td>
+                <td>
+                    <a href="{{ url_for('reseller_voucher_detail', batch_id=b.id) }}"
+                       class="btn btn-outline" style="padding: 0.4rem 0.9rem; font-size: 12px;">
+                        View Codes
+                    </a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon"><i class="ti ti-ticket-off"></i></div>
+        <p style="font-size: 15px; color: var(--text-secondary); margin-bottom: 0.5rem;">No voucher batches yet.</p>
+        <p style="font-size: 13px; color: var(--text-muted);">Use the form above to generate your first batch.</p>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+(function() {
+    const planSelect = document.getElementById('plan_id');
+    const qtyInput   = document.getElementById('quantity');
+    const costValue  = document.getElementById('costValue');
+    const costBreak  = document.getElementById('costBreakdown');
+
+    function updateCost() {
+        const opt = planSelect.options[planSelect.selectedIndex];
+        if (!opt) return;
+        const price = parseFloat(opt.dataset.price) || 0;
+        const commission = parseFloat(opt.dataset.commission) || 0;
+        const qty = parseInt(qtyInput.value) || 0;
+        const unit = Math.round(price * commission / 100 * 100) / 100;
+        const total = Math.round(unit * qty);
+        costValue.textContent = 'Ksh ' + total.toLocaleString();
+        costBreak.textContent = qty + ' × Ksh ' + unit.toFixed(2) + ' per voucher (your net cost)';
+    }
+
+    planSelect.addEventListener('change', updateCost);
+    qtyInput.addEventListener('input', updateCost);
+    updateCost();
+})();
+</script>
+{% endblock %}

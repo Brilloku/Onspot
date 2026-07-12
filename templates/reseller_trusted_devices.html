@@ -1,0 +1,205 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Trusted Devices — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        margin-bottom: 2rem;
+    }
+    .info-banner {
+        background: rgba(29, 158, 117, 0.08);
+        border: 1px solid rgba(29, 158, 117, 0.22);
+        border-radius: var(--radius-md);
+        padding: 1rem 1.25rem;
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-bottom: 2rem;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    .info-banner i { color: var(--brand-accent); margin-top: 1px; flex-shrink: 0; }
+
+    /* Add form card */
+    .add-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 1.75rem;
+        margin-bottom: 2rem;
+    }
+    .add-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+        margin-bottom: 1.25rem;
+    }
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr auto;
+        gap: 1rem;
+        align-items: flex-end;
+    }
+    @media (max-width: 640px) {
+        .form-row { grid-template-columns: 1fr; }
+    }
+
+    /* Devices table */
+    .table-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+    .table-header {
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--border);
+        font-size: 16px;
+        font-weight: 600;
+        color: #fff;
+    }
+    table.td-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+    }
+    .td-table th {
+        background: rgba(0,0,0,0.15);
+        padding: 0.85rem 1.25rem;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+    }
+    .td-table td {
+        padding: 1rem 1.25rem;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-primary);
+        vertical-align: middle;
+    }
+    .td-table tr:last-child td { border-bottom: none; }
+    .td-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .mac-code {
+        font-family: 'Courier New', monospace;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        background: rgba(29, 158, 117, 0.08);
+        padding: 3px 8px;
+        border-radius: 6px;
+        color: var(--brand-accent);
+    }
+    .delete-form button {
+        background: transparent;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        color: #f87171;
+        padding: 5px 12px;
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        transition: all 0.2s;
+        font-family: inherit;
+    }
+    .delete-form button:hover {
+        background: rgba(239, 68, 68, 0.1);
+        border-color: #f87171;
+    }
+    .empty-state {
+        padding: 3.5rem 2rem;
+        text-align: center;
+        color: var(--text-muted);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 style="font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 4px;">Trusted Devices</h1>
+    <p style="font-size: 14px; color: var(--text-secondary);">Devices on this list bypass payment on <strong style="color: #fff;">your routers only</strong>.</p>
+</div>
+
+<div class="info-banner">
+    <i class="ti ti-info-circle"></i>
+    <span>
+        Trusted devices connect without paying or using a voucher — useful for testing, staff devices, or admin access.
+        They only bypass payment on <strong>routers you own</strong>. You cannot whitelist a device on another reseller's router.
+    </span>
+</div>
+
+<!-- Add device form -->
+<div class="add-card">
+    <div class="add-title"><i class="ti ti-device-laptop" style="color: var(--brand-accent);"></i> Add a Trusted Device</div>
+    <form method="POST" action="{{ url_for('reseller_trusted_devices_add') }}">
+        <div class="form-row">
+            <div class="form-group" style="margin:0;">
+                <label for="mac_address">MAC Address</label>
+                <input type="text" id="mac_address" name="mac_address"
+                       placeholder="AA:BB:CC:DD:EE:FF"
+                       pattern="^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$"
+                       title="Format: XX:XX:XX:XX:XX:XX"
+                       style="text-transform: uppercase; font-family: monospace;"
+                       required>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label for="label">Device Label</label>
+                <input type="text" id="label" name="label"
+                       placeholder="e.g. Café counter tablet, My laptop"
+                       maxlength="100"
+                       required>
+            </div>
+            <div>
+                <button type="submit" class="btn btn-brand">
+                    <i class="ti ti-plus"></i> Add Device
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Device list -->
+<div class="table-card">
+    <div class="table-header">Your Trusted Devices ({{ devices | length }})</div>
+    {% if devices %}
+    <table class="td-table">
+        <thead>
+            <tr>
+                <th>MAC Address</th>
+                <th>Label</th>
+                <th>Added</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in devices %}
+            <tr>
+                <td><span class="mac-code">{{ d.mac_address }}</span></td>
+                <td>{{ d.label }}</td>
+                <td style="color: var(--text-muted); font-size: 12px; white-space: nowrap;">
+                    {{ d.created_at.strftime('%b %d, %Y') }}
+                </td>
+                <td>
+                    <form method="POST" action="{{ url_for('reseller_trusted_devices_delete', device_id=d.id) }}"
+                          class="delete-form"
+                          onsubmit="return confirm('Remove {{ d.label }} from trusted devices?')">
+                        <button type="submit"><i class="ti ti-trash"></i> Remove</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+        <i class="ti ti-device-laptop" style="font-size: 48px; display: block; margin-bottom: 1rem; opacity: 0.4;"></i>
+        <p style="font-size: 15px; color: var(--text-secondary); margin-bottom: 0.5rem;">No trusted devices yet.</p>
+        <p style="font-size: 13px;">Add a device above to let it bypass payment on your routers.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

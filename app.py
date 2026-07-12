@@ -10,9 +10,13 @@ import logging
 from functools import wraps
 from config import Config
 import database
+from database import VoucherError
 import hmac
 import hashlib
 import json
+import threading
+import collections
+import re
 from werkzeug.security import generate_password_hash, check_password_hash
 import psycopg2.extras
 
@@ -27,6 +31,25 @@ logger = logging.getLogger(__name__)
 # Initialize DB
 with app.app_context():
     database.init_db()
+
+# --- In-memory rate limiter (sliding window) ---
+_rl_lock = threading.Lock()
+_rl_store = collections.defaultdict(list)
+
+def _rate_limited(key, max_calls=5, window_secs=60):
+    """Return True if the key has exceeded max_calls in the last window_secs."""
+    now = time.time()
+    with _rl_lock:
+        _rl_store[key] = [t for t in _rl_store[key] if now - t < window_secs]
+        if len(_rl_store[key]) >= max_calls:
+            return True
+        _rl_store[key].append(now)
+    return False
+
+_MAC_RE = re.compile(r'^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$')
+
+def _valid_mac(mac):
+    return bool(mac and _MAC_RE.match(mac))
 
 # --- Helpers ---
 def require_poll_key(f):
@@ -87,12 +110,27 @@ def portal():
     ip = request.args.get('ip')
     mac = request.args.get('mac')
     router_id = request.args.get('router_id') or request.args.get('router')
-    
+
     if ip: session['ip'] = ip
     if mac: session['mac'] = mac
     if router_id:
         session['router_id'] = router_id
-        
+
+    # --- Trusted device bypass (runs before any payment or voucher UI) ---
+    _mac = session.get('mac')
+    _router_id = session.get('router_id')
+    if _mac and _router_id:
+        try:
+            _rid = int(_router_id)
+            if database.is_trusted_device(_mac, _rid):
+                logger.info(f"Trusted device bypass for MAC {_mac} on router {_rid}")
+                database.create_trusted_bypass_session(_mac, _rid)
+                session['plan_name'] = 'Trusted Device'
+                session['duration'] = 1440
+                return redirect(url_for('success'))
+        except Exception as e:
+            logger.error(f"Trusted device check error: {e}")
+
     plans = database.get_plans_for_reseller(session.get('reseller_id'))
     return render_template('portal.html', plans=plans)
 
@@ -411,6 +449,72 @@ def session_activated():
     except Exception as e:
         logger.error(f"Session activated error: {e}")
         return jsonify({'error': str(e)}), 400
+
+# --- Portal Voucher Redemption ---
+
+@app.route('/portal/redeem', methods=['POST'])
+def portal_redeem():
+    """Redeem a voucher code. Rate-limited per IP and MAC.
+    Returns generic 'Invalid code' on any failure (wrong code, expired, rate-limited).
+    """
+    ip = request.remote_addr or '0.0.0.0'
+    mac = session.get('mac', request.form.get('mac', '')).strip()
+    router_id = session.get('router_id')
+    code_raw = request.form.get('code', '').strip().upper()
+
+    # Normalise code: allow entry without hyphen
+    if len(code_raw) == 8 and '-' not in code_raw:
+        code_raw = code_raw[:4] + '-' + code_raw[4:]
+
+    GENERIC_ERROR = 'Invalid code. Please check and try again.'
+
+    # Rate-limit: max 5 attempts per minute per IP and per MAC
+    if _rate_limited(f'redeem_ip:{ip}') or (mac and _rate_limited(f'redeem_mac:{mac}')):
+        flash(GENERIC_ERROR)
+        return redirect(url_for('portal'))
+
+    if not code_raw:
+        flash(GENERIC_ERROR)
+        return redirect(url_for('portal'))
+
+    try:
+        _rid = int(router_id) if router_id else None
+    except (TypeError, ValueError):
+        _rid = None
+
+    try:
+        plan, reseller_id = database.redeem_voucher(code_raw, mac, _rid)
+    except VoucherError:
+        flash(GENERIC_ERROR)
+        return redirect(url_for('portal'))
+    except Exception as e:
+        logger.error(f"Voucher redemption unexpected error: {e}")
+        flash(GENERIC_ERROR)
+        return redirect(url_for('portal'))
+
+    # Grant access via the existing pending-session mechanism
+    import time as _time
+    clean_mac = mac.replace(':', '').replace('-', '')
+    mt_user = f"os_{clean_mac}_{int(_time.time())}"
+    try:
+        database.create_pending_session(
+            transaction_id=None,
+            mac=mac,
+            ip=session.get('ip', '0.0.0.0'),
+            plan_name=plan['name'],
+            duration=plan['duration_minutes'],
+            mikrotik_username=mt_user,
+            router_id=_rid
+        )
+    except Exception as e:
+        logger.error(f"Voucher session creation error: {e}")
+        flash('Code accepted but session could not be started. Please try again.')
+        return redirect(url_for('portal'))
+
+    session['plan_name'] = plan['name']
+    session['duration'] = plan['duration_minutes']
+    return redirect(url_for('success'))
+
 
 # --- Reseller Portal ---
 
@@ -948,6 +1052,120 @@ def reseller_setup_command(router_id):
     )
     return jsonify({'setup_command': setup_command})
 
+
+# --- Reseller Vouchers ---
+
+@app.route('/reseller/vouchers')
+@reseller_login_required
+def reseller_vouchers():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    batches = database.get_voucher_batches(reseller['id'])
+    quota = database.get_voucher_quota(reseller['id'])
+    outstanding = database.count_outstanding_vouchers(reseller['id'])
+    plans = database.get_plans_for_reseller(reseller['id'])
+    return render_template(
+        'reseller_vouchers.html',
+        reseller=reseller,
+        batches=batches,
+        quota=quota,
+        outstanding=outstanding,
+        plans=plans
+    )
+
+
+@app.route('/reseller/vouchers/generate', methods=['POST'])
+@reseller_login_required
+def reseller_vouchers_generate():
+    reseller_id = session['reseller_id']
+    plan_id = request.form.get('plan_id', '').strip()
+    quantity_raw = request.form.get('quantity', '1').strip()
+    expires_in_days_raw = request.form.get('expires_in_days', '30').strip()
+    try:
+        plan_id = int(plan_id)
+        quantity = int(quantity_raw)
+        expires_in_days = int(expires_in_days_raw)
+    except ValueError:
+        flash('Please enter valid numbers for quantity and expiry.')
+        return redirect(url_for('reseller_vouchers'))
+    try:
+        batch_id = database.create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days)
+        flash(f'{quantity} voucher(s) generated successfully. Cost deducted from your balance.')
+        return redirect(url_for('reseller_voucher_detail', batch_id=batch_id))
+    except VoucherError as e:
+        flash(str(e))
+        return redirect(url_for('reseller_vouchers'))
+
+
+@app.route('/reseller/vouchers/<int:batch_id>')
+@reseller_login_required
+def reseller_voucher_detail(batch_id):
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    batch, vouchers = database.get_voucher_batch_detail(batch_id, reseller['id'])
+    if not batch:
+        flash('Batch not found.')
+        return redirect(url_for('reseller_vouchers'))
+    return render_template('reseller_voucher_detail.html', reseller=reseller, batch=batch, vouchers=vouchers)
+
+
+@app.route('/reseller/vouchers/<int:voucher_id>/void', methods=['POST'])
+@reseller_login_required
+def reseller_voucher_void(voucher_id):
+    reseller_id = session['reseller_id']
+    success = database.void_voucher(voucher_id, reseller_id)
+    if success:
+        flash('Voucher voided successfully.')
+    else:
+        flash('Could not void voucher — it may already be redeemed or expired.')
+    return redirect(request.referrer or url_for('reseller_vouchers'))
+
+
+# --- Reseller Trusted Devices ---
+
+@app.route('/reseller/trusted-devices')
+@reseller_login_required
+def reseller_trusted_devices():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    devices = database.get_trusted_devices('reseller', reseller['id'])
+    return render_template('reseller_trusted_devices.html', reseller=reseller, devices=devices)
+
+
+@app.route('/reseller/trusted-devices', methods=['POST'])
+@reseller_login_required
+def reseller_trusted_devices_add():
+    reseller_id = session['reseller_id']
+    mac = request.form.get('mac_address', '').strip().upper()
+    label = request.form.get('label', '').strip()
+    if not _valid_mac(mac):
+        flash('Invalid MAC address format. Use XX:XX:XX:XX:XX:XX.')
+        return redirect(url_for('reseller_trusted_devices'))
+    if not label:
+        flash('A label is required.')
+        return redirect(url_for('reseller_trusted_devices'))
+    try:
+        database.add_trusted_device(mac, 'reseller', reseller_id, label, created_by=reseller_id)
+        flash(f'Trusted device "{label}" added.')
+    except ValueError as e:
+        flash(str(e))
+    return redirect(url_for('reseller_trusted_devices'))
+
+
+@app.route('/reseller/trusted-devices/<int:device_id>/delete', methods=['POST'])
+@reseller_login_required
+def reseller_trusted_devices_delete(device_id):
+    reseller_id = session['reseller_id']
+    deleted = database.delete_trusted_device(device_id, 'reseller', reseller_id)
+    if deleted:
+        flash('Trusted device removed.')
+    else:
+        flash('Device not found or access denied.')
+    return redirect(url_for('reseller_trusted_devices'))
+
 # --- Admin ---
 
 @app.route('/admin')
@@ -1062,6 +1280,46 @@ def admin_packages_delete(plan_id):
     database.delete_plan(plan_id)
     flash('Package removed successfully.')
     return redirect(url_for('admin_packages'))
+
+
+# --- Admin Trusted Devices ---
+
+@app.route('/admin/trusted-devices')
+@require_admin_session
+def admin_trusted_devices():
+    devices = database.get_trusted_devices('platform_admin')
+    return render_template('admin_trusted_devices.html', devices=devices)
+
+
+@app.route('/admin/trusted-devices', methods=['POST'])
+@require_admin_session
+def admin_trusted_devices_add():
+    mac = request.form.get('mac_address', '').strip().upper()
+    label = request.form.get('label', '').strip()
+    if not _valid_mac(mac):
+        flash('Invalid MAC address format. Use XX:XX:XX:XX:XX:XX.')
+        return redirect(url_for('admin_trusted_devices'))
+    if not label:
+        flash('A label is required.')
+        return redirect(url_for('admin_trusted_devices'))
+    try:
+        # created_by = 0 sentinel for platform_admin (no reseller ID)
+        database.add_trusted_device(mac, 'platform_admin', None, label, created_by=0)
+        flash(f'Trusted device "{label}" added (platform-wide).')
+    except ValueError as e:
+        flash(str(e))
+    return redirect(url_for('admin_trusted_devices'))
+
+
+@app.route('/admin/trusted-devices/<int:device_id>/delete', methods=['POST'])
+@require_admin_session
+def admin_trusted_devices_delete(device_id):
+    deleted = database.delete_trusted_device(device_id, 'platform_admin')
+    if deleted:
+        flash('Trusted device removed.')
+    else:
+        flash('Device not found.')
+    return redirect(url_for('admin_trusted_devices'))
 
 @app.route('/admin/routers/new', methods=['POST'])
 @require_admin_session
@@ -1343,10 +1601,16 @@ def check_router_status():
     logger.info("Scheduler Job: Checking router status updates...")
     database.set_inactive_routers_offline()
 
+def expire_vouchers_job():
+    """Flip unused-but-expired vouchers to 'expired' status."""
+    logger.info("Scheduler Job: Expiring old vouchers...")
+    database.expire_old_vouchers()
+
 scheduler = BackgroundScheduler()
 scheduler.add_job(expire_sessions, 'interval', minutes=5)
 scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
 scheduler.add_job(check_router_status, 'interval', minutes=2)
+scheduler.add_job(expire_vouchers_job, 'interval', minutes=15)
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'

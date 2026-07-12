@@ -1,0 +1,235 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Voucher Batch #{{ batch.id }} — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: var(--text-secondary);
+        text-decoration: none;
+        margin-bottom: 1.5rem;
+        transition: color 0.2s;
+    }
+    .back-link:hover { color: var(--brand-accent); }
+
+    .batch-meta {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        margin-bottom: 2rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 1.25rem;
+    }
+    .meta-item { }
+    .meta-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 4px; }
+    .meta-value { font-size: 18px; font-weight: 700; color: #fff; }
+    .meta-sub   { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+    .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1.25rem;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    .code-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 2rem;
+    }
+    .code-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 1rem 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        transition: border-color 0.2s;
+    }
+    .code-card:hover { border-color: var(--border-strong); }
+    .code-text {
+        font-family: 'Courier New', monospace;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        color: #fff;
+    }
+    .code-card.redeemed .code-text { color: var(--text-muted); text-decoration: line-through; }
+    .code-card.expired  .code-text { color: var(--text-muted); text-decoration: line-through; }
+    .code-card.voided   .code-text { color: var(--text-muted); text-decoration: line-through; }
+
+    .code-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+    .status-unused   { background: rgba(37, 211, 102, 0.12); color: var(--brand-accent); }
+    .status-redeemed { background: rgba(59, 130, 246, 0.12); color: #60a5fa; }
+    .status-expired  { background: rgba(245, 158, 11, 0.12); color: #fbbf24; }
+    .status-voided   { background: rgba(239, 68, 68, 0.12);  color: #f87171; }
+
+    .void-btn {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        font-size: 12px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        transition: all 0.15s;
+    }
+    .void-btn:hover { color: #f87171; background: rgba(239,68,68,0.1); }
+
+    .copy-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0.6rem 1.2rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-strong);
+        background: rgba(255,255,255,0.04);
+        color: var(--text-primary);
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        transition: all 0.2s;
+        font-family: inherit;
+    }
+    .copy-btn:hover { border-color: var(--brand-accent); color: var(--brand-accent); }
+</style>
+{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('reseller_vouchers') }}" class="back-link">
+    <i class="ti ti-arrow-left"></i> Back to Vouchers
+</a>
+
+<!-- Batch metadata -->
+<div class="batch-meta">
+    <div class="meta-item">
+        <div class="meta-label">Plan</div>
+        <div class="meta-value">{{ batch.plan_name }}</div>
+        <div class="meta-sub">Ksh {{ batch.price_kes }} / {{ batch.duration_minutes }} min</div>
+    </div>
+    <div class="meta-item">
+        <div class="meta-label">Quantity</div>
+        <div class="meta-value">{{ batch.quantity }}</div>
+        <div class="meta-sub">codes generated</div>
+    </div>
+    <div class="meta-item">
+        <div class="meta-label">Unit Cost</div>
+        <div class="meta-value">Ksh {{ "%.2f"|format(batch.unit_cost) }}</div>
+        <div class="meta-sub">per voucher</div>
+    </div>
+    <div class="meta-item">
+        <div class="meta-label">Total Cost</div>
+        <div class="meta-value">Ksh {{ "%.0f"|format(batch.total_cost) }}</div>
+        <div class="meta-sub">deducted from balance</div>
+    </div>
+    <div class="meta-item">
+        <div class="meta-label">Expires</div>
+        <div class="meta-value">{{ batch.expires_in_days }}d</div>
+        <div class="meta-sub">from generation date</div>
+    </div>
+    <div class="meta-item">
+        <div class="meta-label">Created</div>
+        <div class="meta-value" style="font-size:15px;">{{ batch.created_at.strftime('%b %d, %Y') }}</div>
+        <div class="meta-sub">{{ batch.created_at.strftime('%H:%M') }}</div>
+    </div>
+</div>
+
+<!-- Toolbar -->
+<div class="toolbar">
+    <h2 style="font-size: 17px; font-weight: 600; color: #fff;">
+        {{ vouchers | length }} Voucher Code(s)
+    </h2>
+    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <button class="copy-btn" id="copyAllBtn" onclick="copyAllUnused()">
+            <i class="ti ti-copy"></i> Copy Unused Codes
+        </button>
+    </div>
+</div>
+
+<!-- Code grid -->
+{% if vouchers %}
+<div class="code-grid">
+    {% for v in vouchers %}
+    <div class="code-card {{ v.status }}" id="card-{{ v.id }}">
+        <div class="code-text">{{ v.code }}</div>
+        <div class="code-footer">
+            <span class="status-pill status-{{ v.status }}">{{ v.status }}</span>
+            {% if v.status == 'redeemed' and v.redeemed_mac %}
+            <span style="font-size: 10px; color: var(--text-muted); font-family: monospace;">{{ v.redeemed_mac }}</span>
+            {% endif %}
+            {% if v.status == 'unused' %}
+            <form method="POST" action="{{ url_for('reseller_voucher_void', voucher_id=v.id) }}"
+                  onsubmit="return confirm('Void this voucher? This cannot be undone.')">
+                <button type="submit" class="void-btn" title="Void this code">
+                    <i class="ti ti-trash"></i>
+                </button>
+            </form>
+            {% endif %}
+        </div>
+        {% if v.expires_at %}
+        <div style="font-size: 10px; color: var(--text-muted);">
+            Expires {{ v.expires_at.strftime('%b %d, %Y') if v.expires_at else '—' }}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div style="text-align:center; padding: 3rem; color: var(--text-muted);">No vouchers in this batch.</div>
+{% endif %}
+
+<script>
+function copyAllUnused() {
+    const btn = document.getElementById('copyAllBtn');
+    const codes = [];
+    document.querySelectorAll('.code-card.unused .code-text').forEach(el => {
+        codes.push(el.textContent.trim());
+    });
+    if (codes.length === 0) {
+        btn.innerHTML = '<i class="ti ti-x"></i> No unused codes';
+        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2000);
+        return;
+    }
+    navigator.clipboard.writeText(codes.join('\n')).then(() => {
+        btn.innerHTML = '<i class="ti ti-check"></i> Copied ' + codes.length + ' code(s)!';
+        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2500);
+    }).catch(() => {
+        // Fallback
+        const ta = document.createElement('textarea');
+        ta.value = codes.join('\n');
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        btn.innerHTML = '<i class="ti ti-check"></i> Copied!';
+        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2500);
+    });
+}
+</script>
+{% endblock %}

@@ -139,6 +139,73 @@
             {% endfor %}
         </div>
 
+        <!-- Voucher Redemption Toggle -->
+        <div style="text-align: center; margin: 1.5rem 0;">
+            <button id="voucherToggleBtn" onclick="toggleVoucherForm()"
+                style="background: transparent; border: 1px solid rgba(255,255,255,0.18); color: rgba(255,255,255,0.65);
+                       padding: 0.6rem 1.4rem; border-radius: 99px; cursor: pointer; font-size: 13px;
+                       font-family: inherit; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="7" width="20" height="14" rx="2"/>
+                    <path d="M16 7V5a2 2 0 0 0-4 0v2"/>
+                    <line x1="12" y1="12" x2="12" y2="16"/><circle cx="12" cy="12" r="1" fill="currentColor"/>
+                </svg>
+                Have a voucher code?
+            </button>
+        </div>
+
+        <div id="voucherForm" style="display: none; animation: fadeUp 0.3s ease;">
+            <div class="plan-card" style="max-width: 400px; margin: 0 auto 2rem;">
+                <div class="plan-header">
+                    <h3 style="font-size: 1rem;">Redeem a Voucher Code</h3>
+                </div>
+                <form action="{{ url_for('portal_redeem') }}" method="POST">
+                    <div class="form-group" style="margin-bottom: 1rem;">
+                        <input type="text" name="code"
+                               id="voucherCodeInput"
+                               placeholder="XXXX-XXXX"
+                               maxlength="9"
+                               autocomplete="off"
+                               spellcheck="false"
+                               style="text-transform: uppercase; letter-spacing: 2px; font-family: monospace;
+                                      text-align: center; font-size: 1.1rem; font-weight: 700;"
+                               required>
+                    </div>
+                    <button type="submit" class="btn-pay"
+                            style="background: linear-gradient(135deg, #1a3a4f, #0f5c48);">
+                        Redeem Code
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <script>
+        function toggleVoucherForm() {
+            const form = document.getElementById('voucherForm');
+            const btn  = document.getElementById('voucherToggleBtn');
+            if (form.style.display === 'none' || form.style.display === '') {
+                form.style.display = 'block';
+                btn.style.borderColor = '#1D9E75';
+                btn.style.color = '#1D9E75';
+                document.getElementById('voucherCodeInput').focus();
+            } else {
+                form.style.display = 'none';
+                btn.style.borderColor = 'rgba(255,255,255,0.18)';
+                btn.style.color = 'rgba(255,255,255,0.65)';
+            }
+        }
+        // Auto-insert hyphen after 4 chars
+        document.addEventListener('DOMContentLoaded', function() {
+            const inp = document.getElementById('voucherCodeInput');
+            if (!inp) return;
+            inp.addEventListener('input', function(e) {
+                let val = e.target.value.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                if (val.length > 4) val = val.slice(0,4) + '-' + val.slice(4,8);
+                e.target.value = val;
+            });
+        });
+        </script>
+
         <footer style="margin-top: 3rem; text-align: center; font-size: 0.75rem; opacity: 0.4;">
             &copy; 2026 Onspot WiFi Management
         </footer>

@@ -368,14 +368,18 @@
             </button>
             <div class="nav-links">
                 <a href="{{ url_for('reseller_dashboard') }}" class="{% if request.endpoint == 'reseller_dashboard' %}active{% endif %}">Dashboard</a>
-                <a href="{{ url_for('reseller_packages') }}" class="{% if request.endpoint == 'reseller_packages' %}active{% endif %}">Manage Packages</a>
-                <a href="{{ url_for('reseller_routers') }}" class="{% if request.endpoint == 'reseller_routers' %}active{% endif %}">Manage Routers</a>
+                <a href="{{ url_for('reseller_packages') }}" class="{% if request.endpoint == 'reseller_packages' %}active{% endif %}">Packages</a>
+                <a href="{{ url_for('reseller_routers') }}" class="{% if request.endpoint == 'reseller_routers' %}active{% endif %}">Routers</a>
+                <a href="{{ url_for('reseller_vouchers') }}" class="{% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}active{% endif %}">Vouchers</a>
+                <a href="{{ url_for('reseller_trusted_devices') }}" class="{% if request.endpoint == 'reseller_trusted_devices' %}active{% endif %}">Trusted Devices</a>
                 <a href="{{ url_for('reseller_logout') }}" class="nav-logout">Logout</a>
             </div>
             <div class="mobile-menu" id="mobileMenu">
                 <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
-                <a href="{{ url_for('reseller_packages') }}">Manage Packages</a>
-                <a href="{{ url_for('reseller_routers') }}">Manage Routers</a>
+                <a href="{{ url_for('reseller_packages') }}">Packages</a>
+                <a href="{{ url_for('reseller_routers') }}">Routers</a>
+                <a href="{{ url_for('reseller_vouchers') }}">Vouchers</a>
+                <a href="{{ url_for('reseller_trusted_devices') }}">Trusted Devices</a>
                 <a href="{{ url_for('reseller_logout') }}">Logout</a>
             </div>
         </div>

@@ -3,6 +3,8 @@ import psycopg2.extras
 import requests
 from config import Config
 from datetime import datetime, timedelta
+import secrets
+import string
 
 # Tier-based commission rates — percentage Onspot keeps from each transaction
 COMMISSION_RATES = {
@@ -174,6 +176,58 @@ def init_db():
             plans
         )
 
+    # --- Voucher quota on resellers ---
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS voucher_quota INT DEFAULT 50')
+
+    # --- Voucher Batches ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS voucher_batches (
+            id SERIAL PRIMARY KEY,
+            reseller_id INTEGER NOT NULL REFERENCES resellers(id),
+            quantity INT NOT NULL,
+            plan_id INTEGER NOT NULL REFERENCES plans(id),
+            unit_cost NUMERIC(10,2) NOT NULL,
+            total_cost NUMERIC(10,2) NOT NULL,
+            expires_in_days INT NOT NULL DEFAULT 30,
+            created_at TIMESTAMPTZ DEFAULT now(),
+            CONSTRAINT expires_range CHECK (expires_in_days BETWEEN 7 AND 180)
+        )
+    ''')
+
+    # --- Vouchers ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS vouchers (
+            id SERIAL PRIMARY KEY,
+            batch_id INTEGER NOT NULL REFERENCES voucher_batches(id),
+            code VARCHAR(9) UNIQUE NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'unused',
+            expires_at TIMESTAMPTZ NOT NULL,
+            redeemed_at TIMESTAMPTZ,
+            redeemed_mac VARCHAR(17),
+            router_id INTEGER REFERENCES routers(id),
+            CONSTRAINT valid_status CHECK (status IN ('unused', 'redeemed', 'expired', 'voided'))
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_vouchers_batch_status ON vouchers(batch_id, status)')
+
+    # --- Trusted Devices ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS trusted_devices (
+            id SERIAL PRIMARY KEY,
+            mac_address VARCHAR(17) NOT NULL,
+            owner_type VARCHAR(20) NOT NULL,
+            owner_id INTEGER REFERENCES resellers(id),
+            label VARCHAR(100) NOT NULL,
+            created_at TIMESTAMPTZ DEFAULT now(),
+            created_by INTEGER NOT NULL,
+            CONSTRAINT valid_owner_type CHECK (owner_type IN ('platform_admin', 'reseller'))
+        )
+    ''')
+    cursor.execute('''
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_trusted_devices_scope
+        ON trusted_devices (mac_address, owner_type, COALESCE(owner_id, 0))
+    ''')
+
     conn.commit()
     conn.close()
 
@@ -289,17 +343,18 @@ def get_transaction_by_reference(reference):
     conn.close()
     return tx
 
-def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None):
+def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None, reseller_id=None):
     conn = get_db()
     cursor = conn.cursor()
-    
-    # Fetch reseller_id from transaction
-    cursor.execute('SELECT reseller_id FROM transactions WHERE id = %s', (transaction_id,))
-    row = cursor.fetchone()
-    reseller_id = row[0] if row else None
-    
+
+    # Fetch reseller_id from transaction only when we have a real transaction_id
+    if transaction_id is not None and reseller_id is None:
+        cursor.execute('SELECT reseller_id FROM transactions WHERE id = %s', (transaction_id,))
+        row = cursor.fetchone()
+        reseller_id = row[0] if row else None
+
     cursor.execute('''
-        INSERT INTO sessions 
+        INSERT INTO sessions
         (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username, status, router_id, reseller_id)
         VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
     ''', (transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id, reseller_id))
@@ -910,3 +965,425 @@ def set_inactive_routers_offline():
     ''')
     conn.commit()
     conn.close()
+
+
+# ============================================================
+# VOUCHER SYSTEM
+# ============================================================
+
+# Base32-style alphabet: no 0, O, 1, I, L
+_VOUCHER_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+class VoucherError(Exception):
+    """Raised for business-rule violations during voucher operations."""
+    pass
+
+
+def _generate_voucher_code():
+    """Return a unique-looking 8-char code formatted as XXXX-XXXX.
+    Uses secrets.choice for cryptographic randomness."""
+    part1 = ''.join(secrets.choice(_VOUCHER_ALPHABET) for _ in range(4))
+    part2 = ''.join(secrets.choice(_VOUCHER_ALPHABET) for _ in range(4))
+    return f"{part1}-{part2}"
+
+
+def _tier_voucher_quota(tier):
+    quotas = {'starter': 50, 'growth': 200, 'pro': 2000}
+    return quotas.get(tier or 'starter', 50)
+
+
+def get_voucher_quota(reseller_id):
+    """Return the effective voucher quota for a reseller (tier-based)."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT tier, voucher_quota FROM resellers WHERE id = %s', (reseller_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return 0
+    # Prefer explicitly set quota, but fall back to tier default
+    return row['voucher_quota'] if row['voucher_quota'] is not None else _tier_voucher_quota(row['tier'])
+
+
+def count_outstanding_vouchers(reseller_id):
+    """Count unused, non-expired vouchers outstanding for a reseller."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT COUNT(*)
+        FROM vouchers v
+        JOIN voucher_batches b ON v.batch_id = b.id
+        WHERE b.reseller_id = %s
+          AND v.status = 'unused'
+          AND v.expires_at > NOW()
+    ''', (reseller_id,))
+    count = cursor.fetchone()[0]
+    conn.close()
+    return count
+
+
+def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
+    """Generate a batch of vouchers and deduct cost from reseller balance.
+    Raises VoucherError on quota/balance violations.
+    Returns the new batch_id.
+    """
+    if quantity < 1 or quantity > 500:
+        raise VoucherError('Quantity must be between 1 and 500.')
+    if not (7 <= expires_in_days <= 180):
+        raise VoucherError('Expiry must be between 7 and 180 days.')
+
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        # Lock reseller row to prevent race on balance/quota
+        cursor.execute('SELECT id, tier, balance_kes, voucher_quota, commission_percent FROM resellers WHERE id = %s FOR UPDATE', (reseller_id,))
+        reseller = cursor.fetchone()
+        if not reseller:
+            raise VoucherError('Reseller not found.')
+
+        quota = reseller['voucher_quota'] if reseller['voucher_quota'] is not None else _tier_voucher_quota(reseller['tier'])
+
+        # Count outstanding (within same transaction)
+        cursor.execute('''
+            SELECT COUNT(*)
+            FROM vouchers v
+            JOIN voucher_batches b ON v.batch_id = b.id
+            WHERE b.reseller_id = %s
+              AND v.status = 'unused'
+              AND v.expires_at > NOW()
+        ''', (reseller_id,))
+        outstanding = cursor.fetchone()[0]
+
+        if outstanding + quantity > quota:
+            raise VoucherError(
+                f'Quota exceeded. You have {outstanding} outstanding vouchers; quota is {quota}. '
+                f'Redeem or wait for expiry before generating more.'
+            )
+
+        # Fetch plan price
+        cursor.execute('SELECT price_kes FROM plans WHERE id = %s AND is_active IS NOT FALSE', (plan_id,))
+        plan_row = cursor.fetchone()
+        if not plan_row:
+            raise VoucherError('Plan not found or inactive.')
+
+        # Cost = plan price × reseller commission percent / 100  (reseller's net cost)
+        unit_cost = round(plan_row['price_kes'] * reseller['commission_percent'] / 100, 2)
+        total_cost = round(unit_cost * quantity, 2)
+        total_cost_int = int(round(total_cost))
+
+        if reseller['balance_kes'] < total_cost_int:
+            raise VoucherError(
+                f'Insufficient balance. Generating {quantity} voucher(s) costs Ksh {total_cost_int:,}, '
+                f'but your balance is Ksh {reseller["balance_kes"]:,}.'
+            )
+
+        # Create batch
+        cursor.execute('''
+            INSERT INTO voucher_batches (reseller_id, quantity, plan_id, unit_cost, total_cost, expires_in_days)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
+        ''', (reseller_id, quantity, plan_id, unit_cost, total_cost, expires_in_days))
+        batch_id = cursor.fetchone()['id']
+
+        # Bulk-insert vouchers, retrying on code collision
+        expires_at = datetime.utcnow() + timedelta(days=expires_in_days)
+        inserted = 0
+        attempts = 0
+        while inserted < quantity and attempts < quantity * 10:
+            attempts += 1
+            code = _generate_voucher_code()
+            try:
+                cursor.execute('''
+                    INSERT INTO vouchers (batch_id, code, status, expires_at)
+                    VALUES (%s, %s, 'unused', %s)
+                    ON CONFLICT (code) DO NOTHING
+                ''', (batch_id, code, expires_at))
+                if cursor.rowcount == 1:
+                    inserted += 1
+            except Exception:
+                pass
+
+        if inserted < quantity:
+            raise VoucherError('Could not generate enough unique codes. Please try again.')
+
+        # Deduct balance
+        cursor.execute('UPDATE resellers SET balance_kes = balance_kes - %s WHERE id = %s', (total_cost_int, reseller_id))
+
+        conn.commit()
+        return batch_id
+    except VoucherError:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise VoucherError(f'Unexpected error: {e}') from e
+    finally:
+        conn.close()
+
+
+def get_voucher_batches(reseller_id):
+    """Return all batches for a reseller with per-status counts."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT
+            b.id, b.quantity, b.unit_cost, b.total_cost, b.expires_in_days, b.created_at,
+            p.name as plan_name, p.price_kes,
+            COUNT(CASE WHEN v.status = 'unused' AND v.expires_at > NOW() THEN 1 END) as unused_count,
+            COUNT(CASE WHEN v.status = 'redeemed' THEN 1 END) as redeemed_count,
+            COUNT(CASE WHEN v.status = 'expired' OR (v.status = 'unused' AND v.expires_at <= NOW()) THEN 1 END) as expired_count,
+            COUNT(CASE WHEN v.status = 'voided' THEN 1 END) as voided_count
+        FROM voucher_batches b
+        JOIN plans p ON b.plan_id = p.id
+        LEFT JOIN vouchers v ON v.batch_id = b.id
+        WHERE b.reseller_id = %s
+        GROUP BY b.id, p.name, p.price_kes
+        ORDER BY b.created_at DESC
+    ''', (reseller_id,))
+    batches = cursor.fetchall()
+    conn.close()
+    return batches
+
+
+def get_voucher_batch_detail(batch_id, reseller_id):
+    """Return batch header + all voucher rows. Returns (batch, vouchers) or (None, [])."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT b.*, p.name as plan_name, p.price_kes, p.duration_minutes
+        FROM voucher_batches b
+        JOIN plans p ON b.plan_id = p.id
+        WHERE b.id = %s AND b.reseller_id = %s
+    ''', (batch_id, reseller_id))
+    batch = cursor.fetchone()
+    if not batch:
+        conn.close()
+        return None, []
+    cursor.execute('''
+        SELECT id, code, status, expires_at, redeemed_at, redeemed_mac
+        FROM vouchers
+        WHERE batch_id = %s
+        ORDER BY id ASC
+    ''', (batch_id,))
+    vouchers = cursor.fetchall()
+    conn.close()
+    return batch, vouchers
+
+
+def void_voucher(voucher_id, reseller_id):
+    """Void an unused voucher that belongs to this reseller. Returns True on success."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE vouchers v
+        SET status = 'voided'
+        FROM voucher_batches b
+        WHERE v.batch_id = b.id
+          AND v.id = %s
+          AND b.reseller_id = %s
+          AND v.status = 'unused'
+    ''', (voucher_id, reseller_id))
+    updated = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return updated > 0
+
+
+def redeem_voucher(code, mac, router_id):
+    """Validate and redeem a voucher code. Returns the associated plan dict on success.
+    Raises VoucherError with a reason on any failure (caller should return generic error to user).
+    Uses SELECT FOR UPDATE to prevent concurrent double-redemption.
+    """
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('''
+            SELECT v.id, v.status, v.expires_at, b.plan_id, b.reseller_id
+            FROM vouchers v
+            JOIN voucher_batches b ON v.batch_id = b.id
+            WHERE v.code = %s
+            FOR UPDATE
+        ''', (code,))
+        voucher = cursor.fetchone()
+
+        if not voucher:
+            raise VoucherError('not_found')
+
+        if voucher['status'] == 'redeemed':
+            raise VoucherError('already_redeemed')
+
+        if voucher['status'] == 'voided':
+            raise VoucherError('voided')
+
+        # Check expiry (also flips status)
+        expires = voucher['expires_at']
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=datetime.utcnow().astimezone().tzinfo)
+        import datetime as _dt
+        now_utc = _dt.datetime.now(_dt.timezone.utc)
+        if expires < now_utc or voucher['status'] == 'expired':
+            cursor.execute("UPDATE vouchers SET status = 'expired' WHERE id = %s", (voucher['id'],))
+            conn.commit()
+            raise VoucherError('expired')
+
+        # Mark redeemed
+        cursor.execute('''
+            UPDATE vouchers
+            SET status = 'redeemed', redeemed_at = NOW(), redeemed_mac = %s, router_id = %s
+            WHERE id = %s
+        ''', (mac, router_id, voucher['id']))
+
+        # Fetch plan
+        cursor.execute('SELECT * FROM plans WHERE id = %s', (voucher['plan_id'],))
+        plan = cursor.fetchone()
+
+        conn.commit()
+        return dict(plan), voucher['reseller_id']
+    except VoucherError:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise VoucherError(f'db_error: {e}') from e
+    finally:
+        conn.close()
+
+
+def expire_old_vouchers():
+    """Flip status of unused-but-expired vouchers to 'expired'. Called by scheduler."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE vouchers
+        SET status = 'expired'
+        WHERE status = 'unused' AND expires_at < NOW()
+    """)
+    conn.commit()
+    conn.close()
+
+
+# ============================================================
+# TRUSTED DEVICE WHITELIST
+# ============================================================
+
+def is_trusted_device(mac, router_id):
+    """Return True if mac should bypass payment on this router.
+    Checks platform_admin entries (any router) and reseller entries
+    (only if the router belongs to that reseller).
+    """
+    if not mac or not router_id:
+        return False
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        return False
+    reseller_id_of_router = row[0]
+    cursor.execute('''
+        SELECT 1 FROM trusted_devices
+        WHERE LOWER(mac_address) = LOWER(%s)
+          AND (
+              owner_type = 'platform_admin'
+              OR (owner_type = 'reseller' AND owner_id = %s)
+          )
+        LIMIT 1
+    ''', (mac, reseller_id_of_router))
+    found = cursor.fetchone() is not None
+    conn.close()
+    return found
+
+
+def get_trusted_devices(owner_type, owner_id=None):
+    """List trusted devices. owner_type='platform_admin' ignores owner_id."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    if owner_type == 'platform_admin':
+        cursor.execute("""
+            SELECT td.*, r.name as creator_name
+            FROM trusted_devices td
+            LEFT JOIN resellers r ON td.created_by = r.id
+            WHERE td.owner_type = 'platform_admin'
+            ORDER BY td.created_at DESC
+        """)
+    else:
+        cursor.execute("""
+            SELECT td.*
+            FROM trusted_devices td
+            WHERE td.owner_type = 'reseller' AND td.owner_id = %s
+            ORDER BY td.created_at DESC
+        """, (owner_id,))
+    devices = cursor.fetchall()
+    conn.close()
+    return devices
+
+
+def add_trusted_device(mac, owner_type, owner_id, label, created_by):
+    """Add a trusted device. Raises ValueError if MAC already exists in scope."""
+    if not mac or not label:
+        raise ValueError('MAC address and label are required.')
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute('''
+            INSERT INTO trusted_devices (mac_address, owner_type, owner_id, label, created_by)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+        ''', (mac.upper(), owner_type, owner_id, label, created_by))
+        new_id = cursor.fetchone()[0]
+        conn.commit()
+        return new_id
+    except psycopg2.errors.UniqueViolation:
+        conn.rollback()
+        raise ValueError('This MAC address is already in your trusted device list.')
+    except Exception as e:
+        conn.rollback()
+        raise ValueError(f'Could not add device: {e}') from e
+    finally:
+        conn.close()
+
+
+def delete_trusted_device(device_id, owner_type, owner_id=None):
+    """Delete a trusted device, enforcing ownership. Returns True if deleted."""
+    conn = get_db()
+    cursor = conn.cursor()
+    if owner_type == 'platform_admin':
+        cursor.execute(
+            "DELETE FROM trusted_devices WHERE id = %s AND owner_type = 'platform_admin'",
+            (device_id,)
+        )
+    else:
+        cursor.execute(
+            "DELETE FROM trusted_devices WHERE id = %s AND owner_type = 'reseller' AND owner_id = %s",
+            (device_id, owner_id)
+        )
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def create_trusted_bypass_session(mac, router_id, plan_name='Trusted Device', duration_minutes=1440):
+    """Create a pending session for a trusted device bypass (no transaction_id, no revenue tracking)."""
+    import time as _time
+    clean_mac = mac.replace(':', '').replace('-', '')
+    timestamp = int(_time.time())
+    mt_user = f"os_td_{clean_mac}_{timestamp}"
+    conn = get_db()
+    cursor = conn.cursor()
+    # Get reseller_id from router for the session record
+    cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
+    row = cursor.fetchone()
+    reseller_id = row[0] if row else None
+    cursor.execute('''
+        INSERT INTO sessions
+        (transaction_id, mac_address, ip_address, plan_name, duration_minutes,
+         mikrotik_username, status, router_id, reseller_id)
+        VALUES (NULL, %s, '0.0.0.0', %s, %s, %s, 'pending', %s, %s)
+        RETURNING id
+    ''', (mac, plan_name, duration_minutes, mt_user, router_id, reseller_id))
+    session_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return session_id
