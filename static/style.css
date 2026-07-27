@@ -169,6 +169,8 @@ th, td {
 
 th { background: rgba(255,255,255,0.03); text-align: left; opacity: 0.6; font-size: 0.8rem; text-transform: uppercase; }
 
+tr:hover td { background: rgba(29, 158, 117, 0.04); }
+
 /* Grid layout rules */
 .grid {
     display: grid;
@@ -397,3 +399,33 @@ th { background: rgba(255,255,255,0.03); text-align: left; opacity: 0.6; font-si
 .copy-link-btn:hover {
     text-decoration: underline;
 }
+
+/* Flash messages (categorized) */
+.flash-msg {
+    padding: 0.9rem 1.25rem;
+    border-radius: 12px;
+    margin-bottom: 1.25rem;
+    text-align: center;
+    font-size: 0.9rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+}
+
+.flash-success {
+    background: rgba(29, 158, 117, 0.15);
+    color: #34d399;
+    border-color: rgba(29, 158, 117, 0.3);
+}
+
+.flash-error {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+.flash-warning {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+

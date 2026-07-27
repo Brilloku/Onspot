@@ -128,6 +128,11 @@ def init_db():
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS router_id INTEGER REFERENCES routers(id)')
 
+    # Daraja M-Pesa additions
+    cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS checkout_request_id TEXT')
+    cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS merchant_request_id TEXT')
+    cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS mpesa_receipt_number TEXT')
+
     # Reseller custom additions
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS password_hash TEXT')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS business_name TEXT')
@@ -162,6 +167,10 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+
+    cursor.execute('ALTER TABLE reseller_upgrades ADD COLUMN IF NOT EXISTS checkout_request_id TEXT')
+    cursor.execute('ALTER TABLE reseller_upgrades ADD COLUMN IF NOT EXISTS merchant_request_id TEXT')
+    cursor.execute('ALTER TABLE reseller_upgrades ADD COLUMN IF NOT EXISTS mpesa_receipt_number TEXT')
 
     cursor.execute('SELECT COUNT(*) FROM plans')
     if cursor.fetchone()[0] == 0:
@@ -343,6 +352,47 @@ def get_transaction_by_reference(reference):
     conn.close()
     return tx
 
+def create_daraja_transaction(reference, checkout_request_id, merchant_request_id, amount_kes, plan_id, phone, email, mac, ip, reseller_id=None, router_id=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO transactions 
+        (paystack_reference, checkout_request_id, merchant_request_id, amount_kes, plan_id, customer_phone, customer_email, mac_address, ip_address, reseller_id, router_id, status)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'pending')
+    ''', (reference, checkout_request_id, merchant_request_id, amount_kes, plan_id, phone, email, mac, ip, reseller_id, router_id))
+    conn.commit()
+    conn.close()
+
+def get_transaction_by_checkout_id(checkout_request_id):
+    if not checkout_request_id:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM transactions WHERE checkout_request_id = %s', (checkout_request_id,))
+    tx = cursor.fetchone()
+    conn.close()
+    return tx
+
+def update_transaction_daraja_success(checkout_request_id, mpesa_receipt_number):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE transactions SET status = 'success', mpesa_receipt_number = %s WHERE checkout_request_id = %s",
+        (mpesa_receipt_number, checkout_request_id)
+    )
+    conn.commit()
+    conn.close()
+
+def update_transaction_daraja_failed(checkout_request_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE transactions SET status = 'failed' WHERE checkout_request_id = %s",
+        (checkout_request_id,)
+    )
+    conn.commit()
+    conn.close()
+
 def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None, reseller_id=None):
     conn = get_db()
     cursor = conn.cursor()
@@ -419,7 +469,7 @@ def get_router_by_id(router_id):
 def get_pending_sessions_for_router(router_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND router_id = %s", (router_id,))
+    cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND (router_id = %s OR router_id IS NULL)", (router_id,))
     sessions = cursor.fetchall()
     conn.close()
     return sessions
@@ -597,6 +647,49 @@ def mark_reseller_upgrade_status(reference, status):
     cursor.execute(
         'UPDATE reseller_upgrades SET status = %s WHERE paystack_reference = %s',
         (status, reference)
+    )
+    conn.commit()
+    conn.close()
+
+def create_daraja_reseller_upgrade(reseller_id, target_tier, amount_kes, reference, checkout_request_id, merchant_request_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO reseller_upgrades (reseller_id, target_tier, amount_kes, paystack_reference, checkout_request_id, merchant_request_id, status)
+        VALUES (%s, %s, %s, %s, %s, %s, 'pending')
+        RETURNING id
+    ''', (reseller_id, target_tier, amount_kes, reference, checkout_request_id, merchant_request_id))
+    upgrade_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return upgrade_id
+
+def get_reseller_upgrade_by_checkout_id(checkout_request_id):
+    if not checkout_request_id:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM reseller_upgrades WHERE checkout_request_id = %s', (checkout_request_id,))
+    upgrade = cursor.fetchone()
+    conn.close()
+    return upgrade
+
+def update_reseller_upgrade_daraja_success(checkout_request_id, mpesa_receipt_number):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE reseller_upgrades SET status = 'success', mpesa_receipt_number = %s WHERE checkout_request_id = %s",
+        (mpesa_receipt_number, checkout_request_id)
+    )
+    conn.commit()
+    conn.close()
+
+def update_reseller_upgrade_daraja_failed(checkout_request_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE reseller_upgrades SET status = 'failed' WHERE checkout_request_id = %s",
+        (checkout_request_id,)
     )
     conn.commit()
     conn.close()
@@ -1276,31 +1369,31 @@ def expire_old_vouchers():
 # TRUSTED DEVICE WHITELIST
 # ============================================================
 
-def is_trusted_device(mac, router_id):
+def is_trusted_device(mac, router_id=None):
     """Return True if mac should bypass payment on this router.
     Checks platform_admin entries (any router) and reseller entries
     (only if the router belongs to that reseller).
     """
-    if not mac or not router_id:
+    if not mac:
         return False
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return False
-    reseller_id_of_router = row[0]
+    reseller_id_of_router = None
+    if router_id:
+        cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
+        row = cursor.fetchone()
+        if row:
+            reseller_id_of_router = row[0]
     cursor.execute('''
         SELECT 1 FROM trusted_devices
         WHERE REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') =
               REPLACE(REPLACE(LOWER(%s), ':', ''), '-', '')
           AND (
               owner_type = 'platform_admin'
-              OR (owner_type = 'reseller' AND owner_id = %s)
+              OR (%s::integer IS NOT NULL AND owner_type = 'reseller' AND owner_id = %s)
           )
         LIMIT 1
-    ''', (mac, reseller_id_of_router))
+    ''', (mac, reseller_id_of_router, reseller_id_of_router))
     found = cursor.fetchone() is not None
     conn.close()
     return found
@@ -1376,7 +1469,7 @@ def delete_trusted_device(device_id, owner_type, owner_id=None):
     return deleted
 
 
-def create_trusted_bypass_session(mac, router_id, plan_name='Trusted Device', duration_minutes=1440):
+def create_trusted_bypass_session(mac, router_id=None, plan_name='Trusted Device', duration_minutes=1440):
     """Create a pending session for a trusted device bypass (no transaction_id, no revenue tracking)."""
     import time as _time
     clean_mac = mac.replace(':', '').replace('-', '')
@@ -1384,10 +1477,16 @@ def create_trusted_bypass_session(mac, router_id, plan_name='Trusted Device', du
     mt_user = f"os_td_{clean_mac}_{timestamp}"
     conn = get_db()
     cursor = conn.cursor()
-    # Get reseller_id from router for the session record
-    cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
-    row = cursor.fetchone()
-    reseller_id = row[0] if row else None
+    
+    # Delete any existing pending sessions for this MAC address to prevent queue buildup
+    cursor.execute("DELETE FROM sessions WHERE status = 'pending' AND REPLACE(REPLACE(LOWER(mac_address), ':', ''), '-', '') = %s", (clean_mac.lower(),))
+    
+    reseller_id = None
+    if router_id:
+        cursor.execute('SELECT reseller_id FROM routers WHERE id = %s', (router_id,))
+        row = cursor.fetchone()
+        reseller_id = row[0] if row else None
+        
     cursor.execute('''
         INSERT INTO sessions
         (transaction_id, mac_address, ip_address, plan_name, duration_minutes,

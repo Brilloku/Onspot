@@ -35,10 +35,10 @@
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
         </div>
 
-        {% with messages = get_flashed_messages() %}
+        {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
-            {% for message in messages %}
-              <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+            {% for category, message in messages %}
+              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
                 {{ message }}
               </div>
             {% endfor %}
@@ -183,7 +183,10 @@
                             <tr>
                                 <td style="font-weight: 700;">Ksh {{ tx.amount_kes }}</td>
                                 <td style="font-size: 0.875rem; opacity: 0.7;">{{ tx.plan_name }}</td>
-                                <td style="font-size: 0.75rem; opacity: 0.5;">{{ tx.created_at.split(' ')[1][:5] }}</td>
+                                <td>
+                                    <div style="font-size: 0.75rem; opacity: 0.7; font-weight: 500;">{{ tx.created_at.split(' ')[1][:5] }}</div>
+                                    <div style="font-size: 0.7rem; opacity: 0.4;">{{ tx.created_at.split(' ')[0] }}</div>
+                                </td>
                                 <td>
                                     <span style="font-size: 0.7rem; padding: 0.2rem 0.5rem; border-radius: 4px; 
                                         {% if tx.status == 'success' %}background: rgba(29, 158, 117, 0.2); color: var(--accent);

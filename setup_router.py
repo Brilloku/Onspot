@@ -100,7 +100,7 @@ def configure_router():
         if target_dir:
             html_content = f"""<html>
 <head>
-  <meta http-equiv="refresh" content="0; url=http://{flask_ip}:5000/portal?ip=$(ip)&mac=$(mac)">
+  <meta http-equiv="refresh" content="0; url=http://{flask_ip}:5000/portal?ip=$(ip)&mac=$(mac)&router=$(identity)">
   <title>Redirecting...</title>
 </head>
 <body>

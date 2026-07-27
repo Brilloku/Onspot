@@ -11,6 +11,7 @@ from functools import wraps
 from config import Config
 import database
 from database import VoucherError
+import daraja
 import hmac
 import hashlib
 import json
@@ -50,6 +51,12 @@ _MAC_RE = re.compile(r'^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$')
 
 def _valid_mac(mac):
     return bool(mac and _MAC_RE.match(mac))
+
+def _sanitize_log(value: object) -> str:
+    """Neutralize CRLF characters in user-supplied values before logging.
+    Prevents log injection / log forging attacks (CWE-117).
+    """
+    return str(value).replace('\r', ' ').replace('\n', ' ')
 
 # --- Helpers ---
 def require_poll_key(f):
@@ -125,16 +132,16 @@ def portal():
             else:
                 session.pop('portal_reseller_id', None)
         else:
-            logger.warning(f"Portal request used unknown router_id: {router_id}")
+            logger.warning("Portal request used unknown router_id: %s", _sanitize_log(router_id))
 
     # --- Trusted device bypass (runs before any payment or voucher UI) ---
     _mac = session.get('mac')
     _router_id = session.get('router_id')
-    if _mac and _router_id:
+    if _mac:
         try:
-            _rid = int(_router_id)
+            _rid = int(_router_id) if _router_id else None
             if database.is_trusted_device(_mac, _rid):
-                logger.info(f"Trusted device bypass for MAC {_mac} on router {_rid}")
+                logger.info("Trusted device bypass for MAC %s on router %s", _sanitize_log(_mac), _sanitize_log(_rid))
                 database.create_trusted_bypass_session(_mac, _rid)
                 session['plan_name'] = 'Trusted Device'
                 session['duration'] = 1440
@@ -158,19 +165,14 @@ def pay_initiate():
         flash("Invalid plan selected")
         return redirect(url_for('portal'))
     
-    # Format phone for Paystack card/charge flow
-    if phone.startswith('0'):
-        phone_formatted = '+254' + phone[1:]
-    elif phone.startswith('+'):
-        phone_formatted = phone
-    elif phone.startswith('254'):
-        phone_formatted = '+' + phone
-    else:
-        phone_formatted = '+254' + phone
+    phone_formatted = daraja.format_daraja_phone(phone)
+    if not phone_formatted or len(phone_formatted) != 12:
+        flash("Please enter a valid Safaricom phone number (e.g. 0712345678).")
+        return redirect(url_for('portal'))
     
-    email = f"{phone_formatted.replace('+', '')}@onspot.com"
-    reference = str(uuid.uuid4())
-    amount_kobo = plan['price_kes'] * 100
+    email = f"{phone_formatted}@onspot.com"
+    reference = f"dar_{uuid.uuid4().hex}"
+    amount_kes = plan['price_kes']
     
     reseller_id = session.get('portal_reseller_id')
     router_id = session.get('router_id')
@@ -180,54 +182,43 @@ def pay_initiate():
         if routers:
             router_id = routers[0]['id']
             
-    database.create_transaction(
-        reference, plan['price_kes'], plan_id,
-        phone, email, mac, ip,
-        reseller_id=reseller_id,
-        router_id=router_id
+    account_ref = f"Plan-{plan_id}"
+    stk_res = daraja.initiate_stk_push(
+        phone=phone_formatted,
+        amount=amount_kes,
+        account_reference=account_ref,
+        transaction_desc=f"{plan['name']} WiFi"
     )
     
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    payload = {
-        'email': email,
-        'amount': amount_kobo,
-        'currency': 'KES',
-        'reference': reference,
-        'mobile_money': {
-            'phone': phone_formatted,
-            'provider': 'mpesa'
-        },
-        'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
-    }
-    
-    # Reseller commissions are tracked internally and paid out to the reseller's bank account later.
-    if reseller_id:
-        reseller = database.get_reseller_by_id(reseller_id)
-        if reseller:
-            logger.info(f"Reseller account used for payment by {reseller['name']} (ID: {reseller['id']})")
-    
-    try:
-        resp = requests.post(
-            'https://api.paystack.co/charge',
-            json=payload,
-            headers=headers,
-            timeout=30
-        )
-        data = resp.json()
+    if stk_res.get('ok'):
+        checkout_id = stk_res['checkout_request_id']
+        merchant_id = stk_res['merchant_request_id']
         
-        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success', 'pay_offline']:
-            session['reference'] = reference
-            session['plan_name'] = plan['name']
-            session['duration'] = plan['duration_minutes']
-            return redirect(url_for('portal'))
-        else:
-            logger.error(f"Charge error: {data}")
-            flash("Payment failed. Please check your phone number and try again.")
-    except Exception as e:
-        logger.error(f"Charge exception: {e}")
-        flash("Something went wrong. Please try again.")
-    
-    return redirect(url_for('portal'))
+        database.create_daraja_transaction(
+            reference=reference,
+            checkout_request_id=checkout_id,
+            merchant_request_id=merchant_id,
+            amount_kes=amount_kes,
+            plan_id=plan_id,
+            phone=phone_formatted,
+            email=email,
+            mac=mac,
+            ip=ip,
+            reseller_id=reseller_id,
+            router_id=router_id
+        )
+        
+        session['checkout_request_id'] = checkout_id
+        session['reference'] = reference
+        session['plan_name'] = plan['name']
+        session['duration'] = plan['duration_minutes']
+        
+        flash("M-Pesa payment prompt sent! Please enter your PIN on your phone to complete payment.")
+        return redirect(url_for('portal'))
+    else:
+        err_msg = stk_res.get('error', 'Payment initiation failed.')
+        flash(f"Payment Error: {err_msg}")
+        return redirect(url_for('portal'))
 
 def process_successful_payment(reference):
     tx = database.get_transaction_by_reference(reference)
@@ -272,57 +263,201 @@ def process_successful_payment(reference):
 
 @app.route('/pay/callback')
 def pay_callback():
-    reference = request.args.get('reference')
-    if not reference: return redirect(url_for('error'))
-    
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    try:
-        resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers)
-        data = resp.json()
+    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
+    # reference = request.args.get('reference')
+    # if not reference: return redirect(url_for('error'))
+    # 
+    # headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    # try:
+    #     resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers)
+    #     data = resp.json()
+    #     
+    #     if data.get('status') and data.get('data', {}).get('status') == 'success':
+    #         plan = process_successful_payment(reference)
+    #         if not plan: # Already processed by webhook?
+    #             tx = database.get_transaction_by_reference(reference)
+    #             plan = database.get_plan_by_id(tx['plan_id'])
+    #             
+    #         session['plan_name'] = plan['name']
+    #         session['duration'] = plan['duration_minutes']
+    #         session.pop('reference', None)
+    #         return redirect(url_for('success'))
+    #     else:
+    #         database.update_transaction_status(reference, 'failed')
+    #         session.pop('reference', None)
+    # except Exception as e:
+    #     logger.error(f"Verify Exception: {e}")
         
-        if data.get('status') and data.get('data', {}).get('status') == 'success':
-            plan = process_successful_payment(reference)
-            if not plan: # Already processed by webhook?
-                tx = database.get_transaction_by_reference(reference)
-                plan = database.get_plan_by_id(tx['plan_id'])
-                
-            session['plan_name'] = plan['name']
-            session['duration'] = plan['duration_minutes']
-            session.pop('reference', None)
-            return redirect(url_for('success'))
-        else:
-            database.update_transaction_status(reference, 'failed')
-            session.pop('reference', None)
-    except Exception as e:
-        logger.error(f"Verify Exception: {e}")
-        
-    return redirect(url_for('error'))
+    return redirect(url_for('portal'))
 
 @app.route('/pay/webhook', methods=['POST'])
 def pay_webhook():
-    payload = request.data
-    signature = request.headers.get('x-paystack-signature')
-    
-    if not signature: return 'No signature', 400
-    
-    computed_signature = hmac.new(
-        Config.PAYSTACK_SECRET_KEY.encode('utf-8'),
-        payload,
-        hashlib.sha512
-    ).hexdigest()
-    
-    if signature != computed_signature:
-        return 'Invalid signature', 400
+    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
+    # payload = request.data
+    # signature = request.headers.get('x-paystack-signature')
+    # 
+    # if not signature: return 'No signature', 400
+    # 
+    # computed_signature = hmac.new(
+    #     Config.PAYSTACK_SECRET_KEY.encode('utf-8'),
+    #     payload,
+    #     hashlib.sha512
+    # ).hexdigest()
+    # 
+    # if signature != computed_signature:
+    #     return 'Invalid signature', 400
+    #     
+    # event_data = request.json
+    # if event_data.get('event') == 'charge.success':
+    #     reference = event_data.get('data', {}).get('reference')
+    #     if database.get_reseller_upgrade_by_reference(reference):
+    #         verify_and_process_upgrade(reference)
+    #     else:
+    #         process_successful_payment(reference)
+    #         
+    return 'Paystack webhook disabled', 200
+
+@app.route('/pay/daraja/callback', methods=['POST'])
+def pay_daraja_callback():
+    """Safaricom Daraja API STK Push Webhook / Callback Handler."""
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        logger.info("Daraja callback received (keys: %s)", _sanitize_log(list(data.keys())))
         
-    event_data = request.json
-    if event_data.get('event') == 'charge.success':
-        reference = event_data.get('data', {}).get('reference')
-        if database.get_reseller_upgrade_by_reference(reference):
-            verify_and_process_upgrade(reference)
-        else:
-            process_successful_payment(reference)
+        stk_callback = data.get('Body', {}).get('stkCallback', {})
+        checkout_request_id = stk_callback.get('CheckoutRequestID')
+        result_code = stk_callback.get('ResultCode')
+        result_desc = stk_callback.get('ResultDesc')
+        
+        if not checkout_request_id:
+            logger.warning("Daraja callback missing CheckoutRequestID")
+            return jsonify({'ResultCode': 1, 'ResultDesc': 'Missing CheckoutRequestID'}), 400
+        
+        # Check WiFi plan transaction
+        tx = database.get_transaction_by_checkout_id(checkout_request_id)
+        if tx:
+            if result_code == 0:
+                items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
+                receipt_no = None
+                for item in items:
+                    if item.get('Name') == 'MpesaReceiptNumber':
+                        receipt_no = str(item.get('Value', ''))
+                        break
+                
+                logger.info("Daraja payment successful for transaction %s, receipt %s", _sanitize_log(tx['id']), _sanitize_log(receipt_no))
+                database.update_transaction_daraja_success(checkout_request_id, receipt_no or 'N/A')
+                
+                plan = database.get_plan_by_id(tx['plan_id'])
+                if plan:
+                    clean_mac = tx['mac_address'].replace(':', '').replace('-', '')
+                    timestamp = int(time.time())
+                    mt_user = f"os_{clean_mac}_{timestamp}"
+                    
+                    router_id = tx.get('router_id')
+                    try:
+                        if router_id: router_id = int(router_id)
+                    except ValueError:
+                        router_id = None
+                        
+                    database.create_pending_session(
+                        tx['id'], tx['mac_address'], tx['ip_address'],
+                        plan['name'], plan['duration_minutes'],
+                        mt_user, router_id=router_id
+                    )
+                    
+                    reseller_id = tx.get('reseller_id')
+                    if reseller_id:
+                        try:
+                            reseller_id = int(reseller_id)
+                            reseller = database.get_reseller_by_id(reseller_id)
+                            if reseller:
+                                commission_rate = max(0, min(int(reseller.get('commission_percent', 0)), 100))
+                                commission = max(0, int(tx['amount_kes'] * commission_rate / 100))
+                                database.add_reseller_balance(reseller_id, commission)
+                                logger.info(f"Commission of {commission} KES added to reseller {reseller['name']} balance")
+                        except Exception as e:
+                            logger.error(f"Error processing reseller commission: {e}")
+            else:
+                logger.warning("Daraja payment failed for transaction %s: %s", _sanitize_log(tx['id']), _sanitize_log(result_desc))
+                database.update_transaction_daraja_failed(checkout_request_id)
+                
+            return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
+        
+        # Check Reseller Upgrade
+        upgrade = database.get_reseller_upgrade_by_checkout_id(checkout_request_id)
+        if upgrade:
+            if result_code == 0:
+                items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
+                receipt_no = None
+                for item in items:
+                    if item.get('Name') == 'MpesaReceiptNumber':
+                        receipt_no = str(item.get('Value', ''))
+                        break
+                
+                logger.info("Daraja reseller upgrade successful for upgrade ID %s, receipt %s", _sanitize_log(upgrade['id']), _sanitize_log(receipt_no))
+                database.update_reseller_upgrade_daraja_success(checkout_request_id, receipt_no or 'N/A')
+                database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
+            else:
+                logger.warning("Daraja reseller upgrade failed: %s", _sanitize_log(result_desc))
+                database.update_reseller_upgrade_daraja_failed(checkout_request_id)
+                
+            return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
             
-    return 'OK', 200
+        logger.warning("Daraja callback received for unknown checkout_request_id: %s", _sanitize_log(checkout_request_id))
+        return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
+        
+    except Exception as e:
+        logger.error(f"Daraja callback processing exception: {e}")
+        return jsonify({'ResultCode': 1, 'ResultDesc': str(e)}), 500
+
+@app.route('/pay/daraja/c2b/validation', methods=['POST'])
+def pay_daraja_c2b_validation():
+    """Safaricom Daraja C2B Validation Endpoint.
+    Safaricom calls this URL to validate direct Paybill / Till payments before accepting them.
+    """
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        logger.info("Daraja C2B Validation payload received (keys: %s)", _sanitize_log(list(data.keys())))
+        return jsonify({
+            "ResultCode": 0,
+            "ResultDesc": "Accepted"
+        }), 200
+    except Exception as e:
+        logger.error(f"Daraja C2B Validation error: {e}")
+        return jsonify({
+            "ResultCode": 0,
+            "ResultDesc": "Accepted"
+        }), 200
+
+@app.route('/pay/daraja/c2b/confirmation', methods=['POST'])
+def pay_daraja_c2b_confirmation():
+    """Safaricom Daraja C2B Confirmation Endpoint.
+    Safaricom calls this URL after a direct Paybill / Till payment is completed.
+    Payload contains: TransID, TransAmount, BusinessShortCode, BillRefNumber, MSISDN, etc.
+    """
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        logger.info("Daraja C2B Confirmation payload received (keys: %s)", _sanitize_log(list(data.keys())))
+        
+        trans_id = data.get('TransID')
+        amount = data.get('TransAmount')
+        phone = data.get('MSISDN')
+        bill_ref = data.get('BillRefNumber', '').strip()
+        
+        logger.info("C2B payment received: TransID=%s, Amount=%s, Phone=%s, Ref=%s",
+                    _sanitize_log(trans_id), _sanitize_log(amount),
+                    _sanitize_log(phone), _sanitize_log(bill_ref))
+        
+        return jsonify({
+            "ResultCode": 0,
+            "ResultDesc": "Accepted"
+        }), 200
+    except Exception as e:
+        logger.error(f"Daraja C2B Confirmation error: {e}")
+        return jsonify({
+            "ResultCode": 0,
+            "ResultDesc": "Accepted"
+        }), 200
 
 def format_mpesa_phone(phone):
     phone = phone.strip()
@@ -344,24 +479,25 @@ def verify_and_process_upgrade(reference):
     if upgrade['status'] == 'failed':
         return {'status': 'failed'}
 
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    try:
-        resp = requests.get(
-            f'https://api.paystack.co/transaction/verify/{reference}',
-            headers=headers,
-            timeout=20
-        )
-        data = resp.json()
-        paystack_status = data.get('data', {}).get('status')
-        if data.get('status') and paystack_status == 'success':
-            database.mark_reseller_upgrade_status(reference, 'success')
-            database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
-            return {'status': 'success', 'tier': upgrade['target_tier']}
-        if paystack_status == 'failed':
-            database.mark_reseller_upgrade_status(reference, 'failed')
-            return {'status': 'failed'}
-    except Exception as e:
-        logger.error(f"Upgrade verify exception: {e}")
+    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
+    # headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    # try:
+    #     resp = requests.get(
+    #         f'https://api.paystack.co/transaction/verify/{reference}',
+    #         headers=headers,
+    #         timeout=20
+    #     )
+    #     data = resp.json()
+    #     paystack_status = data.get('data', {}).get('status')
+    #     if data.get('status') and paystack_status == 'success':
+    #         database.mark_reseller_upgrade_status(reference, 'success')
+    #         database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
+    #         return {'status': 'success', 'tier': upgrade['target_tier']}
+    #     if paystack_status == 'failed':
+    #         database.mark_reseller_upgrade_status(reference, 'failed')
+    #         return {'status': 'failed'}
+    # except Exception as e:
+    #     logger.error(f"Upgrade verify exception: {e}")
 
     return {'status': 'pending'}
 
@@ -377,15 +513,19 @@ def error():
 
 @app.route('/api/payment-status')
 def api_payment_status():
+    checkout_id = session.get('checkout_request_id')
+    if checkout_id:
+        tx = database.get_transaction_by_checkout_id(checkout_id)
+        if tx:
+            return jsonify({'status': tx['status']})
+
     reference = session.get('reference')
-    if not reference:
-        return jsonify({'status': 'not_found'})
-    
-    tx = database.get_transaction_by_reference(reference)
-    if not tx:
-        return jsonify({'status': 'not_found'})
-        
-    return jsonify({'status': tx['status']})
+    if reference:
+        tx = database.get_transaction_by_reference(reference)
+        if tx:
+            return jsonify({'status': tx['status']})
+            
+    return jsonify({'status': 'not_found'})
 
 @app.route('/pay/cancel', methods=['POST'])
 def pay_cancel():
@@ -444,7 +584,7 @@ def session_activated():
             return jsonify({"error": "Forbidden"}), 403
         logger.info("Session activated using shared POLL_SECRET_KEY")
     else:
-        logger.info(f"Session activated for router: {router['name']} (ID: {router['id']})")
+        logger.info("Session activated for router: %s (ID: %s)", _sanitize_log(router['name']), _sanitize_log(router['id']))
         
     try:
         data = request.get_json(force=True, silent=True)
@@ -667,7 +807,7 @@ def reseller_onboarding():
                 account_number=reseller.get('settlement_account_number')
             )
         except Exception as e:
-            logger.error(f"Failed to save payout details for reseller {reseller['id']}: {e}")
+            logger.error("Failed to save payout details for reseller %s: %s", _sanitize_log(reseller['id']), _sanitize_log(e))
         database.mark_reseller_onboarded(reseller['id'])
         
     return render_template('reseller_onboarding.html', step=step, reseller=reseller, router_info=router_info)
@@ -959,53 +1099,36 @@ def reseller_upgrade_initiate():
     if not phone:
         return jsonify({'error': 'M-Pesa phone number is required.'}), 400
 
-    phone_formatted = format_mpesa_phone(phone)
-    email = f"{phone_formatted.replace('+', '')}@onspot.com"
+    phone_formatted = daraja.format_daraja_phone(phone)
     reference = f"upg_{uuid.uuid4().hex}"
 
-    database.create_reseller_upgrade(session['reseller_id'], target_tier, amount_kes, reference)
+    stk_res = daraja.initiate_stk_push(
+        phone=phone_formatted,
+        amount=amount_kes,
+        account_reference=f"Upg-{target_tier}",
+        transaction_desc="Reseller Upgrade"
+    )
 
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    payload = {
-        'email': email,
-        'amount': amount_kes * 100,
-        'currency': 'KES',
-        'reference': reference,
-        'mobile_money': {
-            'phone': phone_formatted,
-            'provider': 'mpesa'
-        },
-        'metadata': {
-            'type': 'reseller_upgrade',
-            'reseller_id': session['reseller_id'],
-            'target_tier': target_tier
-        }
-    }
-
-    try:
-        resp = requests.post(
-            'https://api.paystack.co/charge',
-            json=payload,
-            headers=headers,
-            timeout=30
+    if stk_res.get('ok'):
+        checkout_id = stk_res['checkout_request_id']
+        merchant_id = stk_res['merchant_request_id']
+        database.create_daraja_reseller_upgrade(
+            session['reseller_id'], target_tier, amount_kes, reference,
+            checkout_id, merchant_id
         )
-        data = resp.json()
-        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success', 'pay_offline']:
-            session['upgrade_reference'] = reference
-            session['upgrade_target_tier'] = target_tier
-            return jsonify({
-                'ok': True,
-                'reference': reference,
-                'target_tier': target_tier,
-                'amount_kes': amount_kes
-            })
-        database.mark_reseller_upgrade_status(reference, 'failed')
-        logger.error(f"Upgrade charge error: {data}")
-        return jsonify({'error': 'Payment failed. Please check your phone number and try again.'}), 400
-    except Exception as e:
-        database.mark_reseller_upgrade_status(reference, 'failed')
-        logger.error(f"Upgrade charge exception: {e}")
-        return jsonify({'error': 'Something went wrong. Please try again.'}), 500
+        session['upgrade_checkout_id'] = checkout_id
+        session['upgrade_reference'] = reference
+        session['upgrade_target_tier'] = target_tier
+        return jsonify({
+            'ok': True,
+            'reference': reference,
+            'checkout_request_id': checkout_id,
+            'target_tier': target_tier,
+            'amount_kes': amount_kes,
+            'message': 'M-Pesa payment prompt sent to your phone.'
+        })
+    else:
+        return jsonify({'error': stk_res.get('error', 'Failed to initiate M-Pesa payment.')}), 400
 
 
 @app.route('/reseller/upgrade/status')
@@ -1238,7 +1361,7 @@ def admin_packages_new():
     upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
     description = request.form.get('description', '').strip()
     if not name:
-        flash('Package name is required.')
+        flash('Package name is required.', 'error')
         return redirect(url_for('admin_packages'))
     try:
         database.create_plan(
@@ -1251,9 +1374,9 @@ def admin_packages_new():
             is_active=True
         )
     except ValueError:
-        flash('Price, duration, and speeds must be numbers.')
+        flash('Price, duration, and speeds must be numbers.', 'error')
         return redirect(url_for('admin_packages'))
-    flash(f"Package '{name}' created successfully.")
+    flash(f"Package '{name}' created successfully.", 'success')
     return redirect(url_for('admin_packages'))
 
 @app.route('/admin/packages/<int:plan_id>/edit', methods=['POST'])
@@ -1266,7 +1389,7 @@ def admin_packages_edit(plan_id):
     upload_speed_kbps = request.form.get('upload_speed_kbps', '512').strip()
     description = request.form.get('description', '').strip()
     if not name:
-        flash('Package name is required.')
+        flash('Package name is required.', 'error')
         return redirect(url_for('admin_packages'))
     try:
         database.update_plan(
@@ -1280,16 +1403,16 @@ def admin_packages_edit(plan_id):
             is_active=True
         )
     except ValueError:
-        flash('Price, duration, and speeds must be numbers.')
+        flash('Price, duration, and speeds must be numbers.', 'error')
         return redirect(url_for('admin_packages'))
-    flash(f"Package '{name}' updated successfully.")
+    flash(f"Package '{name}' updated successfully.", 'success')
     return redirect(url_for('admin_packages'))
 
 @app.route('/admin/packages/<int:plan_id>/delete', methods=['POST'])
 @require_admin_session
 def admin_packages_delete(plan_id):
     database.delete_plan(plan_id)
-    flash('Package removed successfully.')
+    flash('Package removed successfully.', 'success')
     return redirect(url_for('admin_packages'))
 
 
@@ -1308,17 +1431,17 @@ def admin_trusted_devices_add():
     mac = request.form.get('mac_address', '').strip().upper()
     label = request.form.get('label', '').strip()
     if not _valid_mac(mac):
-        flash('Invalid MAC address format. Use XX:XX:XX:XX:XX:XX.')
+        flash('Invalid MAC address format. Use XX:XX:XX:XX:XX:XX.', 'error')
         return redirect(url_for('admin_trusted_devices'))
     if not label:
-        flash('A label is required.')
+        flash('A label is required.', 'error')
         return redirect(url_for('admin_trusted_devices'))
     try:
         # created_by = 0 sentinel for platform_admin (no reseller ID)
         database.add_trusted_device(mac, 'platform_admin', None, label, created_by=0)
-        flash(f'Trusted device "{label}" added (platform-wide).')
+        flash(f'Trusted device "{label}" added (platform-wide).', 'success')
     except ValueError as e:
-        flash(str(e))
+        flash(str(e), 'error')
     return redirect(url_for('admin_trusted_devices'))
 
 
@@ -1327,9 +1450,9 @@ def admin_trusted_devices_add():
 def admin_trusted_devices_delete(device_id):
     deleted = database.delete_trusted_device(device_id, 'platform_admin')
     if deleted:
-        flash('Trusted device removed.')
+        flash('Trusted device removed.', 'success')
     else:
-        flash('Device not found.')
+        flash('Device not found.', 'error')
     return redirect(url_for('admin_trusted_devices'))
 
 @app.route('/admin/routers/new', methods=['POST'])
@@ -1338,11 +1461,11 @@ def admin_routers_new():
     name = request.form.get('name')
     location = request.form.get('location')
     if not name or not location:
-        flash("Name and location are required.")
+        flash("Name and location are required.", 'error')
         return redirect(url_for('admin_routers'))
     poll_key = str(uuid.uuid4())
     database.create_router(name, location, poll_key)
-    flash(f"Router '{name}' created successfully.")
+    flash(f"Router '{name}' created successfully.", 'success')
     return redirect(url_for('admin_routers'))
 
 @app.route('/admin/resellers')
@@ -1362,7 +1485,7 @@ def admin_resellers_new():
     account_name = request.form.get('account_name', '').strip()
     account_number = request.form.get('account_number', '').strip()
     if not name or not phone:
-        flash("Name and phone are required.")
+        flash("Name and phone are required.", 'error')
         return redirect(url_for('admin_resellers'))
     try:
         commission = int(commission)
@@ -1375,7 +1498,7 @@ def admin_resellers_new():
         account_name=account_name or None,
         account_number=account_number or None
     )
-    flash(f"Reseller '{name}' created successfully.")
+    flash(f"Reseller '{name}' created successfully.", 'success')
     return redirect(url_for('admin_resellers'))
 
 @app.route('/admin/resellers/payout', methods=['POST'])
@@ -1383,18 +1506,18 @@ def admin_resellers_new():
 def admin_resellers_payout():
     reseller_id = request.form.get('reseller_id')
     if not reseller_id:
-        flash("Reseller ID is required.")
+        flash("Reseller ID is required.", 'error')
         return redirect(url_for('admin_resellers'))
     try:
         reseller_id = int(reseller_id)
         success = database.record_reseller_payout(reseller_id)
         if success:
-            flash("Payout request created successfully.")
+            flash("Payout request created successfully.", 'success')
         else:
-            flash("Payout request failed. Reseller not found or balance is too low.")
+            flash("Payout request failed. Reseller not found or balance is too low.", 'error')
     except Exception as e:
         logger.error(f"Payout exception: {e}")
-        flash(f"Payout failed: {e}")
+        flash(f"Payout failed: {e}", 'error')
     return redirect(url_for('admin_resellers'))
 
 

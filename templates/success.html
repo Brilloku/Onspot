@@ -28,7 +28,27 @@
             </div>
         </div>
 
-        <p style="font-size: 0.875rem; opacity: 0.5; max-width: 320px; line-height: 1.5;">If you are not automatically redirected, please try opening any website in a new tab.</p>
+        <p style="font-size: 0.875rem; opacity: 0.5; max-width: 320px; line-height: 1.5;" id="statusNotice">If you are not automatically redirected, please try opening any website in a new tab.</p>
     </div>
+
+    <script>
+        (function() {
+            var attempts = 0;
+            var maxAttempts = 10;
+            var interval = setInterval(function() {
+                attempts++;
+                var img = new Image();
+                img.onload = function() {
+                    var notice = document.getElementById('statusNotice');
+                    if (notice) notice.innerText = 'Connected! You may now browse the internet.';
+                    clearInterval(interval);
+                };
+                img.src = 'http://connectivitycheck.gstatic.com/generate_204?' + new Date().getTime();
+                if (attempts >= maxAttempts) {
+                    clearInterval(interval);
+                }
+            }, 3000);
+        })();
+    </script>
 </body>
 </html>

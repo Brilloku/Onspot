@@ -223,10 +223,12 @@
 <div class="container">
 
     <!-- Flashes -->
-    {% with messages = get_flashed_messages() %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     <ul class="flash-list">
-        {% for msg in messages %}<li class="flash-item">{{ msg }}</li>{% endfor %}
+        {% for category, msg in messages %}
+        <li class="flash-item" style="{% if category == 'error' %}background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5;{% endif %}">{{ msg }}</li>
+        {% endfor %}
     </ul>
     {% endif %}
     {% endwith %}

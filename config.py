@@ -12,6 +12,20 @@ class Config:
         # In production, this should raise an error. In dev, we can use a placeholder
         PAYSTACK_SECRET_KEY = 'sk_test_placeholder'
 
+    # Safaricom Daraja M-Pesa Settings
+    DARAJA_ENV = os.getenv('DARAJA_ENV', 'sandbox')  # 'sandbox' or 'production'
+    DARAJA_CONSUMER_KEY = os.getenv('DARAJA_CONSUMER_KEY', '')
+    DARAJA_CONSUMER_SECRET = os.getenv('DARAJA_CONSUMER_SECRET', '')
+    DARAJA_BUSINESS_SHORTCODE = os.getenv('DARAJA_BUSINESS_SHORTCODE', '174379')
+    DARAJA_PASSKEY = os.getenv(
+        'DARAJA_PASSKEY',
+        'bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919'
+    )
+    DARAJA_CALLBACK_URL = os.getenv(
+        'DARAJA_CALLBACK_URL',
+        'https://onspot-3hq4.onrender.com/pay/daraja/callback'
+    )
+
     ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', 'admin123')
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret')
     POLL_SECRET_KEY = os.getenv('POLL_SECRET_KEY', 'poll-secret')

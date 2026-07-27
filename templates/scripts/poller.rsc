@@ -19,11 +19,18 @@
             :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
             :if ($mac != "" && $dur != 0) do={
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
+                :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
                     /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
-                    :log info ("Onspot: User added " . $mac);
+                    :local isTd [:find $user "os_td_"];
+                    :if ($isTd = 0) do={
+                        /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
+                        :log info ("Onspot: Trusted device bypassed " . $mac);
+                    } else={
+                        :log info ("Onspot: User added " . $mac);
+                    }
                     /ip hotspot host remove [find mac-address=$mac]
-                } on-error={ :log error ("Onspot: Failed to add " . $mac) }
+                } on-error={ :log error ("Onspot: Failed to process " . $mac) }
                 :local postData ("{\"session_id\":" . $sid . "}");
                 /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
             } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }

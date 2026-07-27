@@ -30,13 +30,15 @@
         <div class="admin-nav">
             <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
             <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Manage Routers</a>
+            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Manage Packages</a>
             <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link active">Manage Resellers</a>
+            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
         </div>
 
-        {% with messages = get_flashed_messages() %}
+        {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
-            {% for message in messages %}
-              <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
+            {% for category, message in messages %}
+              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
                 {{ message }}
               </div>
             {% endfor %}
