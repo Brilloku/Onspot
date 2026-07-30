@@ -310,6 +310,12 @@
         .sidebar-footer-item.theme-toggle {
             border: 1px solid var(--border);
             background: var(--surface);
+            width: 100%;
+            height: auto;
+            border-radius: var(--radius-md);
+            justify-content: flex-start;
+            cursor: pointer;
+            font-family: inherit;
         }
 
         .sidebar-footer-item.theme-toggle:hover {
@@ -324,6 +330,10 @@
         html.sidebar-collapsed .sidebar-footer-item {
             justify-content: center;
             padding: 0.7rem;
+            width: 40px;
+            height: 40px;
+            border-radius: var(--radius-md);
+            margin: 0 auto;
         }
 
         /* --- Main Content --- */

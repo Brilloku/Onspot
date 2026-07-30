@@ -5,38 +5,48 @@
 {% block extra_css %}
 <style>
     .dashboard-hero { display:flex; justify-content:space-between; gap:1.5rem; align-items:flex-start; margin-bottom:1.75rem; }
-    .eyebrow { color:var(--brand-accent); font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; margin-bottom:.55rem; }
-    .dashboard-hero h1 { font-size:1.8rem; letter-spacing:-.035em; color:#fff; }
+    .eyebrow { color:var(--primary); font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; margin-bottom:.55rem; }
+    .dashboard-hero h1 { font-size:1.8rem; letter-spacing:-.035em; color:var(--text); font-weight:700; }
     .dashboard-hero p { color:var(--text-secondary); font-size:.88rem; margin-top:.5rem; }
-    .tier-badge { display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .65rem; border:1px solid rgba(74,222,128,.24); background:rgba(74,222,128,.09); color:#86efac; border-radius:999px; font-size:.72rem; font-weight:700; text-transform:capitalize; }
+    .tier-badge { display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .65rem; border:1px solid var(--border); background:var(--primary-light); color:var(--primary); border-radius:999px; font-size:.72rem; font-weight:700; text-transform:capitalize; }
     .metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin-bottom:1.25rem; }
-    .metric { background:linear-gradient(145deg,rgba(23,35,48,.92),rgba(13,21,31,.96)); border:1px solid rgba(148,163,184,.13); border-radius:14px; padding:1.1rem; min-width:0; }
-    .metric-top { display:flex; justify-content:space-between; align-items:center; color:var(--text-secondary); font-size:.75rem; }
-    .metric-icon { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; color:#6ee7b7; background:rgba(16,185,129,.12); font-size:1rem; }
-    .metric:nth-child(2) .metric-icon { color:#a7f3d0; background:rgba(16,185,129,.12); }
-    .metric:nth-child(3) .metric-icon { color:#86efac; background:rgba(22,163,74,.14); }
-    .metric:nth-child(4) .metric-icon { color:#fcd34d; background:rgba(245,158,11,.12); }
-    .metric-value { margin-top:.85rem; color:#f8fafc; font-size:1.45rem; font-weight:700; letter-spacing:-.035em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .metric-note { margin-top:.25rem; color:var(--text-muted); font-size:.72rem; }
+    .metric { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:1.1rem; min-width:0; box-shadow:var(--shadow-sm); }
+    .metric-top { display:flex; justify-content:space-between; align-items:center; color:var(--text-secondary); font-size:.78rem; font-weight:600; }
+    .metric-icon { width:32px; height:32px; display:grid; place-items:center; border-radius:9px; color:var(--primary); background:var(--primary-light); font-size:1.1rem; }
+    .metric-value { margin-top:.85rem; color:var(--text); font-size:1.45rem; font-weight:700; letter-spacing:-.035em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .metric-note { margin-top:.25rem; color:var(--muted); font-size:.75rem; }
     .dashboard-grid { display:grid; grid-template-columns:1.5fr .9fr; gap:1.25rem; }
-    .panel { background:rgba(15,23,34,.8); border:1px solid rgba(148,163,184,.13); border-radius:14px; overflow:hidden; }
-    .panel-head { display:flex; justify-content:space-between; align-items:center; padding:1.1rem 1.2rem; border-bottom:1px solid rgba(148,163,184,.11); }
-    .panel-title { color:#f8fafc; font-size:.92rem; font-weight:650; }
-    .panel-link { color:#6ee7b7; text-decoration:none; font-size:.78rem; }
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; box-shadow:var(--shadow-sm); }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; padding:1.1rem 1.2rem; border-bottom:1px solid var(--border); }
+    .panel-title { color:var(--text); font-size:.92rem; font-weight:700; }
+    .panel-link { color:var(--primary); text-decoration:none; font-size:.78rem; font-weight:600; }
+    .panel-link:hover { text-decoration:underline; }
     .activity-table { width:100%; border-collapse:collapse; font-size:.82rem; }
-    .activity-table th { text-align:left; padding:.8rem 1.2rem; color:var(--text-muted); background:rgba(255,255,255,.015); font-size:.68rem; font-weight:650; letter-spacing:.06em; text-transform:uppercase; }
-    .activity-table td { padding:.9rem 1.2rem; border-top:1px solid rgba(148,163,184,.08); color:var(--text-secondary); }
-    .activity-table td:first-child { color:#e2e8f0; font-weight:550; }
-    .status { display:inline-flex; padding:.22rem .48rem; border-radius:999px; font-size:.7rem; font-weight:650; }
-    .status-success { background:rgba(16,185,129,.11); color:#6ee7b7; }.status-pending { background:rgba(245,158,11,.11); color:#fcd34d; }.status-failed { background:rgba(239,68,68,.11); color:#fca5a5; }
+    .activity-table th { text-align:left; padding:.8rem 1.2rem; color:var(--text-secondary); background:var(--surface); font-size:.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; border-bottom:1px solid var(--border); }
+    .activity-table td { padding:.9rem 1.2rem; border-top:1px solid var(--border); color:var(--text-secondary); }
+    .activity-table td:first-child { color:var(--text); font-weight:600; }
+    .status { display:inline-flex; padding:.22rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; }
+    .status-success { background:rgba(34,197,94,.12); color:var(--success); border:1px solid rgba(34,197,94,.3); }
+    .status-pending { background:rgba(250,204,21,.15); color:var(--warning); border:1px solid rgba(250,204,21,.3); }
+    .status-failed { background:rgba(239,68,68,.12); color:var(--danger); border:1px solid rgba(239,68,68,.3); }
     .quick-actions { padding:.65rem; display:grid; gap:.3rem; }
-    .quick-action { display:flex; gap:.8rem; align-items:center; text-decoration:none; padding:.85rem; border-radius:10px; color:var(--text-primary); transition:background .15s ease; }
-    .quick-action:hover { background:rgba(148,163,184,.08); }.quick-action i { width:32px; height:32px; display:grid; place-items:center; border:1px solid rgba(148,163,184,.15); border-radius:9px; color:#6ee7b7; }
-    .quick-action strong { display:block; font-size:.8rem; }.quick-action span { display:block; margin-top:.15rem; color:var(--text-muted); font-size:.72rem; }
-    .account-card { margin:1.25rem; padding:1rem; border-radius:11px; background:linear-gradient(120deg,rgba(20,83,45,.28),rgba(6,78,59,.22)); border:1px solid rgba(74,222,128,.18); }
-    .account-card small { display:block; color:#a7f3d0; font-size:.7rem; }.account-card b { display:block; margin:.35rem 0 .7rem; font-size:1.25rem; color:#f8fafc; }.account-card .btn { width:100%; padding:.58rem .8rem; font-size:.78rem; }
-    .upgrade-banner { margin-top:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; background:linear-gradient(100deg,rgba(6,95,70,.32),rgba(20,83,45,.35)); border:1px solid rgba(74,222,128,.28); border-radius:14px; }.upgrade-banner h2 { font-size:.9rem; color:#d1fae5; }.upgrade-banner p { margin-top:.25rem; color:#a7f3d0; font-size:.75rem; }
-    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; } }
+    .quick-action { display:flex; gap:.8rem; align-items:center; text-decoration:none; padding:.85rem; border-radius:10px; color:var(--text); transition:background .15s ease; }
+    .quick-action:hover { background:var(--hover); }
+    .quick-action i { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--border); border-radius:9px; color:var(--primary); background:var(--primary-light); font-size:1.1rem; }
+    .quick-action strong { display:block; font-size:.82rem; color:var(--text); font-weight:600; }
+    .quick-action span { display:block; margin-top:.15rem; color:var(--muted); font-size:.74rem; }
+    .account-card { margin:1.25rem; padding:1.1rem; border-radius:11px; background:var(--primary-light); border:1px solid var(--border); }
+    .account-card small { display:block; color:var(--text-secondary); font-size:.75rem; font-weight:600; }
+    .account-card b { display:block; margin:.35rem 0 .7rem; font-size:1.35rem; color:var(--text); font-weight:700; }
+    .account-card .btn { width:100%; padding:.58rem .8rem; font-size:.78rem; }
+    .upgrade-banner { margin-top:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.1rem 1.25rem; background:var(--primary-light); border:1px solid var(--border); border-radius:14px; }
+    .upgrade-banner h2 { font-size:.92rem; color:var(--text); font-weight:700; }
+    .upgrade-banner p { margin-top:.25rem; color:var(--text-secondary); font-size:.78rem; }
+    .payout-form { padding:1.2rem; display:grid; grid-template-columns:1fr 1fr auto; gap:.8rem; align-items:end; }
+    .form-group label { display:block; font-size:.75rem; font-weight:600; color:var(--text-secondary); margin-bottom:.35rem; }
+    .form-group input { width:100%; padding:.6rem .8rem; border-radius:var(--radius-md); border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; }
+    .form-group input:focus { border-color:var(--primary); outline:none; box-shadow:0 0 0 3px var(--primary-light); }
+    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; }.payout-form { grid-template-columns:1fr; } }
     @media (max-width:560px) { .dashboard-hero { flex-direction:column; }.metric-grid { grid-template-columns:1fr 1fr; gap:.7rem; }.metric { padding:.85rem; }.metric-value { font-size:1.15rem; }.activity-table th:nth-child(3),.activity-table td:nth-child(3) { display:none; }.upgrade-banner { align-items:flex-start; flex-direction:column; } }
 </style>
 {% endblock %}
@@ -46,7 +56,7 @@
     <div>
         <div class="eyebrow">Operations overview</div>
         <h1>{{ reseller.business_name or reseller.name }}</h1>
-        <p>Welcome back, {{ reseller.name }}. Here is how your hotspot business is performing.</p>
+        <p>Welcome back, {{ reseller.name|trim(', ') }}. Here is how your hotspot business is performing.</p>
     </div>
     <span class="tier-badge"><i class="ti ti-sparkles"></i> {{ reseller.tier or 'starter' }} plan</span>
 </section>
@@ -63,7 +73,7 @@
         <div class="panel-head"><h2 class="panel-title">Recent transactions</h2><a class="panel-link" href="{{ url_for('reseller_vouchers') }}">Manage vouchers</a></div>
         <div style="overflow-x:auto;"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
             {% for tx in transactions %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
-            {% else %}<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
+            {% else %}<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
         </tbody></table></div>
     </article>
     <aside class="panel">
@@ -80,5 +90,5 @@
 
 {% if reseller.tier == 'starter' %}<section class="upgrade-banner"><div><h2>Grow with more routers</h2><p>Upgrade to Growth to connect up to five routers and lower your transaction fee.</p></div><a href="{{ url_for('reseller_routers') }}" class="btn btn-brand">View upgrade options</a></section>{% endif %}
 
-<section id="payout" class="panel" style="margin-top:1.25rem;"><div class="panel-head"><h2 class="panel-title">Request M-Pesa payout</h2></div><form action="{{ url_for('reseller_payout_request') }}" method="POST" style="padding:1.2rem;display:grid;grid-template-columns:1fr 1fr auto;gap:.8rem;align-items:end;"><div class="form-group" style="margin:0;"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div><div class="form-group" style="margin:0;"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div><button class="btn btn-brand" type="submit">Request payout</button></form></section>
+<section id="payout" class="panel" style="margin-top:1.25rem;"><div class="panel-head"><h2 class="panel-title">Request M-Pesa payout</h2></div><form action="{{ url_for('reseller_payout_request') }}" method="POST" class="payout-form"><div class="form-group" style="margin:0;"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div><div class="form-group" style="margin:0;"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div><button class="btn btn-brand" type="submit">Request payout</button></form></section>
 {% endblock %}

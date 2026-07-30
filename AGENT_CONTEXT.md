@@ -23,6 +23,8 @@ This project is a Python Flask hotspot management web application that interacts
 - **Trusted Device Whitelist**: Allows bypassing payment screens entirely on specific client devices.
   - *Business Rules*: Platform admin devices bypass payment globally on all routers. Reseller devices bypass payment only on routers owned by that reseller. Checked before captive portal UI initialization.
   - *Tables*: `trusted_devices` (unique index on MAC, owner type, and reseller ID scope).
+- **Database Connection Pooling**: `database.py` uses `psycopg2.pool.ThreadedConnectionPool` (1-20 connections) wrapped in `PooledConnection` to manage connections efficiently across worker threads without incurring per-query connection setup latency.
+- **Reseller Theme & UI System**: Templates (`reseller_base.html`, `reseller_dashboard.html`) adhere strictly to theme CSS custom variables (`var(--card)`, `var(--surface)`, `var(--text)`, `var(--border)`, `var(--primary)`), ensuring accessible contrast ratios in both light and dark modes.
 
 ## Dependencies & Config
 - **Key Dependencies**: `flask`, `requests`, `gunicorn`, `psycopg2-binary` (PostgreSQL driver), `apscheduler`.

@@ -1,6 +1,6 @@
 import psycopg2
 import psycopg2.extras
-import requests
+from psycopg2 import pool
 from config import Config
 from datetime import datetime, timedelta
 import secrets
@@ -32,9 +32,31 @@ TIER_COMMISSION_PERCENT = {
 
 TIER_ORDER = ['starter', 'growth', 'pro']
 
+# --- Connection Pooling ---
+_db_pool = None
+
+def init_pool():
+    global _db_pool
+    if _db_pool is None:
+        _db_pool = pool.ThreadedConnectionPool(1, 20, Config.DATABASE_URL)
+
+class PooledConnection:
+    def __init__(self, p):
+        self._pool = p
+        self._conn = p.getconn()
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+    def close(self):
+        try:
+            self._pool.putconn(self._conn)
+        except Exception:
+            pass
+
 def get_db():
-    conn = psycopg2.connect(Config.DATABASE_URL)
-    return conn
+    init_pool()
+    return PooledConnection(_db_pool)
 
 def init_db():
     conn = get_db()
