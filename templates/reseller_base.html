@@ -11,28 +11,32 @@
     <style>
         :root {
             --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            --bg-base: #06060c;
-            --bg-surface: #0e111a;
-            --bg-card: #131925;
-            --border: rgba(148, 163, 184, 0.14);
-            --border-strong: rgba(29, 158, 117, 0.34);
+            --bg-base: #050908;
+            --bg-surface: #0a1210;
+            --bg-card: #0a1210;
+            --border: #16241f;
+            --border-strong: rgba(46, 204, 143, 0.34);
             --text-primary: #e8edf6;
             --text-secondary: #94a3b8;
             --text-muted: #64748b;
             --brand: #1D9E75;
-            --brand-accent: #34d399;
-            --brand-light: rgba(29, 158, 117, .14);
+            --brand-accent: #2ecc8f;
+            --brand-light: rgba(46, 204, 143, .14);
+            --active-tint: #122019;
+            --sidebar-width-expanded: 240px;
+            --sidebar-width-collapsed: 72px;
+            --sidebar-transition: 250ms ease-in-out;
             --radius-lg: 14px;
             --radius-md: 10px;
             --radius-sm: 6px;
         }
 
         [data-theme="dark"] {
-            --bg-base: #06060c;
-            --bg-surface: #0e111a;
-            --bg-card: #131925;
-            --border: rgba(148, 163, 184, 0.14);
-            --border-strong: rgba(29, 158, 117, 0.34);
+            --bg-base: #050908;
+            --bg-surface: #0a1210;
+            --bg-card: #0a1210;
+            --border: #16241f;
+            --border-strong: rgba(46, 204, 143, 0.34);
             --text-primary: #e8edf6;
             --text-secondary: #94a3b8;
             --text-muted: #64748b;
@@ -44,9 +48,21 @@
             padding: 0;
         }
 
+        html {
+            transition: margin-left var(--sidebar-transition);
+        }
+
+        html.sidebar-collapsed {
+            margin-left: var(--sidebar-width-collapsed);
+        }
+
+        html:not(.sidebar-collapsed) {
+            margin-left: var(--sidebar-width-expanded);
+        }
+
         body {
             font-family: var(--font-sans);
-            background: radial-gradient(ellipse 80% 55% at 50% -10%, rgba(29, 158, 117, .14), transparent 62%), var(--bg-base);
+            background: radial-gradient(ellipse 80% 55% at 50% -10%, rgba(46, 204, 143, .14), transparent 62%), var(--bg-base);
             color: var(--text-primary);
             min-height: 100vh;
             display: flex;
@@ -55,70 +71,67 @@
             transition: background-color 0.2s ease, color 0.2s ease;
         }
 
-        /* --- Header / Nav --- */
-        .reseller-nav {
+        /* --- Sidebar --- */
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: var(--sidebar-width-expanded);
+            background: rgba(6, 6, 12, 0.96);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            z-index: 200;
+            transition: width var(--sidebar-transition), transform var(--sidebar-transition);
+        }
+
+        html.sidebar-collapsed .sidebar {
+            width: var(--sidebar-width-collapsed);
+        }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                transform: translateX(-100%);
+                box-shadow: 0 18px 45px rgba(0,0,0,0.35);
+            }
+            .sidebar.sidebar-open {
+                transform: translateX(0);
+            }
+            html {
+                margin-left: 0 !important;
+            }
+            html.sidebar-collapsed {
+                margin-left: 0 !important;
+            }
+            .sidebar-overlay {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: rgba(0,0,0,0.5);
+                z-index: 150;
+                opacity: 0;
+                transition: opacity 0.2s ease;
+            }
+            .sidebar-overlay.open {
+                display: block;
+                opacity: 1;
+            }
+        }
+
+        .sidebar-header {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: .8rem 1.5rem;
-            background: rgba(6, 6, 12, 0.88);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
+            height: 64px;
+            padding: 0 1rem;
             border-bottom: 1px solid var(--border);
-            position: sticky;
-            top: 0;
-            z-index: 100;
+            position: relative;
         }
 
-        .hamburger {
-            display: none;
-            width: 42px;
-            height: 42px;
-            border-radius: 50%;
-            border: 1px solid rgba(255,255,255,0.08);
-            background: rgba(255,255,255,0.04);
-            color: var(--text-secondary);
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-        }
-
-        .mobile-menu {
-            position: absolute;
-            top: 72px;
-            right: 1.5rem;
-            width: min(240px, calc(100vw - 2rem));
-            background: rgba(15, 33, 25, 0.98);
-            border: 1px solid rgba(255,255,255,0.08);
-            border-radius: var(--radius-lg);
-            box-shadow: 0 18px 45px rgba(0,0,0,0.35);
-            overflow: hidden;
-            opacity: 0;
-            pointer-events: none;
-            transform: translateY(-10px);
-            transition: opacity 0.18s ease, transform 0.18s ease;
-        }
-
-        .mobile-menu.open {
-            opacity: 1;
-            pointer-events: auto;
-            transform: translateY(0);
-        }
-
-        .mobile-menu a {
-            display: block;
-            padding: 0.95rem 1rem;
-            color: var(--text-primary);
-            text-decoration: none;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
-            transition: background 0.2s;
-        }
-
-        .mobile-menu a:hover {
-            background: rgba(255,255,255,0.05);
-        }
-
-        .logo {
+        .sidebar-logo {
             display: flex;
             align-items: center;
             gap: 10px;
@@ -126,88 +139,192 @@
             font-weight: 600;
             text-decoration: none;
             color: var(--text-primary);
-        }
-        .logo span { color: var(--text-primary); }
-        .logo em { color: var(--brand-accent); font-style: normal; }
-
-        .nav-links {
-            display: flex;
-            align-items: center;
-            gap: 0.2rem;
+            white-space: nowrap;
+            overflow: hidden;
+            transition: opacity var(--sidebar-transition), width var(--sidebar-transition);
         }
 
-        .nav-links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 500;
-            padding: .55rem .7rem;
-            border-radius: 8px;
-            transition: color .2s, background .2s;
+        .sidebar-logo span { color: var(--text-primary); }
+        .sidebar-logo em { color: var(--brand-accent); font-style: normal; }
+
+        html.sidebar-collapsed .sidebar-logo span,
+        html.sidebar-collapsed .sidebar-logo em {
+            opacity: 0;
+            width: 0;
+            pointer-events: none;
         }
 
-        .nav-links a:hover, .nav-links a.active {
-            color: var(--brand-accent);
-            background: rgba(29, 158, 117, .09);
-        }
-
-        .nav-actions {
-            display: flex;
-            align-items: center;
-            gap: 0.8rem;
-            position: relative;
-        }
-
-        .theme-toggle {
-            width: 38px;
-            height: 38px;
+        .sidebar-toggle {
+            position: absolute;
+            top: 50%;
+            right: 1rem;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
             border: 1px solid var(--border);
-            border-radius: 999px;
-            background: var(--bg-card);
+            border-radius: 8px;
+            background: var(--bg-surface);
             color: var(--text-secondary);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            position: relative;
+            transition: border-color 0.2s, color 0.2s, background 0.2s;
+            z-index: 10;
         }
 
-        .theme-toggle:hover {
+        .sidebar-toggle:hover {
+            border-color: var(--brand);
+            color: var(--brand);
+            background: rgba(46, 204, 143, 0.08);
+        }
+
+        .sidebar-toggle:focus-visible {
+            outline: 2px solid var(--brand-accent);
+            outline-offset: 2px;
+        }
+
+        .sidebar-toggle i {
+            font-size: 16px;
+            transition: transform 0.2s ease;
+        }
+
+        html.sidebar-collapsed .sidebar-toggle i {
+            transform: rotate(180deg);
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            padding: 1rem 0.5rem;
+            overflow-y: auto;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0.85rem 1rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: var(--radius-md);
+            margin: 0 0.5rem;
+            transition: color 0.2s, background 0.2s;
+            white-space: nowrap;
+        }
+
+        .nav-item:hover {
+            color: var(--brand-accent);
+            background: rgba(46, 204, 143, 0.09);
+        }
+
+        .nav-item:focus-visible {
+            outline: 2px solid var(--brand-accent);
+            outline-offset: -2px;
+        }
+
+        .nav-item.active {
+            color: var(--brand-accent);
+            background: var(--active-tint);
+            border-left: 3px solid var(--brand-accent);
+        }
+
+        .nav-item i {
+            font-size: 18px;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        html.sidebar-collapsed .nav-item span {
+            display: none;
+        }
+
+        html.sidebar-collapsed .nav-item {
+            justify-content: center;
+            padding: 0.85rem;
+            margin: 0 0.25rem;
+        }
+
+        html.sidebar-collapsed .nav-item.active {
+            border-left: none;
+            border-bottom: 3px solid var(--brand-accent);
+            background: var(--active-tint);
+            border-radius: var(--radius-md);
+        }
+
+        .sidebar-footer {
+            padding: 0.75rem;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .sidebar-footer-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0.7rem 1rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            border-radius: var(--radius-md);
+            transition: color 0.2s, background 0.2s;
+        }
+
+        .sidebar-footer-item:hover {
+            color: var(--text-primary);
+            background: rgba(255,255,255,0.04);
+        }
+
+        .sidebar-footer-item:focus-visible {
+            outline: 2px solid var(--brand-accent);
+            outline-offset: -2px;
+        }
+
+        .sidebar-footer-item i {
+            font-size: 18px;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .sidebar-footer-item.logout {
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+
+        .sidebar-footer-item.logout:hover {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: #f87171;
+        }
+
+        .sidebar-footer-item.theme-toggle {
+            border: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .sidebar-footer-item.theme-toggle:hover {
             border-color: var(--brand);
             color: var(--brand);
         }
 
-        .theme-toggle i {
-            font-size: 18px;
-            position: absolute;
-            transition: opacity 0.2s ease;
+        html.sidebar-collapsed .sidebar-footer-item span {
+            display: none;
         }
 
-        .theme-toggle .icon-sun {
-            opacity: 0;
-        }
-
-        [data-theme="dark"] .theme-toggle .icon-sun {
-            opacity: 1;
-        }
-
-        [data-theme="dark"] .theme-toggle .icon-moon {
-            opacity: 0;
-        }
-
-        .nav-logout {
-            font-size: 13px;
-            border: 1px solid rgba(239, 68, 68, 0.4);
-            color: #f87171;
-            padding: 6px 14px;
-            border-radius: var(--radius-md);
-            text-decoration: none;
-            transition: all 0.2s;
-        }
-
-        .nav-logout:hover {
-            background: rgba(239, 68, 68, 0.1);
-            border-color: #f87171;
+        html.sidebar-collapsed .sidebar-footer-item {
+            justify-content: center;
+            padding: 0.7rem;
         }
 
         /* --- Main Content --- */
@@ -331,18 +448,37 @@
             margin-top: auto;
         }
 
-        /* --- Responsive --- */
-        @media (max-width: 640px) {
-            .reseller-nav {
-                flex-wrap: wrap;
-                justify-content: space-between;
-                padding: 1rem;
+        /* --- Responsive sidebar toggle button (mobile) --- */
+        .mobile-sidebar-toggle {
+            display: none;
+            position: fixed;
+            bottom: 1.5rem;
+            left: 1.5rem;
+            z-index: 180;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            border: 1px solid var(--border);
+            background: rgba(6, 6, 12, 0.96);
+            backdrop-filter: blur(14px);
+            color: var(--text-primary);
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+        }
+
+        .mobile-sidebar-toggle:focus-visible {
+            outline: 2px solid var(--brand-accent);
+            outline-offset: 2px;
+        }
+
+        @media (max-width: 768px) {
+            .mobile-sidebar-toggle {
+                display: flex;
             }
-            .nav-links {
-                display: none;
-            }
-            .hamburger {
-                display: inline-flex;
+            .main-container {
+                padding: 1.5rem 1rem 6rem;
             }
         }
     </style>
@@ -350,97 +486,263 @@
 </head>
 <body>
 
-    <nav class="reseller-nav">
-        <a href="{% if session.reseller_id %}{{ url_for('reseller_dashboard') }}{% else %}{{ url_for('reseller_login') }}{% endif %}" class="logo">
-            <svg width="24" height="24" viewBox="0 0 36 36">
+<aside class="sidebar" id="sidebar" role="navigation" aria-label="Main navigation">
+    <div class="sidebar-header">
+        <a href="{{ url_for('reseller_dashboard') }}" class="sidebar-logo" aria-label="Onspot Dashboard">
+            <svg width="24" height="24" viewBox="0 0 36 36" aria-hidden="true">
                 <circle cx="18" cy="18" r="7" fill="#1D9E75"/>
                 <circle cx="18" cy="18" r="13" fill="none" stroke="#1D9E75" stroke-width="1.8" opacity="0.55"/>
                 <circle cx="18" cy="18" r="18" fill="none" stroke="#1D9E75" stroke-width="1.2" opacity="0.28"/>
             </svg>
             <span>On</span><em>spot</em>
         </a>
-        
-        {% if session.reseller_id %}
-        <div class="nav-actions">
-            <button class="hamburger" id="mobileMenuToggle" type="button" aria-label="Open menu">
-                <i class="ti ti-menu"></i>
-            </button>
-            <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle theme">
-                <i class="ti ti-moon icon-moon"></i>
-                <i class="ti ti-sun icon-sun"></i>
-            </button>
-            <div class="nav-links">
-                <a href="{{ url_for('reseller_dashboard') }}" class="{% if request.endpoint == 'reseller_dashboard' %}active{% endif %}">Dashboard</a>
-                <a href="{{ url_for('reseller_packages') }}" class="{% if request.endpoint == 'reseller_packages' %}active{% endif %}">Packages</a>
-                <a href="{{ url_for('reseller_routers') }}" class="{% if request.endpoint == 'reseller_routers' %}active{% endif %}">Routers</a>
-                <a href="{{ url_for('reseller_vouchers') }}" class="{% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}active{% endif %}">Vouchers</a>
-                <a href="{{ url_for('reseller_trusted_devices') }}" class="{% if request.endpoint == 'reseller_trusted_devices' %}active{% endif %}">Trusted Devices</a>
-                <a href="{{ url_for('reseller_logout') }}" class="nav-logout">Logout</a>
-            </div>
-            <div class="mobile-menu" id="mobileMenu">
-                <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
-                <a href="{{ url_for('reseller_packages') }}">Packages</a>
-                <a href="{{ url_for('reseller_routers') }}">Routers</a>
-                <a href="{{ url_for('reseller_vouchers') }}">Vouchers</a>
-                <a href="{{ url_for('reseller_trusted_devices') }}">Trusted Devices</a>
-                <a href="{{ url_for('reseller_logout') }}">Logout</a>
-            </div>
-        </div>
-        {% endif %}
+        <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar" aria-expanded="false">
+            <i class="ti ti-chevron-left"></i>
+        </button>
+    </div>
+
+    <nav class="sidebar-nav" aria-label="Reseller dashboard">
+        <a href="{{ url_for('reseller_dashboard') }}"
+           class="nav-item {% if request.endpoint == 'reseller_dashboard' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_dashboard' %}aria-current="page"{% endif %}>
+            <i class="ti ti-layout-dashboard"></i>
+            <span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('reseller_packages') }}"
+           class="nav-item {% if request.endpoint == 'reseller_packages' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_packages' %}aria-current="page"{% endif %}>
+            <i class="ti ti-package"></i>
+            <span>Packages</span>
+        </a>
+        <a href="{{ url_for('reseller_routers') }}"
+           class="nav-item {% if request.endpoint == 'reseller_routers' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_routers' %}aria-current="page"{% endif %}>
+            <i class="ti ti-router"></i>
+            <span>Routers</span>
+        </a>
+        <a href="{{ url_for('reseller_vouchers') }}"
+           class="nav-item {% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}active{% endif %}"
+           {% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}aria-current="page"{% endif %}>
+            <i class="ti ti-ticket"></i>
+            <span>Vouchers</span>
+        </a>
+        <a href="{{ url_for('reseller_trusted_devices') }}"
+           class="nav-item {% if request.endpoint == 'reseller_trusted_devices' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_trusted_devices' %}aria-current="page"{% endif %}>
+            <i class="ti ti-shield-check"></i>
+            <span>Trusted Devices</span>
+        </a>
     </nav>
 
-    <main class="main-container">
-        {% with messages = get_flashed_messages() %}
-            {% if messages %}
-                <ul class="flashes">
-                    {% for msg in messages %}
-                        <li class="flash-message">{{ msg }}</li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-        {% endwith %}
+    <div class="sidebar-footer">
+        <button class="sidebar-footer-item theme-toggle" id="themeToggle" type="button" aria-label="Toggle theme">
+            <i class="ti ti-moon icon-moon"></i>
+            <i class="ti ti-sun icon-sun" style="opacity: 0; position: absolute;"></i>
+            <span>Theme</span>
+        </button>
+        <a href="{{ url_for('reseller_logout') }}" class="sidebar-footer-item logout" aria-label="Logout">
+            <i class="ti ti-logout"></i>
+            <span>Logout</span>
+        </a>
+    </div>
+</aside>
 
-        {% block content %}{% endblock %}
-    </main>
+<div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
 
-    <footer class="reseller-footer">
-        © 2026 Onspot Reseller · onspot.co.ke
-    </footer>
+<main class="main-container" role="main">
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <ul class="flashes">
+                {% for msg in messages %}
+                    <li class="flash-message">{{ msg }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endwith %}
 
-    <script>
-        (function() {
-            const toggle = document.getElementById('themeToggle');
-            const menuToggle = document.getElementById('mobileMenuToggle');
-            const mobileMenu = document.getElementById('mobileMenu');
-            const html = document.documentElement;
-            if (toggle) {
-                const saved = localStorage.getItem('onspot-theme');
-                if (saved) {
-                    html.setAttribute('data-theme', saved);
-                }
-                toggle.addEventListener('click', function() {
-                    const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-                    const next = current === 'dark' ? 'light' : 'dark';
-                    if (next === 'dark') {
-                        html.setAttribute('data-theme', 'dark');
-                    } else {
-                        html.removeAttribute('data-theme');
-                    }
-                    localStorage.setItem('onspot-theme', next);
-                });
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="reseller-footer">
+    © 2026 Onspot Reseller · onspot.co.ke
+</footer>
+
+<button class="mobile-sidebar-toggle" id="mobileSidebarToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
+    <i class="ti ti-menu-2" style="font-size: 22px;"></i>
+</button>
+
+<script>
+(function() {
+    // --- Theme toggle (preserved from original) ---
+    const themeToggle = document.getElementById('themeToggle');
+    const html = document.documentElement;
+    if (themeToggle) {
+        const saved = localStorage.getItem('onspot-theme');
+        if (saved) {
+            html.setAttribute('data-theme', saved);
+        }
+        // Sync theme toggle icons
+        function updateThemeIcons() {
+            const isDark = html.getAttribute('data-theme') === 'dark';
+            const moonIcon = themeToggle.querySelector('.icon-moon');
+            const sunIcon = themeToggle.querySelector('.icon-sun');
+            if (moonIcon && sunIcon) {
+                moonIcon.style.opacity = isDark ? '0' : '1';
+                moonIcon.style.position = isDark ? 'absolute' : 'static';
+                sunIcon.style.opacity = isDark ? '1' : '0';
+                sunIcon.style.position = isDark ? 'static' : 'absolute';
             }
-            if (menuToggle && mobileMenu) {
-                menuToggle.addEventListener('click', function() {
-                    mobileMenu.classList.toggle('open');
-                });
-                document.addEventListener('click', function(event) {
-                    if (!menuToggle.contains(event.target) && !mobileMenu.contains(event.target)) {
-                        mobileMenu.classList.remove('open');
-                    }
-                });
+        }
+        updateThemeIcons();
+        themeToggle.addEventListener('click', function() {
+            const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+            const next = current === 'dark' ? 'light' : 'dark';
+            if (next === 'dark') {
+                html.setAttribute('data-theme', 'dark');
+            } else {
+                html.removeAttribute('data-theme');
             }
-        })();
-    </script>
+            localStorage.setItem('onspot-theme', next);
+            updateThemeIcons();
+        });
+    }
 
+    // --- Sidebar collapse/expand with localStorage persistence ---
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+    const mobileSidebarToggle = document.getElementById('mobileSidebarToggle');
+    const toggleIcon = sidebarToggle ? sidebarToggle.querySelector('i') : null;
+
+    const COLLAPSED_KEY = 'onspot-sidebar-collapsed';
+    const MOBILE_OPEN_KEY = 'onspot-sidebar-mobile-open';
+
+    // Initialize from localStorage (desktop only)
+    function initSidebarState() {
+        if (window.matchMedia('(min-width: 769px)').matches) {
+            const collapsed = localStorage.getItem(COLLAPSED_KEY) === 'true';
+            if (collapsed) {
+                html.classList.add('sidebar-collapsed');
+                if (sidebarToggle) sidebarToggle.setAttribute('aria-label', 'Expand sidebar');
+                if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'true');
+            }
+        } else {
+            // Mobile: sidebar starts closed (overlay mode)
+            html.classList.remove('sidebar-collapsed');
+        }
+        // Update toggle icon rotation
+        updateToggleIcon();
+    }
+
+    function updateToggleIcon() {
+        if (!toggleIcon) return;
+        const isCollapsed = html.classList.contains('sidebar-collapsed');
+        toggleIcon.style.transform = isCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function setSidebarCollapsed(collapsed) {
+        if (collapsed) {
+            html.classList.add('sidebar-collapsed');
+            if (sidebarToggle) {
+                sidebarToggle.setAttribute('aria-label', 'Expand sidebar');
+                sidebarToggle.setAttribute('aria-expanded', 'true');
+            }
+        } else {
+            html.classList.remove('sidebar-collapsed');
+            if (sidebarToggle) {
+                sidebarToggle.setAttribute('aria-label', 'Collapse sidebar');
+                sidebarToggle.setAttribute('aria-expanded', 'false');
+            }
+        }
+        updateToggleIcon();
+        // Persist for desktop
+        if (window.matchMedia('(min-width: 769px)').matches) {
+            localStorage.setItem(COLLAPSED_KEY, collapsed.toString());
+        }
+    }
+
+    if (sidebarToggle) {
+        sidebarToggle.addEventListener('click', function() {
+            const isCollapsed = html.classList.contains('sidebar-collapsed');
+            setSidebarCollapsed(!isCollapsed);
+        });
+    }
+
+    // Mobile drawer behavior
+    function openMobileSidebar() {
+        sidebar.classList.add('sidebar-open');
+        sidebarOverlay.classList.add('open');
+        if (mobileSidebarToggle) {
+            mobileSidebarToggle.setAttribute('aria-expanded', 'true');
+            mobileSidebarToggle.setAttribute('aria-label', 'Close navigation');
+            mobileSidebarToggle.innerHTML = '<i class="ti ti-x" style="font-size: 22px;"></i>';
+        }
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeMobileSidebar() {
+        sidebar.classList.remove('sidebar-open');
+        sidebarOverlay.classList.remove('open');
+        if (mobileSidebarToggle) {
+            mobileSidebarToggle.setAttribute('aria-expanded', 'false');
+            mobileSidebarToggle.setAttribute('aria-label', 'Open navigation');
+            mobileSidebarToggle.innerHTML = '<i class="ti ti-menu-2" style="font-size: 22px;"></i>';
+        }
+        document.body.style.overflow = '';
+    }
+
+    if (mobileSidebarToggle) {
+        mobileSidebarToggle.addEventListener('click', function() {
+            if (sidebar.classList.contains('sidebar-open')) {
+                closeMobileSidebar();
+            } else {
+                openMobileSidebar();
+            }
+        });
+    }
+
+    if (sidebarOverlay) {
+        sidebarOverlay.addEventListener('click', closeMobileSidebar);
+    }
+
+    // Close mobile sidebar on nav link click
+    document.querySelectorAll('.nav-item, .sidebar-footer-item').forEach(function(link) {
+        link.addEventListener('click', function() {
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                closeMobileSidebar();
+            }
+        });
+    });
+
+    // Handle resize: switch between desktop/mobile modes
+    window.addEventListener('resize', function() {
+        if (window.matchMedia('(min-width: 769px)').matches) {
+            // Desktop: ensure overlay is hidden, drawer closed
+            closeMobileSidebar();
+            // Restore persisted collapsed state
+            const collapsed = localStorage.getItem(COLLAPSED_KEY) === 'true';
+            if (collapsed) {
+                html.classList.add('sidebar-collapsed');
+            } else {
+                html.classList.remove('sidebar-collapsed');
+            }
+            updateToggleIcon();
+        } else {
+            // Mobile: collapse state not used; sidebar is overlay
+            html.classList.remove('sidebar-collapsed');
+        }
+    });
+
+    // Keyboard: ESC closes mobile sidebar
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && sidebar.classList.contains('sidebar-open')) {
+            closeMobileSidebar();
+        }
+    });
+
+    // Initialize
+    initSidebarState();
+})();
+</script>
 </body>
 </html>
