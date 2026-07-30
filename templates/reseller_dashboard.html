@@ -1,424 +1,84 @@
 {% extends "reseller_base.html" %}
 
-{% block title %}Reseller Dashboard — Onspot{% endblock %}
+{% block title %}Dashboard — Onspot{% endblock %}
 
 {% block extra_css %}
 <style>
-    /* --- Dashboard layout --- */
-    .dashboard-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 2rem;
-        flex-wrap: wrap;
-        gap: 1rem;
-    }
-
-    .tier-badge {
-        display: inline-flex;
-        align-items: center;
-        background: rgba(42, 191, 142, 0.15);
-        color: var(--brand-accent);
-        border: 1px solid rgba(42, 191, 142, 0.3);
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        padding: 4px 10px;
-        border-radius: 20px;
-        margin-left: 8px;
-    }
-
-    /* --- Stats Grid --- */
-    .stats-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 1.25rem;
-        margin-bottom: 2.5rem;
-    }
-
-    .stat-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        padding: 1.5rem;
-        display: flex;
-        align-items: center;
-        gap: 1.25rem;
-    }
-
-    .stat-icon {
-        width: 48px;
-        height: 48px;
-        border-radius: var(--radius-md);
-        background: rgba(29, 158, 117, 0.1);
-        color: var(--brand-accent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
-    }
-
-    .stat-val {
-        font-size: 24px;
-        font-weight: 700;
-        color: #fff;
-        margin-top: 2px;
-    }
-
-    .stat-lbl {
-        font-size: 12px;
-        color: var(--text-secondary);
-        font-weight: 500;
-    }
-
-    /* --- Sections layout --- */
-    .sections-grid {
-        display: grid;
-        grid-template-columns: 1.6fr 1fr;
-        gap: 2rem;
-        margin-bottom: 2.5rem;
-    }
-
-    @media (max-width: 900px) {
-        .sections-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    .section-title {
-        font-size: 18px;
-        font-weight: 600;
-        color: #fff;
-        margin-bottom: 1.25rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    /* --- Router Cards --- */
-    .routers-list {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-
-    .router-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        padding: 1.25rem 1.5rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-    }
-
-    .router-info {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-    }
-
-    .router-name {
-        font-weight: 600;
-        color: #fff;
-        font-size: 15px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        display: inline-block;
-    }
-
-    .status-dot.online {
-        background-color: var(--brand-accent);
-        box-shadow: 0 0 8px var(--brand-accent);
-    }
-
-    .status-dot.offline {
-        background-color: #ef4444;
-        box-shadow: 0 0 8px #ef4444;
-    }
-
-    .router-loc {
-        font-size: 12px;
-        color: var(--text-secondary);
-    }
-
-    .router-stats {
-        display: flex;
-        gap: 1.5rem;
-    }
-
-    .router-stat-box {
-        text-align: right;
-    }
-
-    .router-stat-val {
-        font-size: 14px;
-        font-weight: 600;
-        color: #fff;
-    }
-
-    .router-stat-lbl {
-        font-size: 11px;
-        color: var(--text-muted);
-    }
-
-    /* --- Upgrades Banner --- */
-    .upgrade-banner {
-        background: linear-gradient(90deg, rgba(8, 80, 65, 0.4), rgba(29, 158, 117, 0.2));
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
-        padding: 1.5rem;
-        margin-bottom: 2.5rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-    }
-
-    /* --- Modal popup style --- */
-    .modal {
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.8);
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-        padding: 1rem;
-    }
-
-    .modal.active {
-        display: flex;
-    }
-
-    .modal-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
-        width: 100%;
-        max-width: 540px;
-        padding: 2rem;
-        position: relative;
-    }
-
-    .close-btn {
-        position: absolute;
-        top: 1.25rem;
-        right: 1.25rem;
-        font-size: 20px;
-        color: var(--text-secondary);
-        background: none;
-        border: none;
-        cursor: pointer;
-        transition: color 0.2s;
-    }
-
-    .close-btn:hover {
-        color: #fff;
-    }
-
-    /* --- Table styling --- */
-    .table-container {
-        width: 100%;
-        overflow-x: auto;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-    }
-
-    .tx-table {
-        width: 100%;
-        border-collapse: collapse;
-        text-align: left;
-        font-size: 13.5px;
-    }
-
-    .tx-table th {
-        background: var(--bg-surface);
-        padding: 1rem;
-        font-weight: 600;
-        color: var(--text-secondary);
-        border-bottom: 1px solid var(--border);
-    }
-
-    .tx-table td {
-        padding: 1rem;
-        border-bottom: 1px solid var(--border);
-        color: var(--text-primary);
-    }
-
-    .tx-table tr:last-child td {
-        border-bottom: none;
-    }
-
-    .badge {
-        display: inline-block;
-        padding: 2px 6px;
-        font-size: 11px;
-        font-weight: 500;
-        border-radius: 4px;
-    }
-
-    .badge-success {
-        background: rgba(42, 191, 142, 0.15);
-        color: var(--brand-accent);
-    }
-
-    .badge-pending {
-        background: rgba(245, 158, 11, 0.15);
-        color: #f59e0b;
-    }
-
-    .badge-failed {
-        background: rgba(239, 68, 68, 0.15);
-        color: #f87171;
-    }
+    .dashboard-hero { display:flex; justify-content:space-between; gap:1.5rem; align-items:flex-start; margin-bottom:1.75rem; }
+    .eyebrow { color:var(--brand-accent); font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; margin-bottom:.55rem; }
+    .dashboard-hero h1 { font-size:1.8rem; letter-spacing:-.035em; color:#fff; }
+    .dashboard-hero p { color:var(--text-secondary); font-size:.88rem; margin-top:.5rem; }
+    .tier-badge { display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .65rem; border:1px solid rgba(74,222,128,.24); background:rgba(74,222,128,.09); color:#86efac; border-radius:999px; font-size:.72rem; font-weight:700; text-transform:capitalize; }
+    .metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin-bottom:1.25rem; }
+    .metric { background:linear-gradient(145deg,rgba(23,35,48,.92),rgba(13,21,31,.96)); border:1px solid rgba(148,163,184,.13); border-radius:14px; padding:1.1rem; min-width:0; }
+    .metric-top { display:flex; justify-content:space-between; align-items:center; color:var(--text-secondary); font-size:.75rem; }
+    .metric-icon { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; color:#93c5fd; background:rgba(59,130,246,.12); font-size:1rem; }
+    .metric:nth-child(2) .metric-icon { color:#a7f3d0; background:rgba(16,185,129,.12); }
+    .metric:nth-child(3) .metric-icon { color:#c4b5fd; background:rgba(139,92,246,.12); }
+    .metric:nth-child(4) .metric-icon { color:#fcd34d; background:rgba(245,158,11,.12); }
+    .metric-value { margin-top:.85rem; color:#f8fafc; font-size:1.45rem; font-weight:700; letter-spacing:-.035em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .metric-note { margin-top:.25rem; color:var(--text-muted); font-size:.72rem; }
+    .dashboard-grid { display:grid; grid-template-columns:1.5fr .9fr; gap:1.25rem; }
+    .panel { background:rgba(15,23,34,.8); border:1px solid rgba(148,163,184,.13); border-radius:14px; overflow:hidden; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; padding:1.1rem 1.2rem; border-bottom:1px solid rgba(148,163,184,.11); }
+    .panel-title { color:#f8fafc; font-size:.92rem; font-weight:650; }
+    .panel-link { color:#7dd3fc; text-decoration:none; font-size:.78rem; }
+    .activity-table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    .activity-table th { text-align:left; padding:.8rem 1.2rem; color:var(--text-muted); background:rgba(255,255,255,.015); font-size:.68rem; font-weight:650; letter-spacing:.06em; text-transform:uppercase; }
+    .activity-table td { padding:.9rem 1.2rem; border-top:1px solid rgba(148,163,184,.08); color:var(--text-secondary); }
+    .activity-table td:first-child { color:#e2e8f0; font-weight:550; }
+    .status { display:inline-flex; padding:.22rem .48rem; border-radius:999px; font-size:.7rem; font-weight:650; }
+    .status-success { background:rgba(16,185,129,.11); color:#6ee7b7; }.status-pending { background:rgba(245,158,11,.11); color:#fcd34d; }.status-failed { background:rgba(239,68,68,.11); color:#fca5a5; }
+    .quick-actions { padding:.65rem; display:grid; gap:.3rem; }
+    .quick-action { display:flex; gap:.8rem; align-items:center; text-decoration:none; padding:.85rem; border-radius:10px; color:var(--text-primary); transition:background .15s ease; }
+    .quick-action:hover { background:rgba(148,163,184,.08); }.quick-action i { width:32px; height:32px; display:grid; place-items:center; border:1px solid rgba(148,163,184,.15); border-radius:9px; color:#7dd3fc; }
+    .quick-action strong { display:block; font-size:.8rem; }.quick-action span { display:block; margin-top:.15rem; color:var(--text-muted); font-size:.72rem; }
+    .account-card { margin:1.25rem; padding:1rem; border-radius:11px; background:linear-gradient(120deg,rgba(14,116,144,.22),rgba(30,41,59,.2)); border:1px solid rgba(125,211,252,.16); }
+    .account-card small { display:block; color:#bae6fd; font-size:.7rem; }.account-card b { display:block; margin:.35rem 0 .7rem; font-size:1.25rem; color:#f8fafc; }.account-card .btn { width:100%; padding:.58rem .8rem; font-size:.78rem; }
+    .upgrade-banner { margin-top:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.2rem; background:linear-gradient(100deg,rgba(109,40,217,.2),rgba(30,41,59,.45)); border:1px solid rgba(167,139,250,.2); border-radius:14px; }.upgrade-banner h2 { font-size:.9rem; color:#ede9fe; }.upgrade-banner p { margin-top:.25rem; color:#c4b5fd; font-size:.75rem; }
+    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; } }
+    @media (max-width:560px) { .dashboard-hero { flex-direction:column; }.metric-grid { grid-template-columns:1fr 1fr; gap:.7rem; }.metric { padding:.85rem; }.metric-value { font-size:1.15rem; }.activity-table th:nth-child(3),.activity-table td:nth-child(3) { display:none; }.upgrade-banner { align-items:flex-start; flex-direction:column; } }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="dashboard-header">
+<section class="dashboard-hero">
     <div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #fff;">
-            {{ reseller.business_name }}
-            <span class="tier-badge">{{ reseller.tier }}</span>
-        </h1>
-        <p style="font-size: 14px; color: var(--text-secondary); margin-top: 4px;">
-            Owner: {{ reseller.name }} | Phone: {{ reseller.phone }}
-        </p>
+        <div class="eyebrow">Operations overview</div>
+        <h1>{{ reseller.business_name or reseller.name }}</h1>
+        <p>Welcome back, {{ reseller.name }}. Here is how your hotspot business is performing.</p>
     </div>
+    <span class="tier-badge"><i class="ti ti-sparkles"></i> {{ reseller.tier or 'starter' }} plan</span>
+</section>
 
-        <div class="stat-icon"><i class="ti ti-calendar-event"></i></div>
-        <div>
-            <div class="stat-lbl">Today's Revenue</div>
-            <div class="stat-val">Ksh {{ stats.today_revenue }}</div>
+<section class="metric-grid" aria-label="Business metrics">
+    <article class="metric"><div class="metric-top"><span>Today’s revenue</span><span class="metric-icon"><i class="ti ti-chart-line"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.today_revenue or 0) }}</div><div class="metric-note">Successful payments today</div></article>
+    <article class="metric"><div class="metric-top"><span>Available balance</span><span class="metric-icon"><i class="ti ti-wallet"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</div><div class="metric-note">Ready for withdrawal</div></article>
+    <article class="metric"><div class="metric-top"><span>Total revenue</span><span class="metric-icon"><i class="ti ti-coins"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.total_revenue or 0) }}</div><div class="metric-note">All successful payments</div></article>
+    <article class="metric"><div class="metric-top"><span>Active sessions</span><span class="metric-icon"><i class="ti ti-wifi"></i></span></div><div class="metric-value">{{ stats.active_sessions_count or 0 }}</div><div class="metric-note">Across {{ router_count }} of {{ router_limit }} routers</div></article>
+</section>
+
+<section class="dashboard-grid">
+    <article class="panel">
+        <div class="panel-head"><h2 class="panel-title">Recent transactions</h2><a class="panel-link" href="{{ url_for('reseller_vouchers') }}">Manage vouchers</a></div>
+        <div style="overflow-x:auto;"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
+            {% for tx in transactions %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
+            {% else %}<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </article>
+    <aside class="panel">
+        <div class="panel-head"><h2 class="panel-title">Quick actions</h2></div>
+        <div class="quick-actions">
+            <a class="quick-action" href="{{ url_for('reseller_routers') }}"><i class="ti ti-router"></i><div><strong>Manage routers</strong><span>Configure and monitor your hotspots</span></div></a>
+            <a class="quick-action" href="{{ url_for('reseller_packages') }}"><i class="ti ti-package"></i><div><strong>WiFi packages</strong><span>Create packages for your portal</span></div></a>
+            <a class="quick-action" href="{{ url_for('reseller_vouchers') }}"><i class="ti ti-ticket"></i><div><strong>Generate vouchers</strong><span>Create a prepaid voucher batch</span></div></a>
+            <a class="quick-action" href="{{ url_for('reseller_trusted_devices') }}"><i class="ti ti-shield-check"></i><div><strong>Trusted devices</strong><span>Manage payment bypass devices</span></div></a>
         </div>
-    </div>
+        <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><a href="#payout" class="btn btn-outline">Request payout</a></div>
+    </aside>
+</section>
 
-    <div class="stat-card">
-        <div class="stat-icon"><i class="ti ti-calendar-stats"></i></div>
-        <div>
-            <div class="stat-lbl">Weekly Revenue</div>
-            <div class="stat-val">Ksh {{ stats.week_revenue }}</div>
-        </div>
-    </div>
+{% if reseller.tier == 'starter' %}<section class="upgrade-banner"><div><h2>Grow with more routers</h2><p>Upgrade to Growth to connect up to five routers and lower your transaction fee.</p></div><a href="{{ url_for('reseller_routers') }}" class="btn btn-brand">View upgrade options</a></section>{% endif %}
 
-    <div class="stat-card">
-        <div class="stat-icon"><i class="ti ti-coins"></i></div>
-        <div>
-            <div class="stat-lbl">Total Revenue</div>
-            <div class="stat-val">Ksh {{ stats.total_revenue }}</div>
-        </div>
-    </div>
-
-    <div class="stat-card">
-        <div class="stat-icon"><i class="ti ti-wifi"></i></div>
-        <div>
-            <div class="stat-lbl">Active Sessions</div>
-            <div class="stat-val">{{ stats.active_sessions_count }}</div>
-        </div>
-    </div>
-</div>
-
-<!-- Upgrade Banner -->
-{% if reseller.tier == 'starter' %}
-<div class="upgrade-banner">
-    <div>
-        <h4 style="font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 4px;">Upgrade your account</h4>
-        <p style="font-size: 13px; color: var(--text-secondary);">
-            You're currently on the free plan (15% per transaction). Upgrade to the Growth plan to keep 92% of your
-            revenue (8% fee).
-        </p>
-    </div>
-    <a href="https://wa.me/254712345678?text=Hi%20Onspot,%20I'd%20like%20to%20upgrade%20my%20reseller%20account%20to%20Growth%20plan."
-        target="_blank" class="btn btn-brand" style="background:#25D366;">
-        <i class="ti ti-brand-whatsapp"></i> Chat on WhatsApp
-    </a>
-</div>
-{% endif %}
-
-<div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem; background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap;">
-        <div>
-            <div style="font-weight: 600; color: #fff;">Router management is now on its own page.</div>
-            <div style="font-size: 0.82rem; color: var(--text-secondary);">Go to the router page to add, view, and configure each hotspot.</div>
-        </div>
-        <a href="{{ url_for('reseller_routers') }}" class="btn btn-brand" style="padding: 0.7rem 1rem; font-size: 13px;">Manage Routers</a>
-    </div>
-</div>
-
-<div class="card" style="padding: 1.25rem; margin-bottom: 1.5rem; background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
-        <div>
-            <div style="font-weight: 600; color: #fff;">Request M-Pesa payout</div>
-            <div style="font-size: 0.82rem; color: var(--text-secondary);">Request a payout from your available balance. Minimum request is Ksh 500.</div>
-        </div>
-        <a href="{{ url_for('reseller_packages') }}" class="btn btn-brand" style="padding: 0.5rem 0.9rem; font-size: 12px;">Manage Packages</a>
-    </div>
-
-    <form action="{{ url_for('reseller_payout_request') }}" method="POST">
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
-            <div class="form-group">
-                <label for="amount">Amount (KES)</label>
-                <input type="number" id="amount" name="amount" min="500" step="50" placeholder="e.g. 1000" required>
-            </div>
-            <div class="form-group">
-                <label for="mpesa_number">M-Pesa Number</label>
-                <input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" placeholder="e.g. 0712345678" required>
-            </div>
-        </div>
-        <button type="submit" class="btn btn-brand" style="margin-top: 1rem;">Request Payout</button>
-    </form>
-</div>
-
-<div class="card" style="background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.08);">
-    <div class="section-title">Recent Transactions</div>
-    <div class="table-container">
-        <table class="tx-table">
-            <thead>
-                <tr>
-                    <th>Plan</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for tx in transactions %}
-                <tr>
-                    <td>
-                        <div style="font-weight: 500;">{{ tx.plan_name }}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">{{ tx.created_at }}</div>
-                    </td>
-                    <td>Ksh {{ tx.amount_kes }}</td>
-                    <td>
-                        <span class="badge {% if tx.status == 'success' %}badge-success{% elif tx.status == 'pending' %}badge-pending{% else %}badge-failed{% endif %}">
-                            {{ tx.status | capitalize }}
-                        </span>
-                    </td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="3" style="text-align:center; padding: 2rem; color: var(--text-secondary);">
-                        No transactions recorded yet.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
+<section id="payout" class="panel" style="margin-top:1.25rem;"><div class="panel-head"><h2 class="panel-title">Request M-Pesa payout</h2></div><form action="{{ url_for('reseller_payout_request') }}" method="POST" style="padding:1.2rem;display:grid;grid-template-columns:1fr 1fr auto;gap:.8rem;align-items:end;"><div class="form-group" style="margin:0;"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div><div class="form-group" style="margin:0;"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div><button class="btn btn-brand" type="submit">Request payout</button></form></section>
 {% endblock %}
