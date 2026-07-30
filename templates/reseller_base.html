@@ -12,25 +12,26 @@
         :root {
             --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-            /* Design Tokens - Light Mode (default) */
-            --background: #f6fbf8;
-            --surface: #ffffff;
-            --card: #ffffff;
-            --sidebar: #ffffff;
-            --border: #dceee3;
-            --border-strong: #bcdbc7;
-            --primary: #16a34a;
-            --primary-hover: #15803d;
-            --primary-light: rgba(22, 163, 74, 0.12);
-            --text: #111827;
-            --text-secondary: #4b5563;
-            --muted: #6b7280;
-            --success: #16a34a;
+            /* Design Tokens - Default Mode (Dark Teal-Green) */
+            --background: #0c2620;
+            --surface: #10302a;
+            --card: #143832;
+            --sidebar: #0a221d;
+            --border: #1f4d40;
+            --border-strong: #2a6452;
+            --primary: #22c55e;
+            --primary-hover: #16a34a;
+            --primary-light: rgba(34, 197, 94, 0.15);
+            --hover: #133e34;
+            --text: #f8fafc;
+            --text-secondary: #94a3b8;
+            --muted: #64748b;
+            --success: #22c55e;
             --warning: #facc15;
             --danger: #ef4444;
-            --shadow-sm: 0 1px 2px rgba(0,0,0,.04);
-            --shadow: 0 6px 20px rgba(0,0,0,.06);
-            --shadow-lg: 0 12px 32px rgba(0,0,0,.08);
+            --shadow-sm: 0 1px 2px rgba(0,0,0,.25);
+            --shadow: 0 10px 30px rgba(0,0,0,.3);
+            --shadow-lg: 0 18px 45px rgba(0,0,0,.4);
             --radius-lg: 14px;
             --radius-md: 10px;
             --radius-sm: 6px;
@@ -40,16 +41,17 @@
         }
 
         [data-theme="dark"] {
-            /* Design Tokens - Dark Mode (Onspot Green) */
-            --background: #081711;
-            --surface: #0d1f17;
-            --card: #10251d;
-            --sidebar: #09150f;
-            --border: #184032;
-            --border-strong: #1e5a3f;
+            /* Design Tokens - Dark Mode (Deeper Teal-Green) */
+            --background: #091e19;
+            --surface: #0d2823;
+            --card: #11332c;
+            --sidebar: #071a16;
+            --border: #1a4438;
+            --border-strong: #245c4a;
             --primary: #22c55e;
             --primary-hover: #16a34a;
             --primary-light: rgba(34, 197, 94, 0.18);
+            --hover: #0f352c;
             --text: #f8fafc;
             --text-secondary: #94a3b8;
             --muted: #64748b;
@@ -57,8 +59,8 @@
             --warning: #facc15;
             --danger: #ef4444;
             --shadow-sm: 0 1px 2px rgba(0,0,0,.3);
-            --shadow: 0 10px 30px rgba(0,0,0,.35);
-            --shadow-lg: 0 18px 45px rgba(0,0,0,.4);
+            --shadow: 0 10px 30px rgba(0,0,0,.4);
+            --shadow-lg: 0 18px 45px rgba(0,0,0,.5);
         }
 
         *, *::before, *::after {
@@ -525,7 +527,7 @@
         }
 
         .table tbody tr:hover td {
-            background: var(--primary-light);
+            background: var(--hover);
         }
 
         .table tbody tr:last-child td {
