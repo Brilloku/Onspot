@@ -1,5 +1,5 @@
 /system script remove [find name="poll-onspot"]
-/system script add name="poll-onspot" source={
+/system script add name="poll-onspot" policy=read,write,policy,test,password,sensitive source={
     :local appUrl "{{ base_url }}";
     :local pollKey "{{ poll_key }}";
     :do {
@@ -38,5 +38,5 @@
     } on-error={ :log error "Onspot: Polling error" }
 }
 /system scheduler remove [find name="onspot-poller"]
-/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test
+/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test,password,sensitive
 :put "Poller installed and scheduled"
