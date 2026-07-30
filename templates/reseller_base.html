@@ -11,6 +11,29 @@
     <style>
         :root {
             --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            /* Light theme (default) */
+            --bg-base: #f0fdf4;
+            --bg-surface: #ffffff;
+            --bg-card: #ffffff;
+            --border: #dcfce7;
+            --border-strong: rgba(22, 163, 74, 0.4);
+            --text-primary: #052e16;
+            --text-secondary: #166534;
+            --text-muted: #4ade80;
+            --brand: #16a34a;
+            --brand-accent: #22c55e;
+            --brand-light: rgba(34, 197, 94, .14);
+            --active-tint: #dcfce7;
+            --sidebar-width-expanded: 240px;
+            --sidebar-width-collapsed: 72px;
+            --sidebar-transition: 250ms ease-in-out;
+            --radius-lg: 14px;
+            --radius-md: 10px;
+            --radius-sm: 6px;
+        }
+
+        [data-theme="dark"] {
+            /* Dark green theme (Onspot brand) */
             --bg-base: #050908;
             --bg-surface: #0a1210;
             --bg-card: #0a1210;
@@ -23,23 +46,6 @@
             --brand-accent: #2ecc8f;
             --brand-light: rgba(46, 204, 143, .14);
             --active-tint: #122019;
-            --sidebar-width-expanded: 240px;
-            --sidebar-width-collapsed: 72px;
-            --sidebar-transition: 250ms ease-in-out;
-            --radius-lg: 14px;
-            --radius-md: 10px;
-            --radius-sm: 6px;
-        }
-
-        [data-theme="dark"] {
-            --bg-base: #050908;
-            --bg-surface: #0a1210;
-            --bg-card: #0a1210;
-            --border: #16241f;
-            --border-strong: rgba(46, 204, 143, 0.34);
-            --text-primary: #e8edf6;
-            --text-secondary: #94a3b8;
-            --text-muted: #64748b;
         }
 
         *, *::before, *::after {
@@ -573,7 +579,7 @@
 
 <script>
 (function() {
-    // --- Theme toggle (preserved from original) ---
+    // --- Theme toggle (light/dark with localStorage persistence) ---
     const themeToggle = document.getElementById('themeToggle');
     const html = document.documentElement;
     if (themeToggle) {
@@ -597,11 +603,7 @@
         themeToggle.addEventListener('click', function() {
             const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
             const next = current === 'dark' ? 'light' : 'dark';
-            if (next === 'dark') {
-                html.setAttribute('data-theme', 'dark');
-            } else {
-                html.removeAttribute('data-theme');
-            }
+            html.setAttribute('data-theme', next);
             localStorage.setItem('onspot-theme', next);
             updateThemeIcons();
         });
@@ -615,7 +617,6 @@
     const toggleIcon = sidebarToggle ? sidebarToggle.querySelector('i') : null;
 
     const COLLAPSED_KEY = 'onspot-sidebar-collapsed';
-    const MOBILE_OPEN_KEY = 'onspot-sidebar-mobile-open';
 
     // Initialize from localStorage (desktop only)
     function initSidebarState() {
@@ -623,14 +624,14 @@
             const collapsed = localStorage.getItem(COLLAPSED_KEY) === 'true';
             if (collapsed) {
                 html.classList.add('sidebar-collapsed');
-                if (sidebarToggle) sidebarToggle.setAttribute('aria-label', 'Expand sidebar');
-                if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'true');
+                if (sidebarToggle) {
+                    sidebarToggle.setAttribute('aria-label', 'Expand sidebar');
+                    sidebarToggle.setAttribute('aria-expanded', 'true');
+                }
             }
         } else {
-            // Mobile: sidebar starts closed (overlay mode)
             html.classList.remove('sidebar-collapsed');
         }
-        // Update toggle icon rotation
         updateToggleIcon();
     }
 
@@ -655,7 +656,6 @@
             }
         }
         updateToggleIcon();
-        // Persist for desktop
         if (window.matchMedia('(min-width: 769px)').matches) {
             localStorage.setItem(COLLAPSED_KEY, collapsed.toString());
         }
@@ -717,18 +717,12 @@
     // Handle resize: switch between desktop/mobile modes
     window.addEventListener('resize', function() {
         if (window.matchMedia('(min-width: 769px)').matches) {
-            // Desktop: ensure overlay is hidden, drawer closed
             closeMobileSidebar();
-            // Restore persisted collapsed state
             const collapsed = localStorage.getItem(COLLAPSED_KEY) === 'true';
-            if (collapsed) {
-                html.classList.add('sidebar-collapsed');
-            } else {
-                html.classList.remove('sidebar-collapsed');
-            }
+            if (collapsed) html.classList.add('sidebar-collapsed');
+            else html.classList.remove('sidebar-collapsed');
             updateToggleIcon();
         } else {
-            // Mobile: collapse state not used; sidebar is overlay
             html.classList.remove('sidebar-collapsed');
         }
     });
@@ -740,7 +734,6 @@
         }
     });
 
-    // Initialize
     initSidebarState();
 })();
 </script>
