@@ -14,169 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-<style>
-/* --- Design Tokens --- */
-:root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --text-primary: #111827;
-    --text-secondary: #6b7280;
-    --text-muted: #9ca3af;
-    --surface-1: #ffffff;
-    --surface-2: #f9fafb;
-    --border: #e5e7eb;
-    --border-strong: #d1d5db;
-    --radius: 8px;
-    --brand-dark: #085041;
-    --brand: #1D9E75;
-    --brand-light: #E1F5EE;
-    --nav-bg: rgba(255,255,255,0.92);
-    --cta-gradient-start: #ffffff;
-    --cta-gradient-end: #f0fdf8;
-    --step-hover: #f9fafb;
-    --shadow-plan: rgba(0,0,0,0.08);
-    --shadow-brand: rgba(29,158,117,0.12);
-}
-
-/* --- Dark Mode --- */
-[data-theme="dark"] {
-    --text-primary: #e8ecf1;
-    --text-secondary: #9ca3af;
-    --text-muted: #6b7280;
-    --surface-1: #1a1d21;
-    --surface-2: #22262b;
-    --border: #2e3238;
-    --border-strong: #3a3f47;
-    --brand-dark: #1D9E75;
-    --brand: #2abf8e;
-    --brand-light: rgba(29,158,117,0.15);
-    --nav-bg: rgba(26,29,33,0.92);
-    --cta-gradient-start: #1a1d21;
-    --cta-gradient-end: #14261e;
-    --step-hover: #282c32;
-    --shadow-plan: rgba(0,0,0,0.25);
-    --shadow-brand: rgba(29,158,117,0.2);
-}
-
-/* --- Reset --- */
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-html { scroll-behavior: smooth; }
-
-body {
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    background: var(--surface-1);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-}
-
-input, textarea, select {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
-    color: var(--text-primary);
-    padding: 0.95rem 1rem;
-    font: inherit;
-}
-
-textarea {
-    min-height: 120px;
-}
-
-input::placeholder,
-textarea::placeholder {
-    color: var(--text-secondary);
-}
-
-/* --- Navbar --- */
-.landing-nav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1rem 1.5rem;
-    border-bottom: 0.5px solid var(--border);
-    max-width: 960px;
-    margin: 0 auto;
-    position: sticky;
-    top: 0;
-    background: var(--nav-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    z-index: 100;
-}
-
-.logo {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 18px;
-    font-weight: 500;
-    text-decoration: none;
-    color: var(--text-primary);
-}
-.logo span { color: var(--text-primary); }
-.logo em { color: var(--brand); font-style: normal; font-weight: 400; }
-
-/* --- Theme Toggle --- */
-.theme-toggle {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text-secondary);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 18px;
-    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
-    flex-shrink: 0;
-}
-.theme-toggle:hover {
-    border-color: var(--brand);
-    color: var(--brand);
-    transform: scale(1.08);
-}
-.theme-toggle .icon-sun { display: none; }
-.theme-toggle .icon-moon { display: block; }
-[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
-[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
-
-.nav-links {
-    display: flex;
-    gap: 1.5rem;
-    font-size: 14px;
-    color: var(--text-secondary);
-}
-.nav-links a {
-    color: var(--text-secondary);
-    text-decoration: none;
-    transition: color 0.2s;
-}
-.nav-links a:hover { color: var(--brand); }
-
-.nav-cta {
-    font-size: 14px;
-    background: var(--brand-dark);
-    color: #E1F5EE;
-    padding: 8px 18px;
-    border-radius: var(--radius);
-    border: none;
-    cursor: pointer;
-    text-decoration: none;
-    transition: background 0.2s, transform 0.15s;
-}
-.nav-cta:hover { background: #0a6a55; transform: translateY(-1px); }
-
-/* --- Hero --- */
-.hero {
-    padding: 5rem 1.5rem 3.5rem;
-    text-align: center;
-    max-width: 960px;
-    margin: 0 auto;
-}
-
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+</head>
+<body>
+    <div class="landing-nav">
 .hero-badge {
     display: inline-flex;
     align-items: center;
@@ -592,9 +433,9 @@ textarea::placeholder {
       <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
-      <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button">
-        <i class="ti ti-moon icon-moon"></i>
+      <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
         <i class="ti ti-sun icon-sun"></i>
+        <i class="ti ti-moon icon-moon"></i>
       </button>
       <a class="nav-cta" href="{{ url_for('reseller_signup') }}">Get started ↗</a>
     </div>
