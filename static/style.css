@@ -1,11 +1,11 @@
 :root {
-    --primary: #085041;
-    --accent: #1D9E75;
-    --dark-bg: #041d18;
-    --card-bg: #062b24;
-    --input-bg: #041814;
-    --text-light: #e1f5ee;
-    --white: #ffffff;
+    --primary: var(--brand-dark);
+    --accent: var(--brand);
+    --dark-bg: var(--surface-1);
+    --card-bg: var(--surface-2);
+    --input-bg: var(--surface-1);
+    --text-light: var(--text-primary);
+    --white: var(--surface-1);
 }
 
 * {
@@ -101,7 +101,7 @@ input {
     border: 1px solid rgba(255,255,255,0.1);
     border-radius: 12px;
     padding: 1rem;
-    color: white;
+    color: var(--text-light);
     font-size: 1rem;
     outline: none;
     transition: border-color 0.2s;
@@ -112,7 +112,7 @@ input:focus {
 }
 
 input::placeholder {
-    color: rgba(255,255,255,0.3);
+    color: var(--text-secondary, rgba(255,255,255,0.3));
 }
 
 /* Button */

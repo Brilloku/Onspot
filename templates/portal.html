@@ -10,6 +10,9 @@
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
 <style>
 /* Modal overlay */
 .modal {
@@ -24,22 +27,25 @@
   background-color: rgba(0,0,0,0.6);
 }
 .modal-content {
-  background-color: #0a1a14;
+  background-color: var(--surface-2);
   margin: 10% auto;
   padding: 2rem;
-  border: 1px solid #1D9E75;
+  border: 1px solid var(--border);
   width: 90%;
   max-width: 400px;
   border-radius: 12px;
-  color: #fff;
+  color: var(--text-primary);
   text-align: center;
   animation: fadeUp 0.4s ease both;
 }
 </style>
 </head>
 <body>
-    <div class="container">
-        <header class="header">
+    <div class="container" style="position: relative;">
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button" style="position: absolute; top: 1rem; right: 1.5rem;">
+            <i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i>
+        </button>
+        <header class="header" style="margin-top: 1rem;">
             <div class="logo-pill">
                 <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 42px; width: auto; object-fit: contain;">
             </div>
