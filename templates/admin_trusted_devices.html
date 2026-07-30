@@ -7,6 +7,7 @@
     <meta name="description" content="Manage platform-wide trusted devices that bypass payment on all routers.">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
     <style>
@@ -217,6 +218,7 @@
         <a href="{{ url_for('admin_resellers') }}">Resellers</a>
         <a href="{{ url_for('admin_trusted_devices') }}" class="active">Trusted Devices</a>
         <a href="{{ url_for('admin_logout') }}" class="btn-logout">Logout</a>
+<button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button"><i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i></button>
     </div>
 </nav>
 
@@ -328,5 +330,6 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
 </body>
 </html>

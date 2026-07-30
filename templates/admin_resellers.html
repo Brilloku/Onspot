@@ -10,6 +10,7 @@
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -23,6 +24,7 @@
                 <span style="font-size: 0.875rem; color: var(--accent);"><span class="pulse" style="display: inline-block; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; margin-right: 6px;"></span>System Online</span>
                 <a href="{{ url_for('admin_resellers') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(255,255,255,0.1); color: white;">Refresh</a>
                 <a href="{{ url_for('admin_logout') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(220,50,50,0.15); color: #fca5a5;">Logout</a>
+<button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button"><i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i></button>
             </div>
         </div>
 
@@ -153,5 +155,6 @@
 
     <script>
     </script>
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
 </body>
 </html>
