@@ -12,16 +12,6 @@
         <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
     </div>
 
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-          <div style="background: rgba(29, 158, 117, 0.2); color: #34d399; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; text-align: center; border: 1px solid rgba(29, 158, 117, 0.3);">
-            {{ message }}
-          </div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
-
     <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
         <h3 style="margin-bottom: 1rem;">Create New Package</h3>
         <form action="{{ url_for('reseller_packages_new') }}" method="POST">

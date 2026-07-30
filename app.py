@@ -1050,7 +1050,7 @@ def reseller_routers_edit(router_id):
         return jsonify({'error': 'Name and location are required.'}), 400
     conn = database.get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT id FROM routers WHERE id = %s AND reseller_id = %s', (router_id, session['reseller_id']))
+    cursor.execute("SELECT id FROM routers WHERE id = %s AND reseller_id = %s AND status IS DISTINCT FROM 'deleted'", (router_id, session['reseller_id']))
     router = cursor.fetchone()
     if not router:
         conn.close()
@@ -1066,11 +1066,16 @@ def reseller_routers_edit(router_id):
 def reseller_routers_delete(router_id):
     conn = database.get_db()
     cursor = conn.cursor()
-    cursor.execute('SELECT id FROM routers WHERE id = %s AND reseller_id = %s', (router_id, session['reseller_id']))
+    cursor.execute(
+        "SELECT id FROM routers WHERE id = %s AND reseller_id = %s AND status IS DISTINCT FROM 'deleted'",
+        (router_id, session['reseller_id'])
+    )
     router = cursor.fetchone()
     if not router:
         conn.close()
         return jsonify({'error': 'Router not found or access denied.'}), 404
+    # Keep the historical row because sessions, transactions, and vouchers may
+    # reference it; all active lists and portal lookups exclude deleted routers.
     cursor.execute('UPDATE routers SET status = %s, reseller_id = NULL WHERE id = %s', ('deleted', router_id))
     conn.commit()
     conn.close()

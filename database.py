@@ -451,7 +451,7 @@ def get_router_by_poll_key(poll_key):
         return None
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM routers WHERE poll_key = %s', (poll_key,))
+    cursor.execute("SELECT * FROM routers WHERE poll_key = %s AND status IS DISTINCT FROM 'deleted'", (poll_key,))
     router = cursor.fetchone()
     conn.close()
     return router
@@ -461,7 +461,7 @@ def get_router_by_id(router_id):
         return None
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM routers WHERE id = %s', (router_id,))
+    cursor.execute("SELECT * FROM routers WHERE id = %s AND status IS DISTINCT FROM 'deleted'", (router_id,))
     router = cursor.fetchone()
     conn.close()
     return router
@@ -496,6 +496,7 @@ def get_all_routers():
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
         FROM routers r
+        WHERE r.status IS DISTINCT FROM 'deleted'
         ORDER BY r.created_at DESC
     ''')
     routers = cursor.fetchall()
@@ -844,6 +845,7 @@ def get_dashboard_stats():
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE) as today_revenue
         FROM routers r
+        WHERE r.status IS DISTINCT FROM 'deleted'
         ORDER BY r.created_at DESC
     ''')
     router_cards = cursor.fetchall()
@@ -1163,8 +1165,15 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
                 f'Redeem or wait for expiry before generating more.'
             )
 
-        # Fetch plan price
-        cursor.execute('SELECT price_kes FROM plans WHERE id = %s AND is_active IS NOT FALSE', (plan_id,))
+        # A reseller may use one of their own plans, or a platform-default plan.
+        # Never allow a voucher batch to be charged against another reseller's plan.
+        cursor.execute('''
+            SELECT price_kes
+            FROM plans
+            WHERE id = %s
+              AND is_active IS NOT FALSE
+              AND (reseller_id = %s OR reseller_id IS NULL)
+        ''', (plan_id, reseller_id))
         plan_row = cursor.fetchone()
         if not plan_row:
             raise VoucherError('Plan not found or inactive.')
@@ -1195,16 +1204,13 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
         while inserted < quantity and attempts < quantity * 10:
             attempts += 1
             code = _generate_voucher_code()
-            try:
-                cursor.execute('''
-                    INSERT INTO vouchers (batch_id, code, status, expires_at)
-                    VALUES (%s, %s, 'unused', %s)
-                    ON CONFLICT (code) DO NOTHING
-                ''', (batch_id, code, expires_at))
-                if cursor.rowcount == 1:
-                    inserted += 1
-            except Exception:
-                pass
+            cursor.execute('''
+                INSERT INTO vouchers (batch_id, code, status, expires_at)
+                VALUES (%s, %s, 'unused', %s)
+                ON CONFLICT (code) DO NOTHING
+            ''', (batch_id, code, expires_at))
+            if cursor.rowcount == 1:
+                inserted += 1
 
         if inserted < quantity:
             raise VoucherError('Could not generate enough unique codes. Please try again.')
