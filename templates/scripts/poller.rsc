@@ -25,12 +25,13 @@
             :local down [:tonum $downStr];
             :local up [:tonum $upStr];
             :local rateLimit ($downStr . "k/" . $upStr . "k");
+            :local limitUptime ($durStr . "m");
             :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr . " rate=" . $rateLimit);
             :if ($mac != "" && $dur != 0) do={
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
-                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") rate-limit=$rateLimit profile=default comment="onspot-session";
+                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=$limitUptime rate-limit="$rateLimit" profile=default comment="onspot-session";
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
                         /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
