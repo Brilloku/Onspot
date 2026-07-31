@@ -11,7 +11,7 @@ from functools import wraps
 from config import Config
 import database
 from database import VoucherError
-import daraja
+
 import hmac
 import hashlib
 import json
@@ -156,69 +156,70 @@ def portal():
 def pay_initiate():
     plan_id = request.form.get('plan_id')
     phone = request.form.get('phone', '').strip()
-    
+
     ip = session.get('ip', '0.0.0.0')
     mac = session.get('mac', '00:00:00:00:00:00')
-    
+
     plan = database.get_plan_by_id(plan_id)
     if not plan:
         flash("Invalid plan selected")
         return redirect(url_for('portal'))
-    
-    phone_formatted = daraja.format_daraja_phone(phone)
-    if not phone_formatted or len(phone_formatted) != 12:
-        flash("Please enter a valid Safaricom phone number (e.g. 0712345678).")
-        return redirect(url_for('portal'))
-    
-    email = f"{phone_formatted}@onspot.com"
-    reference = f"dar_{uuid.uuid4().hex}"
-    amount_kes = plan['price_kes']
-    
+
+    if phone.startswith('0'):
+        phone_formatted = '254' + phone[1:]
+    elif phone.startswith('+'):
+        phone_formatted = phone[1:]
+    else:
+        phone_formatted = phone
+
+    email = f"{phone_formatted}@onspot.local"
+    reference = str(uuid.uuid4())
+    amount_kobo = plan['price_kes'] * 100
+
     reseller_id = session.get('portal_reseller_id')
     router_id = session.get('router_id')
-    
+
     if reseller_id and not router_id:
         routers = database.get_reseller_routers(reseller_id)
         if routers:
             router_id = routers[0]['id']
-            
-    account_ref = f"Plan-{plan_id}"
-    stk_res = daraja.initiate_stk_push(
-        phone=phone_formatted,
-        amount=amount_kes,
-        account_reference=account_ref,
-        transaction_desc=f"{plan['name']} WiFi"
-    )
-    
-    if stk_res.get('ok'):
-        checkout_id = stk_res['checkout_request_id']
-        merchant_id = stk_res['merchant_request_id']
-        
-        database.create_daraja_transaction(
-            reference=reference,
-            checkout_request_id=checkout_id,
-            merchant_request_id=merchant_id,
-            amount_kes=amount_kes,
-            plan_id=plan_id,
-            phone=phone_formatted,
-            email=email,
-            mac=mac,
-            ip=ip,
-            reseller_id=reseller_id,
-            router_id=router_id
+
+    database.create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id)
+
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    payload = {
+        'email': email,
+        'amount': amount_kobo,
+        'reference': reference,
+        'mobile_money': {
+            'phone': phone_formatted,
+            'provider': 'mpesa'
+        },
+        'metadata': {'plan_id': plan_id, 'mac': mac, 'ip': ip, 'phone': phone}
+    }
+
+    try:
+        resp = requests.post(
+            'https://api.paystack.co/charge',
+            json=payload,
+            headers=headers,
+            timeout=30
         )
-        
-        session['checkout_request_id'] = checkout_id
-        session['reference'] = reference
-        session['plan_name'] = plan['name']
-        session['duration'] = plan['duration_minutes']
-        
-        flash("M-Pesa payment prompt sent! Please enter your PIN on your phone to complete payment.")
-        return redirect(url_for('portal'))
-    else:
-        err_msg = stk_res.get('error', 'Payment initiation failed.')
-        flash(f"Payment Error: {err_msg}")
-        return redirect(url_for('portal'))
+        data = resp.json()
+
+        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success']:
+            session['reference'] = reference
+            session['plan_name'] = plan['name']
+            session['duration'] = plan['duration_minutes']
+            return redirect(url_for('portal'))
+        else:
+            logger.error("Charge error: %s", _sanitize_log(data))
+            flash("Payment failed. Please check your phone number and try again.")
+    except Exception as e:
+        logger.error(f"Charge exception: {e}")
+        flash("Something went wrong. Please try again.")
+
+    return redirect(url_for('portal'))
 
 def process_successful_payment(reference):
     tx = database.get_transaction_by_reference(reference)
@@ -263,59 +264,60 @@ def process_successful_payment(reference):
 
 @app.route('/pay/callback')
 def pay_callback():
-    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
-    # reference = request.args.get('reference')
-    # if not reference: return redirect(url_for('error'))
-    # 
-    # headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    # try:
-    #     resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers)
-    #     data = resp.json()
-    #     
-    #     if data.get('status') and data.get('data', {}).get('status') == 'success':
-    #         plan = process_successful_payment(reference)
-    #         if not plan: # Already processed by webhook?
-    #             tx = database.get_transaction_by_reference(reference)
-    #             plan = database.get_plan_by_id(tx['plan_id'])
-    #             
-    #         session['plan_name'] = plan['name']
-    #         session['duration'] = plan['duration_minutes']
-    #         session.pop('reference', None)
-    #         return redirect(url_for('success'))
-    #     else:
-    #         database.update_transaction_status(reference, 'failed')
-    #         session.pop('reference', None)
-    # except Exception as e:
-    #     logger.error(f"Verify Exception: {e}")
-        
-    return redirect(url_for('portal'))
+    reference = request.args.get('reference') or session.get('reference')
+    if not reference:
+        return redirect(url_for('error'))
+
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    try:
+        resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers)
+        data = resp.json()
+
+        if data.get('status') and data.get('data', {}).get('status') == 'success':
+            plan = process_successful_payment(reference)
+            if not plan:
+                tx = database.get_transaction_by_reference(reference)
+                if tx:
+                    plan = database.get_plan_by_id(tx['plan_id'])
+
+            if plan:
+                session['plan_name'] = plan['name']
+                session['duration'] = plan['duration_minutes']
+            session.pop('reference', None)
+            return redirect(url_for('success'))
+        else:
+            database.update_transaction_status(reference, 'failed')
+            session.pop('reference', None)
+    except Exception as e:
+        logger.error(f"Verify Exception: {e}")
+
+    return redirect(url_for('error'))
 
 @app.route('/pay/webhook', methods=['POST'])
 def pay_webhook():
-    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
-    # payload = request.data
-    # signature = request.headers.get('x-paystack-signature')
-    # 
-    # if not signature: return 'No signature', 400
-    # 
-    # computed_signature = hmac.new(
-    #     Config.PAYSTACK_SECRET_KEY.encode('utf-8'),
-    #     payload,
-    #     hashlib.sha512
-    # ).hexdigest()
-    # 
-    # if signature != computed_signature:
-    #     return 'Invalid signature', 400
-    #     
-    # event_data = request.json
-    # if event_data.get('event') == 'charge.success':
-    #     reference = event_data.get('data', {}).get('reference')
-    #     if database.get_reseller_upgrade_by_reference(reference):
-    #         verify_and_process_upgrade(reference)
-    #     else:
-    #         process_successful_payment(reference)
-    #         
-    return 'Paystack webhook disabled', 200
+    payload = request.data
+    signature = request.headers.get('x-paystack-signature')
+
+    if not signature: return 'No signature', 400
+
+    computed_signature = hmac.new(
+        Config.PAYSTACK_SECRET_KEY.encode('utf-8'),
+        payload,
+        hashlib.sha512
+    ).hexdigest()
+
+    if signature != computed_signature:
+        return 'Invalid signature', 400
+
+    event_data = request.json
+    if event_data.get('event') == 'charge.success':
+        reference = event_data.get('data', {}).get('reference')
+        if database.get_reseller_upgrade_by_reference(reference):
+            verify_and_process_upgrade(reference)
+        else:
+            process_successful_payment(reference)
+
+    return 'OK', 200
 
 @app.route('/pay/daraja/callback', methods=['POST'])
 def pay_daraja_callback():
@@ -479,25 +481,24 @@ def verify_and_process_upgrade(reference):
     if upgrade['status'] == 'failed':
         return {'status': 'failed'}
 
-    # PAYSTACK TEMPORARILY DISABLED FOR DARAJA API INTEGRATION
-    # headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    # try:
-    #     resp = requests.get(
-    #         f'https://api.paystack.co/transaction/verify/{reference}',
-    #         headers=headers,
-    #         timeout=20
-    #     )
-    #     data = resp.json()
-    #     paystack_status = data.get('data', {}).get('status')
-    #     if data.get('status') and paystack_status == 'success':
-    #         database.mark_reseller_upgrade_status(reference, 'success')
-    #         database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
-    #         return {'status': 'success', 'tier': upgrade['target_tier']}
-    #     if paystack_status == 'failed':
-    #         database.mark_reseller_upgrade_status(reference, 'failed')
-    #         return {'status': 'failed'}
-    # except Exception as e:
-    #     logger.error(f"Upgrade verify exception: {e}")
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    try:
+        resp = requests.get(
+            f'https://api.paystack.co/transaction/verify/{reference}',
+            headers=headers,
+            timeout=20
+        )
+        data = resp.json()
+        paystack_status = data.get('data', {}).get('status')
+        if data.get('status') and paystack_status == 'success':
+            database.mark_reseller_upgrade_status(reference, 'success')
+            database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
+            return {'status': 'success', 'tier': upgrade['target_tier']}
+        if paystack_status == 'failed':
+            database.mark_reseller_upgrade_status(reference, 'failed')
+            return {'status': 'failed'}
+    except Exception as e:
+        logger.error(f"Upgrade verify exception: {e}")
 
     return {'status': 'pending'}
 
@@ -513,18 +514,12 @@ def error():
 
 @app.route('/api/payment-status')
 def api_payment_status():
-    checkout_id = session.get('checkout_request_id')
-    if checkout_id:
-        tx = database.get_transaction_by_checkout_id(checkout_id)
-        if tx:
-            return jsonify({'status': tx['status']})
-
     reference = session.get('reference')
     if reference:
         tx = database.get_transaction_by_reference(reference)
         if tx:
             return jsonify({'status': tx['status']})
-            
+
     return jsonify({'status': 'not_found'})
 
 @app.route('/pay/cancel', methods=['POST'])
@@ -1090,7 +1085,7 @@ def reseller_upgrade_initiate():
         return jsonify({'error': 'Reseller not found.'}), 404
 
     target_tier = request.form.get('target_tier', '').strip()
-    phone = request.form.get('phone', '').strip() or reseller.get('phone', '')
+    email = request.form.get('email', '').strip() or reseller.get('email', '') or f"reseller{session['reseller_id']}@onspot.com"
     expected_next = database.get_next_tier(reseller.get('tier', 'starter'))
 
     if not expected_next:
@@ -1101,39 +1096,38 @@ def reseller_upgrade_initiate():
     amount_kes = database.TIER_UPGRADE_PRICES.get(target_tier)
     if not amount_kes:
         return jsonify({'error': 'Upgrade pricing is not configured for this plan.'}), 400
-    if not phone:
-        return jsonify({'error': 'M-Pesa phone number is required.'}), 400
 
-    phone_formatted = daraja.format_daraja_phone(phone)
     reference = f"upg_{uuid.uuid4().hex}"
+    database.create_reseller_upgrade(session['reseller_id'], target_tier, amount_kes, reference)
 
-    stk_res = daraja.initiate_stk_push(
-        phone=phone_formatted,
-        amount=amount_kes,
-        account_reference=f"Upg-{target_tier}",
-        transaction_desc="Reseller Upgrade"
-    )
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+    callback_url = request.url_root.rstrip('/') + url_for('reseller_upgrade_callback')
+    payload = {
+        'email': email,
+        'amount': amount_kes * 100,
+        'reference': reference,
+        'callback_url': callback_url,
+        'metadata': {'type': 'reseller_upgrade', 'target_tier': target_tier, 'reseller_id': session['reseller_id']}
+    }
 
-    if stk_res.get('ok'):
-        checkout_id = stk_res['checkout_request_id']
-        merchant_id = stk_res['merchant_request_id']
-        database.create_daraja_reseller_upgrade(
-            session['reseller_id'], target_tier, amount_kes, reference,
-            checkout_id, merchant_id
-        )
-        session['upgrade_checkout_id'] = checkout_id
-        session['upgrade_reference'] = reference
-        session['upgrade_target_tier'] = target_tier
-        return jsonify({
-            'ok': True,
-            'reference': reference,
-            'checkout_request_id': checkout_id,
-            'target_tier': target_tier,
-            'amount_kes': amount_kes,
-            'message': 'M-Pesa payment prompt sent to your phone.'
-        })
-    else:
-        return jsonify({'error': stk_res.get('error', 'Failed to initiate M-Pesa payment.')}), 400
+    try:
+        resp = requests.post('https://api.paystack.co/transaction/initialize', json=payload, headers=headers)
+        data = resp.json()
+        if data.get('status'):
+            session['upgrade_reference'] = reference
+            session['upgrade_target_tier'] = target_tier
+            return jsonify({
+                'ok': True,
+                'reference': reference,
+                'authorization_url': data['data']['authorization_url'],
+                'target_tier': target_tier,
+                'amount_kes': amount_kes,
+            })
+        logger.error("Paystack upgrade init error: %s", _sanitize_log(data))
+    except Exception as e:
+        logger.error(f"Paystack upgrade exception: {e}")
+
+    return jsonify({'error': 'Failed to initiate payment. Please try again.'}), 400
 
 
 @app.route('/reseller/upgrade/status')
@@ -1168,6 +1162,29 @@ def reseller_upgrade_cancel():
     session.pop('upgrade_reference', None)
     session.pop('upgrade_target_tier', None)
     return jsonify({'ok': True})
+
+
+@app.route('/reseller/upgrade/callback')
+@reseller_login_required
+def reseller_upgrade_callback():
+    reference = request.args.get('reference') or session.get('upgrade_reference')
+    if not reference:
+        flash('Upgrade payment reference not found.', 'error')
+        return redirect(url_for('reseller_dashboard'))
+
+    result = verify_and_process_upgrade(reference)
+    if result['status'] == 'success':
+        session.pop('upgrade_reference', None)
+        session.pop('upgrade_target_tier', None)
+        flash(f"Upgrade successful! You are now on the {result['tier']} plan.", 'success')
+    elif result['status'] == 'failed':
+        session.pop('upgrade_reference', None)
+        session.pop('upgrade_target_tier', None)
+        flash('Upgrade payment failed or was cancelled.', 'error')
+    else:
+        flash('Payment is still being processed. Please check back shortly.', 'info')
+
+    return redirect(url_for('reseller_dashboard'))
 
 
 @app.route('/reseller/setup-command/<int:router_id>')
