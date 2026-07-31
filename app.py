@@ -166,11 +166,13 @@ def pay_initiate():
         return redirect(url_for('portal'))
 
     if phone.startswith('0'):
-        phone_formatted = '254' + phone[1:]
+        phone_formatted = '+254' + phone[1:]
     elif phone.startswith('+'):
-        phone_formatted = phone[1:]
-    else:
         phone_formatted = phone
+    elif phone.startswith('254'):
+        phone_formatted = '+' + phone
+    else:
+        phone_formatted = '+254' + phone
 
     email = f"{phone_formatted}@onspot.local"
     reference = str(uuid.uuid4())
