@@ -31,6 +31,14 @@
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
+                    # Defensive: ensure the 'default' hotspot profile exists.
+                    # If the router-config.rsc setup was skipped or failed, the
+                    # profile may be missing and /ip hotspot user add would
+                    # silently fail, leaving the user with no internet access.
+                    :if ([:len [/ip hotspot profile find name="default"]] = 0) do={
+                        /ip hotspot profile add name=default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+                        :log warning "Onspot: Recreated missing 'default' hotspot profile"
+                    }
                     :local addCmd ("/ip hotspot user add name=" . $mac . " mac-address=" . $mac . " limit-uptime=" . $limitUptime . " rate-limit=" . $rateLimit . " profile=default comment=onspot-session");
                     :execute $addCmd;
                     :local isTd [:find $user "os_td_"];

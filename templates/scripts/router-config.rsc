@@ -21,7 +21,13 @@
 }
 
 /ip hotspot remove [find]
-/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password=""
+
+# Ensure the 'default' hotspot profile exists before referencing it.
+# On freshly-flashed routers the profile may be missing, which causes
+# /ip hotspot add ... profile=default to fail silently and leaves the
+# router with no hotspot server -- users then never get internet access.
+/ip hotspot profile remove [find name="default"]
+/ip hotspot profile add name=default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
 
 :local dhcpPool ""
 :do { :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool] } on-error={}
