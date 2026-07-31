@@ -22,20 +22,27 @@
 
 /ip hotspot remove [find]
 
-# Ensure the 'default' hotspot profile exists before referencing it.
+# Ensure the 'default' hotspot profile exists and is configured correctly.
 # On freshly-flashed routers the profile may be missing, which causes
 # /ip hotspot add ... profile=default to fail silently and leaves the
 # router with no hotspot server -- users then never get internet access.
-/ip hotspot profile remove [find name="default"]
-/ip hotspot profile add name=default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+# The built-in 'default' profile cannot be removed, so we update it if it
+# exists, or create a custom 'onspot' profile as a fallback.
+/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+:local profileName "default"
+:if ([:len [/ip hotspot profile find name="default"]] = 0) do={
+    /ip hotspot profile add name=onspot dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+    :set profileName "onspot"
+    :put "Created custom 'onspot' hotspot profile (default was missing)"
+}
 
 :local dhcpPool ""
 :do { :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool] } on-error={}
 
 :if ($dhcpPool != "") do={
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default address-pool=$dhcpPool disabled=no
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=$profileName address-pool=$dhcpPool disabled=no
 } else={
-    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=default disabled=no
+    /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=$profileName disabled=no
 }
 :put "Hotspot server created"
 
