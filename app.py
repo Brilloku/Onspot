@@ -573,10 +573,9 @@ def api_next_session():
     database.update_router_last_seen(router['id'])
     pending = database.get_pending_sessions_for_router(router['id'])
     if not pending:
-        return "none", 200|down_kbps|up_kbps
-    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('download_speed_kbps', 1024)}|{s.get('upload_speed_kbps', 512)
-    # Return pipe-delimited: id|mac|username|duration
-    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}", 200
+        return "none", 200
+    s = pending[0]
+    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('download_speed_kbps', 1024)}|{s.get('upload_speed_kbps', 512)}", 200
 
 @app.route('/api/session-activated', methods=['POST'])
 def session_activated():
