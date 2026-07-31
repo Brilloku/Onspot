@@ -31,7 +31,8 @@
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
-                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=$limitUptime rate-limit="$rateLimit" profile=default comment="onspot-session";
+                    :local addCmd ("/ip hotspot user add name=" . $mac . " mac-address=" . $mac . " limit-uptime=" . $limitUptime . " rate-limit=" . $rateLimit . " profile=default comment=onspot-session");
+                    :execute $addCmd;
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
                         /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
