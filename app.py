@@ -245,7 +245,7 @@ def process_successful_payment(reference):
         except ValueError:
             router_id = None
             
-        database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id)
+        database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id, download_speed_kbps=plan.get('download_speed_kbps', 1024), upload_speed_kbps=plan.get('upload_speed_kbps', 512))
         
         # Reseller commission processing
         # The reseller's commission is tracked manually and paid out to their bank account when requested.
@@ -369,7 +369,9 @@ def pay_daraja_callback():
                     database.create_pending_session(
                         tx['id'], tx['mac_address'], tx['ip_address'],
                         plan['name'], plan['duration_minutes'],
-                        mt_user, router_id=router_id
+                        mt_user, router_id=router_id,
+                        download_speed_kbps=plan.get('download_speed_kbps', 1024),
+                        upload_speed_kbps=plan.get('upload_speed_kbps', 512)
                     )
                     
                     reseller_id = tx.get('reseller_id')
@@ -554,7 +556,9 @@ def api_pending():
             "ip_address": s['ip_address'],
             "mikrotik_username": s['mikrotik_username'],
             "duration_minutes": s['duration_minutes'],
-            "plan_name": s['plan_name']
+            "plan_name": s['plan_name'],
+            "download_speed_kbps": s.get('download_speed_kbps', 1024),
+            "upload_speed_kbps": s.get('upload_speed_kbps', 512)
         })
     return jsonify(result)
 
@@ -569,8 +573,8 @@ def api_next_session():
     database.update_router_last_seen(router['id'])
     pending = database.get_pending_sessions_for_router(router['id'])
     if not pending:
-        return "none", 200
-    s = pending[0]
+        return "none", 200|down_kbps|up_kbps
+    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('download_speed_kbps', 1024)}|{s.get('upload_speed_kbps', 512)
     # Return pipe-delimited: id|mac|username|duration
     return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}", 200
 
@@ -653,7 +657,9 @@ def portal_redeem():
             mac=mac,
             ip=session.get('ip', '0.0.0.0'),
             plan_name=plan['name'],
-            duration=plan['duration_minutes'],
+            duration=plan[,
+            download_speed_kbps=plan.get('download_speed_kbps', 1024),
+            upload_speed_kbps=plan.get('upload_speed_kbps', 512)'duration_minutes'],
             mikrotik_username=mt_user,
             router_id=_rid
         )

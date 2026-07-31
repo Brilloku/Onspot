@@ -172,6 +172,8 @@ def init_db():
 
     # Session custom additions
     cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
+    cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS download_speed_kbps INTEGER DEFAULT 1024')
+    cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS upload_speed_kbps INTEGER DEFAULT 512')
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS download_speed_kbps INTEGER DEFAULT 1024')
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS upload_speed_kbps INTEGER DEFAULT 512')
     cursor.execute('ALTER TABLE plans ADD COLUMN IF NOT EXISTS description TEXT')
@@ -322,18 +324,34 @@ def create_plan(name, price_kes, duration_minutes, download_speed_kbps=1024, upl
 def update_plan(plan_id, name, price_kes, duration_minutes, download_speed_kbps=1024, upload_speed_kbps=512, description=None, is_active=True, reseller_id=None):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute('''
-        UPDATE plans
-        SET name = %s,
-            price_kes = %s,
-            duration_minutes = %s,
-            download_speed_kbps = %s,
-            upload_speed_kbps = %s,
-            description = %s,
-            is_active = %s,
-            reseller_id = %s
-        WHERE id = %s
-    ''', (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id, plan_id))
+    # Use a sentinel so admin edits don't wipe out the reseller_id assignment.
+    # When reseller_id is None we preserve the existing value; when it's a real
+    # id (including 0 meaning "un-assign") we update it.
+    if reseller_id is None:
+        cursor.execute('''
+            UPDATE plans
+            SET name = %s,
+                price_kes = %s,
+                duration_minutes = %s,
+                download_speed_kbps = %s,
+                upload_speed_kbps = %s,
+                description = %s,
+                is_active = %s
+            WHERE id = %s
+        ''', (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, plan_id))
+    else:
+        cursor.execute('''
+            UPDATE plans
+            SET name = %s,
+                price_kes = %s,
+                duration_minutes = %s,
+                download_speed_kbps = %s,
+                upload_speed_kbps = %s,
+                description = %s,
+                is_active = %s,
+                reseller_id = %s
+            WHERE id = %s
+        ''', (name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id, plan_id))
     conn.commit()
     conn.close()
 
@@ -415,7 +433,7 @@ def update_transaction_daraja_failed(checkout_request_id):
     conn.commit()
     conn.close()
 
-def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None, reseller_id=None):
+def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None, reseller_id=None, download_speed_kbps=1024, upload_speed_kbps=512):
     conn = get_db()
     cursor = conn.cursor()
 
@@ -427,9 +445,9 @@ def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikroti
 
     cursor.execute('''
         INSERT INTO sessions
-        (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username, status, router_id, reseller_id)
-        VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s)
-    ''', (transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id, reseller_id))
+        (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username, status, router_id, reseller_id, download_speed_kbps, upload_speed_kbps)
+        VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s, %s, %s)
+    ''', (transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id, reseller_id, download_speed_kbps, upload_speed_kbps))
     conn.commit()
     conn.close()
 

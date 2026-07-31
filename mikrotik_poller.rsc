@@ -20,11 +20,14 @@
             :local mac ($s->"mac_address")
             :local user ($s->"mikrotik_username")
             :local dur ($s->"duration_minutes")
-            
-            :log info ("Onspot: Activating user $user for $mac")
-            
+            :local down ($s->"download_speed_kbps")
+            :local up ($s->"upload_speed_kbps")
+            :local rateLimit ($down . "k/" . $up . "k")
+
+            :log info ("Onspot: Activating user $user for $mac with rate-limit $rateLimit")
+
             # 2. Add Hotspot User
-            /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
+            /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
             
             # 3. Acknowledge activation to Render
             :local postData ("{\"session_id\": " . $sid . "}")

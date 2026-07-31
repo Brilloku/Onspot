@@ -14,14 +14,23 @@
             :local rest2 [:pick $rest1 ($p2 + 1) [:len $rest1]];
             :local p3 [:find $rest2 "|"];
             :local user [:pick $rest2 0 $p3];
-            :local durStr [:pick $rest2 ($p3 + 1) [:len $rest2]];
+            :local rest3 [:pick $rest2 ($p3 + 1) [:len $rest2]];
+            :local p4 [:find $rest3 "|"];
+            :local durStr [:pick $rest3 0 $p4];
             :local dur [:tonum $durStr];
-            :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr);
+            :local rest4 [:pick $rest3 ($p4 + 1) [:len $rest3]];
+            :local p5 [:find $rest4 "|"];
+            :local downStr [:pick $rest4 0 $p5];
+            :local upStr [:pick $rest4 ($p5 + 1) [:len $rest4]];
+            :local down [:tonum $downStr];
+            :local up [:tonum $upStr];
+            :local rateLimit ($downStr . "k/" . $upStr . "k");
+            :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr . " rate=" . $rateLimit);
             :if ($mac != "" && $dur != 0) do={
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
-                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") profile=default comment="onspot-session";
+                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=($durStr . "m") rate-limit=$rateLimit profile=default comment="onspot-session";
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
                         /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
