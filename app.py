@@ -174,7 +174,7 @@ def pay_initiate():
     else:
         phone_formatted = '+254' + phone
 
-    email = f"{phone_formatted.lstrip('+').replace('+', '')}@onspot.local"
+    email = f"{phone_formatted.lstrip('+').replace('+', '')}@onspot.com"
     reference = str(uuid.uuid4())
     amount_kobo = plan['price_kes'] * 100
 
