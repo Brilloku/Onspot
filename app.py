@@ -656,9 +656,9 @@ def portal_redeem():
             mac=mac,
             ip=session.get('ip', '0.0.0.0'),
             plan_name=plan['name'],
-            duration=plan[,
+            duration=plan['duration_minutes'],
             download_speed_kbps=plan.get('download_speed_kbps', 1024),
-            upload_speed_kbps=plan.get('upload_speed_kbps', 512)'duration_minutes'],
+            upload_speed_kbps=plan.get('upload_speed_kbps', 512),
             mikrotik_username=mt_user,
             router_id=_rid
         )
