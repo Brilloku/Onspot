@@ -209,10 +209,13 @@ def pay_initiate():
         )
         data = resp.json()
 
-        if data.get('status') and data['data'].get('status') in ['send_otp', 'pending', 'success']:
+        charge_status = data.get('data', {}).get('status', '') if data.get('status') else ''
+        if data.get('status') and charge_status in ['send_otp', 'send_pin', 'pending', 'success', 'pay_offline']:
             session['reference'] = reference
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
+            if charge_status == 'pay_offline':
+                flash("STK push sent to your phone. Please enter your M-Pesa PIN to complete payment.", "info")
             return redirect(url_for('portal'))
         else:
             logger.error("Charge error: %s", _sanitize_log(data))
