@@ -59,6 +59,9 @@
         :local activated false
         :log info ("Onspot: Activating user " . $user . " for " . $mac)
         :do {
+            /ip hotspot user remove [find name=$user]
+        } on-error={}
+        :do {
             /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
             :set activated true
         } on-error={

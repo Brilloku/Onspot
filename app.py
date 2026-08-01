@@ -248,9 +248,7 @@ def process_successful_payment(reference):
         plan = database.get_plan_by_id(tx['plan_id'])
         
         # Generate MikroTik username
-        clean_mac = tx['mac_address'].replace(':', '').replace('-', '')
-        timestamp = int(time.time())
-        mt_user = f"os_{clean_mac}_{timestamp}"
+        mt_user = tx['mac_address']
         
         # Determine router_id
         router_id = tx.get('router_id')
@@ -370,9 +368,8 @@ def pay_daraja_callback():
                 
                 plan = database.get_plan_by_id(tx['plan_id'])
                 if plan:
-                    clean_mac = tx['mac_address'].replace(':', '').replace('-', '')
-                    timestamp = int(time.time())
-                    mt_user = f"os_{clean_mac}_{timestamp}"
+                    # Generate MikroTik username
+                    mt_user = tx['mac_address']
                     
                     router_id = tx.get('router_id')
                     try:
@@ -680,8 +677,7 @@ def portal_redeem():
 
     # Grant access via the existing pending-session mechanism
     import time as _time
-    clean_mac = mac.replace(':', '').replace('-', '')
-    mt_user = f"os_{clean_mac}_{int(_time.time())}"
+    mt_user = mac
     try:
         database.create_pending_session(
             transaction_id=None,
