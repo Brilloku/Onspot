@@ -1,5 +1,24 @@
-/system script remove [find name="poll-onspot"]
-/system script add name="poll-onspot" policy=read,write,policy,test,password,sensitive source={
+# v1.0.0
+:local appUrl "{{ base_url }}";
+:local pollKey "{{ poll_key }}";
+:local updateUrl ($appUrl . "/setup/update-poller.rsc?key=" . $pollKey);
+
+:do {
+    :local updateResp [/tool fetch url=$updateUrl output=user as-value];
+    :local updateScript ($updateResp->"data");
+    :if ([:len $updateScript] > 0) do={
+        /system script remove [find name="update-poller"]
+        /system script add name="update-poller" policy=read,write,policy,test,password,sensitive source=$updateScript
+        /system scheduler remove [find name="onspot-poller-updater"]
+        /system scheduler add name="onspot-poller-updater" interval=10m on-event="update-poller" policy=read,write,policy,test,password,sensitive
+        :put "Poller updater installed"
+    } else={
+        :log warning "Onspot: Failed to install poller updater"
+    }
+} on-error={ :log warning "Onspot: Failed to install poller updater" }
+
+/system script remove [find name="poller"]
+/system script add name="poller" policy=read,write,policy,test,password,sensitive source={
     :local appUrl "{{ base_url }}";
     :local pollKey "{{ poll_key }}";
     :do {
@@ -28,6 +47,7 @@
             :local limitUptime ($durStr . "m");
             :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr . " rate=" . $rateLimit);
             :if ($mac != "" && $dur != 0) do={
+                :local activated false
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
@@ -57,13 +77,18 @@
                         :log info ("Onspot: User added " . $mac);
                     }
                     /ip hotspot host remove [find mac-address=$mac]
+                    :set activated true
                 } on-error={ :log error ("Onspot: Failed to process " . $mac) }
-                :local postData ("{\"session_id\":" . $sid . "}");
-                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
+                :if ($activated) do={
+                    :local postData ("{\"session_id\":" . $sid . "}");
+                    /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
+                } else={
+                    :log error ("Onspot: Session activation aborted for " . $mac . " due to hotspot setup failure")
+                }
             } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }
         }
     } on-error={ :log error "Onspot: Polling error" }
 }
 /system scheduler remove [find name="onspot-poller"]
-/system scheduler add name="onspot-poller" interval=10s on-event="poll-onspot" policy=read,write,policy,test,password,sensitive
+/system scheduler add name="onspot-poller" interval=10m on-event="poller" policy=read,write,policy,test,password,sensitive
 :put "Poller installed and scheduled"

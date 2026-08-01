@@ -20,6 +20,7 @@ import collections
 import re
 from werkzeug.security import generate_password_hash, check_password_hash
 import psycopg2.extras
+from routeros_scripts import build_update_poller_script, build_rollback_poller_script
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -1377,6 +1378,69 @@ def admin_routers():
     routers = database.get_all_routers()
     return render_template('admin_routers.html', routers=routers)
 
+@app.route('/api/routers/<int:router_id>/update-poller', methods=['POST'])
+@require_admin_session
+def trigger_poller_update(router_id):
+    router = database.get_router_by_id(router_id)
+    if not router:
+        return jsonify({'status': 'error', 'message': 'Router not found'}), 404
+
+    router_ip = os.getenv('MIKROTIK_HOST', '192.168.88.1')
+    username = os.getenv('MIKROTIK_USER', 'admin')
+    password = os.getenv('MIKROTIK_PASSWORD', 'content0')
+    port = int(os.getenv('MIKROTIK_PORT', '8728'))
+
+    try:
+        from routeros_api import RouterOsApiPool
+
+        connection = RouterOsApiPool(
+            router_ip,
+            username=username,
+            password=password,
+            port=port,
+            plaintext_login=True,
+        )
+        api = connection.get_api()
+        api.get_resource('/system/script').call('run', {'number': 'update-poller'})
+        connection.disconnect()
+        return jsonify({'status': 'success', 'message': 'Poller update triggered'}), 200
+    except Exception as exc:
+        logger.exception('Failed to trigger poller update for router %s', router_id)
+        return jsonify({'status': 'error', 'message': str(exc)}), 500
+
+
+@app.route('/api/routers/<int:router_id>/force-poller-update', methods=['POST'])
+@require_admin_session
+def force_poller_update(router_id):
+    router = database.get_router_by_id(router_id)
+    if not router:
+        return jsonify({'status': 'error', 'message': 'Router not found'}), 404
+
+    router_ip = os.getenv('MIKROTIK_HOST', '192.168.88.1')
+    username = os.getenv('MIKROTIK_USER', 'admin')
+    password = os.getenv('MIKROTIK_PASSWORD', 'content0')
+    port = int(os.getenv('MIKROTIK_PORT', '8728'))
+
+    try:
+        from routeros_api import RouterOsApiPool
+
+        connection = RouterOsApiPool(
+            router_ip,
+            username=username,
+            password=password,
+            port=port,
+            plaintext_login=True,
+        )
+        api = connection.get_api()
+        scripts = api.get_resource('/system/script')
+        scripts.remove(id='*1')
+        scripts.add(name='update-poller', policy='read,write,policy,test,password,sensitive', source='')
+        connection.disconnect()
+        return jsonify({'status': 'success', 'message': 'Force update request received'}), 200
+    except Exception as exc:
+        logger.exception('Failed to force poller update for router %s', router_id)
+        return jsonify({'status': 'error', 'message': str(exc)}), 500
+
 @app.route('/admin/packages')
 @require_admin_session
 def admin_packages():
@@ -1593,6 +1657,24 @@ def setup_poller(poll_key=None):
         base_url=base_url,
         poll_key=poll_key,
     )
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/update-poller.rsc')
+@app.route('/setup/update-poller/<poll_key>.rsc')
+def setup_update_poller(poll_key=None):
+    if not poll_key:
+        poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
+    base_url = request.url_root.rstrip('/')
+    poller_url = f"{base_url}/setup/poller.rsc?key={poll_key}"
+    script = build_update_poller_script(poller_url)
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/rollback-poller.rsc')
+@app.route('/setup/rollback-poller/<poll_key>.rsc')
+def setup_rollback_poller(poll_key=None):
+    script = build_rollback_poller_script()
     return Response(script, mimetype='text/plain')
 
 

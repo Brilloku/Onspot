@@ -60,6 +60,7 @@
                                 <th>Status</th>
                                 <th>Active</th>
                                 <th>Revenue</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -86,9 +87,15 @@
                                 <td style="font-weight: 700; color: var(--accent);">
                                     Ksh {{ "{:,.0f}".format(r.revenue) }}
                                 </td>
+                                <td>
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                        <button type="button" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem;" onclick="triggerPollerUpdate({{ r.id }}, this)">Update Poller</button>
+                                        <button type="button" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(250, 204, 21, 0.2); color: #fde68a;" onclick="forcePollerUpdate({{ r.id }}, this)">Force Refresh</button>
+                                    </div>
+                                </td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="5" style="text-align: center; padding: 4rem; opacity: 0.3;">No routers registered yet</td></tr>
+                            <tr><td colspan="6" style="text-align: center; padding: 4rem; opacity: 0.3;">No routers registered yet</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -137,6 +144,40 @@
             }).catch(err => {
                 alert('Could not copy text: ' + err);
             });
+        }
+
+        async function triggerPollerUpdate(routerId, button) {
+            if (!button) return;
+            const originalText = button.innerText;
+            button.disabled = true;
+            button.innerText = 'Updating...';
+            try {
+                const res = await fetch(`/api/routers/${routerId}/update-poller`, { method: 'POST' });
+                const data = await res.json();
+                alert(data.message || 'Poller update completed');
+            } catch (err) {
+                alert('Failed to trigger update: ' + err.message);
+            } finally {
+                button.disabled = false;
+                button.innerText = originalText;
+            }
+        }
+
+        async function forcePollerUpdate(routerId, button) {
+            if (!button) return;
+            const originalText = button.innerText;
+            button.disabled = true;
+            button.innerText = 'Refreshing...';
+            try {
+                const res = await fetch(`/api/routers/${routerId}/force-poller-update`, { method: 'POST' });
+                const data = await res.json();
+                alert(data.message || 'Force update request completed');
+            } catch (err) {
+                alert('Failed to force update: ' + err.message);
+            } finally {
+                button.disabled = false;
+                button.innerText = originalText;
+            }
         }
     </script>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>

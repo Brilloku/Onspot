@@ -23,15 +23,25 @@
             :local down ($s->"download_speed_kbps")
             :local up ($s->"upload_speed_kbps")
             :local rateLimit ($down . "k/" . $up . "k")
+            :local activated false
 
             :log info ("Onspot: Activating user $user for $mac with rate-limit $rateLimit")
 
             # 2. Add Hotspot User
-            /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
+            :do {
+                /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
+                :set activated true
+            } on-error={
+                :log error ("Onspot: Failed to add hotspot user for " . $mac)
+            }
             
-            # 3. Acknowledge activation to Render
-            :local postData ("{\"session_id\": " . $sid . "}")
-            /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey,Content-Type: application/json" http-data=$postData keep-result=no
+            # 3. Acknowledge activation to Render only on success
+            :if ($activated) do={
+                :local postData ("{\"session_id\": " . $sid . "}")
+                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey,Content-Type: application/json" http-data=$postData keep-result=no
+            } else={
+                :log error ("Onspot: Skipping session activation for " . $mac . " because hotspot user creation failed")
+            }
         }
     }
 } on-error={
