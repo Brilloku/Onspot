@@ -577,6 +577,7 @@ def api_pending():
             "download_speed_kbps": s.get('download_speed_kbps', 1024),
             "upload_speed_kbps": s.get('upload_speed_kbps', 512)
         })
+    logger.debug('Pending sessions payload for router %s: %s', _sanitize_log(router['id']) if router else 'shared', _sanitize_log(result))
     return jsonify(result)
 
 @app.route('/api/next-session')
