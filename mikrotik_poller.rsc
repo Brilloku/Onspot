@@ -25,19 +25,14 @@
             :local rateLimit ($down . "k/" . $up . "k")
             :local activated false
 
-            :log info ("Onspot: Activating user $user for $mac with rate-limit $rateLimit")
+            :log info ("Onspot: Activating user $user for $mac")
 
-            # 2. Add or update hotspot user by MAC address, using the session's assigned username.
+            # 2. Add Hotspot User
             :do {
-                :local existingUsers [/ip hotspot user find where mac-address=$mac]
-                :if ([:len $existingUsers] = 0) do={
-                    /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
-                } else={
-                    /ip hotspot user set $existingUsers name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
-                }
+                /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
                 :set activated true
             } on-error={
-                :log error ("Onspot: Failed to ensure hotspot user for " . $mac)
+                :log error ("Onspot: Failed to add hotspot user for " . $mac)
             }
             
             # 3. Acknowledge activation to Render only on success

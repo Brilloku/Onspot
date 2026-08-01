@@ -559,11 +559,11 @@ def api_pending():
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
             logger.warning('Pending-sessions request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
-        pending = database.get_reactivatable_sessions_for_router(None)
-        logger.info('Pending-sessions request using shared poll key, total reactivatable=%s', len(pending))
+        pending = database.get_pending_sessions()
+        logger.info('Pending-sessions request using shared poll key, total pending=%s', len(pending))
     else:
-        pending = database.get_reactivatable_sessions_for_router(router['id'])
-        logger.info('Pending-sessions request for router %s (%s), reactivatable=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
+        pending = database.get_pending_sessions_for_router(router['id'])
+        logger.info('Pending-sessions request for router %s (%s), pending=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
         
     result = []
     for s in pending:
@@ -573,11 +573,8 @@ def api_pending():
             "ip_address": s['ip_address'],
             "mikrotik_username": s['mikrotik_username'],
             "duration_minutes": s['duration_minutes'],
-            "plan_name": s['plan_name'],
-            "download_speed_kbps": s.get('download_speed_kbps', 1024),
-            "upload_speed_kbps": s.get('upload_speed_kbps', 512)
+            "plan_name": s['plan_name']
         })
-    logger.debug('Pending sessions payload for router %s: %s', _sanitize_log(router['id']) if router else 'shared', _sanitize_log(result))
     return jsonify(result)
 
 @app.route('/api/next-session')
@@ -591,13 +588,13 @@ def api_next_session():
         logger.warning('Next-session request rejected: invalid poll key %s', _sanitize_log(poll_key))
         return "none", 403
     database.update_router_last_seen(router['id'])
-    pending = database.get_reactivatable_sessions_for_router(router['id'])
+    pending = database.get_pending_sessions_for_router(router['id'])
     if not pending:
-        logger.info('Next-session request for router %s (%s): no reactivatable sessions', _sanitize_log(router['name']), _sanitize_log(router['id']))
+        logger.info('Next-session request for router %s (%s): no pending sessions', _sanitize_log(router['name']), _sanitize_log(router['id']))
         return "none", 200
     s = pending[0]
     logger.info('Next-session returning session %s for router %s (%s)', _sanitize_log(s['id']), _sanitize_log(router['name']), _sanitize_log(router['id']))
-    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('download_speed_kbps', 1024)}|{s.get('upload_speed_kbps', 512)}", 200
+    return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}", 200
 
 @app.route('/api/session-activated', methods=['POST'])
 def session_activated():

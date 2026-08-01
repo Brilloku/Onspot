@@ -14,21 +14,18 @@ def get_connection():
         plaintext_login=True
     ).get_api()
 
-def activate_user(ip, mac, username, duration_minutes, download_speed_kbps=1024, upload_speed_kbps=512):
+def activate_user(ip, mac, username, duration_minutes):
     try:
         api = get_connection()
         hotspot = api.get_resource('/ip/hotspot/user')
-        # MikroTik rate-limit format: "rx/tx" in kbps (e.g. "1024k/512k")
-        rate_limit = f"{int(download_speed_kbps)}k/{int(upload_speed_kbps)}k"
         hotspot.add(
             name=username,
             password='',
             mac_address=mac,
             limit_uptime=f'{duration_minutes}m',
-            rate_limit=rate_limit,
             comment=f'Onspot session - expires in {duration_minutes}min'
         )
-        logger.info(f"Successfully activated user {username} on MikroTik with rate-limit {rate_limit}")
+        logger.info(f"Successfully activated user {username} on MikroTik")
     except Exception as e:
         logger.error(f"Failed to activate user on MikroTik: {e}")
 
