@@ -69,9 +69,11 @@
                     :local limitUptime ($durStr . "m")
                     :local rateLimit ($downStr . "k/" . $upStr . "k")
                     :local quotedName ("\"" . $mac . "\"")
+                    :local quotedLimitUptime ("\"" . $limitUptime . "\"")
+                    :local quotedRateLimit ("\"" . $rateLimit . "\"")
                     :log info ("Onspot: Direct add user name=" . $quotedName . " mac=" . $mac . " uptime=" . $limitUptime . " rate=" . $rateLimit . " profile=" . $profileName)
                     :do {
-                        /ip hotspot user add name=$quotedName mac-address=$mac limit-uptime=$limitUptime rate-limit=$rateLimit profile=$profileName comment="onspot-session"
+                        /ip hotspot user add name=$quotedName mac-address=$mac limit-uptime=$quotedLimitUptime rate-limit=$quotedRateLimit profile=$profileName comment="onspot-session"
                     } on-error={ :log error ("Onspot: Hotspot user add failed for " . $mac . " error=" . $error) }
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
