@@ -29,7 +29,7 @@
 
             # 2. Add Hotspot User
             :do {
-                /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") rate-limit=$rateLimit comment="onspot-session"
+                /ip hotspot user add name=\"$user\" mac-address=\"$mac\" limit-uptime=($dur . "m") rate-limit=\"$rateLimit\" comment=\"onspot-session\"
                 :set activated true
             } on-error={
                 :log error ("Onspot: Failed to add hotspot user for " . $mac)
