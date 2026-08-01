@@ -117,7 +117,7 @@ def index():
 def portal():
     ip = request.args.get('ip')
     mac = request.args.get('mac')
-    router_id = request.args.get('router_id') or request.args.get('router')
+    router_id = request.args.get('router_id') or request.args.get('router') or session.get('router_id')
 
     if ip: session['ip'] = ip
     if mac: session['mac'] = mac
@@ -135,9 +135,22 @@ def portal():
         else:
             logger.warning("Portal request used unknown router_id: %s", _sanitize_log(router_id))
 
-    # --- Trusted device bypass (runs before any payment or voucher UI) ---
+    # --- Reconnect / router-restart protection ---
     _mac = session.get('mac')
     _router_id = session.get('router_id')
+    if _mac:
+        try:
+            _rid = int(_router_id) if _router_id else None
+            existing_session = database.get_existing_session_for_mac(_mac, _rid)
+            if existing_session:
+                logger.info("Existing session %s found for MAC %s on router %s; sending to success", _sanitize_log(existing_session.get('id')), _sanitize_log(_mac), _sanitize_log(_rid))
+                session['plan_name'] = existing_session.get('plan_name') or 'WiFi Plan'
+                session['duration'] = existing_session.get('duration_minutes') or 60
+                return redirect(url_for('success'))
+        except Exception as e:
+            logger.error(f"Reconnect session lookup error: {e}")
+
+    # --- Trusted device bypass (runs before any payment or voucher UI) ---
     if _mac:
         try:
             _rid = int(_router_id) if _router_id else None
@@ -546,11 +559,11 @@ def api_pending():
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
             logger.warning('Pending-sessions request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
-        pending = database.get_pending_sessions()
-        logger.info('Pending-sessions request using shared poll key, total pending=%s', len(pending))
+        pending = database.get_reactivatable_sessions_for_router(None)
+        logger.info('Pending-sessions request using shared poll key, total reactivatable=%s', len(pending))
     else:
-        pending = database.get_pending_sessions_for_router(router['id'])
-        logger.info('Pending-sessions request for router %s (%s), pending=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
+        pending = database.get_reactivatable_sessions_for_router(router['id'])
+        logger.info('Pending-sessions request for router %s (%s), reactivatable=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
         
     result = []
     for s in pending:
@@ -577,9 +590,9 @@ def api_next_session():
         logger.warning('Next-session request rejected: invalid poll key %s', _sanitize_log(poll_key))
         return "none", 403
     database.update_router_last_seen(router['id'])
-    pending = database.get_pending_sessions_for_router(router['id'])
+    pending = database.get_reactivatable_sessions_for_router(router['id'])
     if not pending:
-        logger.info('Next-session request for router %s (%s): no pending sessions', _sanitize_log(router['name']), _sanitize_log(router['id']))
+        logger.info('Next-session request for router %s (%s): no reactivatable sessions', _sanitize_log(router['name']), _sanitize_log(router['id']))
         return "none", 200
     s = pending[0]
     logger.info('Next-session returning session %s for router %s (%s)', _sanitize_log(s['id']), _sanitize_log(router['name']), _sanitize_log(router['id']))

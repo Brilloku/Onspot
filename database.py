@@ -474,6 +474,40 @@ def get_pending_session_by_mac(mac, router_id=None):
     return row
 
 
+def get_existing_session_for_mac(mac, router_id=None):
+    """Return a pending or active session for the given MAC and optional router."""
+    if not mac:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    if router_id:
+        cursor.execute("""
+            SELECT * FROM sessions
+            WHERE mac_address = %s
+              AND (
+                  status = 'pending'
+                  OR (status = 'active' AND expires_at > NOW())
+              )
+              AND (router_id = %s OR router_id IS NULL)
+            ORDER BY created_at DESC
+            LIMIT 1
+        """, (mac, router_id))
+    else:
+        cursor.execute("""
+            SELECT * FROM sessions
+            WHERE mac_address = %s
+              AND (
+                  status = 'pending'
+                  OR (status = 'active' AND expires_at > NOW())
+              )
+            ORDER BY created_at DESC
+            LIMIT 1
+        """, (mac,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+
 def get_active_session_by_mac(mac, router_id=None):
     """Return an active session for the given MAC (and optional router).
     Active means status='active' and expires_at > NOW().
@@ -566,6 +600,23 @@ def get_pending_sessions_for_router(router_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND (router_id = %s OR router_id IS NULL)", (router_id,))
+    sessions = cursor.fetchall()
+    conn.close()
+    return sessions
+
+
+def get_reactivatable_sessions_for_router(router_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT * FROM sessions
+        WHERE (
+            status = 'pending'
+            OR (status = 'active' AND expires_at > NOW())
+        )
+        AND (router_id = %s OR router_id IS NULL)
+        ORDER BY created_at ASC
+    """, (router_id,))
     sessions = cursor.fetchall()
     conn.close()
     return sessions
