@@ -575,6 +575,15 @@ def api_pending():
             "duration_minutes": s['duration_minutes'],
             "plan_name": s['plan_name']
         })
+    # Support a simple line-oriented format for older RouterOS versions
+    # If the router requests ?format=lines return plain text lines:
+    # id|mac_address|mikrotik_username|duration_minutes|plan_name\n
+    if request.args.get('format') == 'lines':
+        lines = []
+        for s in pending:
+            lines.append(f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}")
+        return Response("\n".join(lines) + ("\n" if lines else ""), mimetype='text/plain')
+
     return jsonify(result)
 
 @app.route('/api/next-session')
