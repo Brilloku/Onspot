@@ -150,56 +150,6 @@ def portal():
         except Exception as e:
             logger.error(f"Trusted device check error: {e}")
 
-    # --- Reconnect: if the user already has an active session in DB, re-provision it
-    # This avoids asking the user to pay again after transient disconnects or router reboots.
-    try:
-        if _mac:
-            _rid = int(_router_id) if _router_id else None
-            active = database.get_active_session_by_mac(_mac, _rid)
-            if active:
-                logger.info("Active session exists for MAC %s on router %s", _sanitize_log(_mac), _sanitize_log(_rid))
-                # If a recent pending reinstall exists, skip creating another.
-                recent_pending = database.pending_recent_exists(_mac, _rid, minutes=2)
-                if recent_pending:
-                    logger.info("Skipping re-provision: recent pending exists for MAC %s", _sanitize_log(_mac))
-                    # Still set UI values from the active session (best effort)
-                    session['plan_name'] = active.get('plan_name')
-                    session['duration'] = 1
-                    return redirect(url_for('success'))
-
-                # Compute remaining minutes from expires_at (fallback to 1 minute)
-                now = datetime.now()
-                expires = active.get('expires_at')
-                remaining_minutes = 1
-                if expires:
-                    try:
-                        delta = expires - now
-                        remaining_seconds = delta.total_seconds()
-                        if remaining_seconds > 0:
-                            remaining_minutes = max(1, int((remaining_seconds + 59) // 60))
-                    except Exception:
-                        remaining_minutes = 1
-
-                # Create a pending session so the router will pick it up and activate the user.
-                database.create_pending_session(
-                    active.get('transaction_id'),
-                    _mac,
-                    session.get('ip', '0.0.0.0'),
-                    active.get('plan_name'),
-                    remaining_minutes,
-                    active.get('mikrotik_username'),
-                    router_id=_rid,
-                    reseller_id=active.get('reseller_id'),
-                    download_speed_kbps=active.get('download_speed_kbps', 1024),
-                    upload_speed_kbps=active.get('upload_speed_kbps', 512)
-                )
-                logger.info("Created pending re-provision for MAC %s on router %s (remaining %s minutes)", _sanitize_log(_mac), _sanitize_log(_rid), _sanitize_log(remaining_minutes))
-                session['plan_name'] = active.get('plan_name')
-                session['duration'] = remaining_minutes
-                return redirect(url_for('success'))
-    except Exception as e:
-        logger.error(f"Reconnect active-session check error: {e}")
-
     plans = database.get_plans_for_reseller(session.get('portal_reseller_id'))
     return render_template('portal.html', plans=plans)
 

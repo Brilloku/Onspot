@@ -47,7 +47,6 @@
             :local limitUptime ($durStr . "m");
             :log info ("Onspot: id=" . $sid . " mac=" . $mac . " dur=" . $durStr . " rate=" . $rateLimit);
             :if ($mac != "" && $dur != 0) do={
-                :local activated false
                 :do { /ip hotspot user remove [find mac-address=$mac] } on-error={}
                 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                 :do {
@@ -67,7 +66,8 @@
                             :log warning "Onspot: Recreated missing hotspot profile"
                         }
                     }
-                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=$limitUptime rate-limit=$rateLimit profile=$profileName comment="onspot-session"
+                    :local addCmd ("/ip hotspot user add name=" . $mac . " mac-address=" . $mac . " limit-uptime=" . $limitUptime . " rate-limit=" . $rateLimit . " profile=" . $profileName . " comment=onspot-session");
+                    :execute $addCmd;
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
                         /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
@@ -76,18 +76,13 @@
                         :log info ("Onspot: User added " . $mac);
                     }
                     /ip hotspot host remove [find mac-address=$mac]
-                    :set activated true
                 } on-error={ :log error ("Onspot: Failed to process " . $mac) }
-                :if ($activated) do={
-                    :local postData ("{\"session_id\":" . $sid . "}");
-                    /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
-                } else={
-                    :log error ("Onspot: Session activation aborted for " . $mac . " due to hotspot setup failure")
-                }
+                :local postData ("{\"session_id\":" . $sid . "}");
+                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field="X-Poll-Key: $pollKey" http-data=$postData keep-result=no
             } else={ :log error ("Onspot: Bad data mac=" . $mac . " dur=" . $durStr) }
         }
     } on-error={ :log error "Onspot: Polling error" }
 }
 /system scheduler remove [find name="onspot-poller"]
-/system scheduler add name="onspot-poller" interval=10m on-event="/system script run poller" policy=read,write,policy,test,password,sensitive
+/system scheduler add name="onspot-poller" interval=10m on-event="poller" policy=read,write,policy,test,password,sensitive
 :put "Poller installed and scheduled"
