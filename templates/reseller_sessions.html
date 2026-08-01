@@ -1,0 +1,75 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Sessions - Onspot Reseller{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text);">User Sessions</h1>
+    <p style="color: var(--text-secondary); font-size: 14px;">View all active and past sessions for your routers.</p>
+</div>
+
+<div class="card p-0" style="overflow: hidden;">
+    <div style="overflow-x: auto;">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Device MAC</th>
+                    <th>Router</th>
+                    <th>Package / Duration</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Expires At</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td>
+                        <div style="font-weight: 500; color: var(--text); font-family: monospace;">{{ s.mac_address }}</div>
+                        {% if s.ip_address %}
+                            <div style="font-size: 12px; color: var(--muted);">{{ s.ip_address }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div style="font-size: 14px; font-weight: 500; color: var(--text);">{{ s.router_name }}</div>
+                    </td>
+                    <td>
+                        <div style="font-size: 14px; font-weight: 500; color: var(--text);">{{ s.plan_name }}</div>
+                        <div style="font-size: 12px; color: var(--muted);">{{ s.duration_minutes }} mins</div>
+                    </td>
+                    <td>
+                        {% if s.status == 'active' %}
+                            <span class="badge badge-success">Active</span>
+                        {% elif s.status == 'expired' %}
+                            <span class="badge badge-warning">Expired</span>
+                        {% elif s.status == 'pending' %}
+                            <span class="badge badge-info">Pending</span>
+                        {% else %}
+                            <span class="badge" style="background: var(--surface); border: 1px solid var(--border); color: var(--text-secondary);">{{ s.status }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-size: 13px; color: var(--text-secondary);">
+                        {{ s.created_at }}
+                    </td>
+                    <td style="font-size: 13px; color: var(--text-secondary);">
+                        {% if s.expires_at %}
+                            {{ s.expires_at }}
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" style="text-align: center; padding: 3rem 1rem;">
+                        <i class="ti ti-activity" style="font-size: 2rem; color: var(--border); margin-bottom: 1rem; display: block;"></i>
+                        <h3 style="font-size: 1rem; color: var(--text); margin-bottom: 0.5rem; font-weight: 600;">No Sessions Found</h3>
+                        <p style="color: var(--text-secondary); font-size: 14px;">Once users purchase packages, their sessions will appear here.</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

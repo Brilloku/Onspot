@@ -969,6 +969,19 @@ def get_expiring_soon_sessions(minutes=10):
     conn.close()
     return sessions
 
+def get_recently_expired_sessions(router_id, hours=2):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT mac_address FROM sessions 
+        WHERE status = 'expired' 
+        AND router_id = %s
+        AND expires_at > NOW() - %s * INTERVAL '1 hour'
+    ''', (router_id, hours))
+    sessions = cursor.fetchall()
+    conn.close()
+    return sessions
+
 # --- Admin Dashboard Stats ---
 
 def get_dashboard_stats():
@@ -1151,6 +1164,23 @@ def get_reseller_transactions(reseller_id, limit=20):
     transactions = cursor.fetchall()
     conn.close()
     return transactions
+
+def get_reseller_sessions(reseller_id, limit=50):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT s.*, p.name as plan_name, r.name as router_name
+        FROM sessions s 
+        LEFT JOIN transactions t ON s.transaction_id = t.id
+        LEFT JOIN plans p ON t.plan_id = p.id 
+        JOIN routers r ON s.router_id = r.id
+        WHERE r.reseller_id = %s
+        ORDER BY s.created_at DESC 
+        LIMIT %s
+    ''', (reseller_id, limit))
+    sessions = cursor.fetchall()
+    conn.close()
+    return sessions
 
 def mark_reseller_onboarded(reseller_id):
     conn = get_db()

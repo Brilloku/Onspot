@@ -583,6 +583,23 @@ def api_pending():
 
     return jsonify(result)
 
+@app.route('/api/expired-sessions')
+def api_expired_sessions():
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        return "none", 403
+        
+    expired = database.get_recently_expired_sessions(router['id'])
+    if not expired:
+        return "none", 200
+        
+    if request.args.get('format') == 'lines':
+        lines = [s['mac_address'] for s in expired]
+        return Response("\n".join(lines) + ("\n" if lines else ""), mimetype='text/plain')
+        
+    return jsonify(expired)
+
 @app.route('/api/next-session')
 def api_next_session():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
@@ -881,6 +898,27 @@ def reseller_dashboard():
             tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
             
     return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions, router_count=router_count, router_limit=router_limit, next_tier=next_tier)
+
+
+@app.route('/reseller/sessions')
+@reseller_login_required
+def reseller_sessions():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        return redirect(url_for('reseller_login'))
+    if not reseller.get('onboarded'):
+        return redirect(url_for('reseller_onboarding'))
+
+    sessions_list = database.get_reseller_sessions(reseller['id'], limit=50)
+    
+    # Format timestamps
+    for s in sessions_list:
+        if s.get('created_at') and not isinstance(s['created_at'], str):
+            s['created_at'] = s['created_at'].strftime("%Y-%m-%d %H:%M:%S")
+        if s.get('expires_at') and not isinstance(s['expires_at'], str):
+            s['expires_at'] = s['expires_at'].strftime("%Y-%m-%d %H:%M:%S")
+
+    return render_template('reseller_sessions.html', reseller=reseller, sessions=sessions_list)
 
 
 @app.route('/reseller/routers')

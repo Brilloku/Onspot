@@ -77,6 +77,32 @@
             :log error ("Onspot: Skipping session activation for " . $mac . " because hotspot user creation failed")
         }
     }
+
+    # Fetch and remove expired sessions
+    :local fetchExpUrl ($appUrl . "/api/expired-sessions?format=lines&key=" . $pollKey)
+    :do {
+        /tool fetch url=$fetchExpUrl dst-path=onspot-expired.txt
+    } on-error={}
+
+    :local rawExp ""
+    :do { :set rawExp [/file get onspot-expired.txt contents] } on-error={}
+    :do { :file remove onspot-expired.txt } on-error={}
+
+    :if ([:len $rawExp] > 0) do={
+        :local restExp $rawExp
+        :while ([:len $restExp] > 0) do={
+            :local npos [:find $restExp "\n"]
+            :if ([:typeof $npos] = "nil") do={ :set npos [:len $restExp] }
+            :local expMac [:pick $restExp 0 $npos]
+            :set restExp [:pick $restExp ($npos + 1) [:len $restExp]]
+            :if ([:len $expMac] > 0) do={
+                :log info ("Onspot: Removing expired session for " . $expMac)
+                :do { /ip hotspot user remove [find name=$expMac] } on-error={}
+                :do { /ip hotspot active remove [find mac-address=$expMac] } on-error={}
+                :do { /ip hotspot host remove [find mac-address=$expMac] } on-error={}
+            }
+        }
+    }
 } on-error={
     :log error "Onspot: Polling failed or no sessions found"
 }
