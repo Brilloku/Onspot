@@ -71,16 +71,17 @@
     :error "fetch-poller-failed"
 }
 :delay 1
+:local txt ""
 :do {
-    :local txt [/file get onspot-poller.rsc contents]
+    :set txt [/file get onspot-poller.rsc contents]
 } on-error={
     :put "ERROR: onspot-poller.rsc not found or unreadable"
     :error "read-poller-failed"
 }
 # Remove any CR (\r) characters that can break script creation
-:if ([:find $txt "\r"] != -1) do={
+:if ([:typeof [:find $txt "\r"]] != "nil") do={
     :local clean ""
-    :while ([:find $txt "\r"] != -1) do={
+    :while ([:typeof [:find $txt "\r"]] != "nil") do={
         :local p [:find $txt "\r"]
         :set clean ($clean . [:pick $txt 0 $p])
         :set txt [:pick $txt ($p + 1) [:len $txt]]
