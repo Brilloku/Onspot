@@ -67,7 +67,7 @@
 
         :if ($activated) do={
             :local postData ("{\"session_id\": " . $sid . "}")
-            /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no timeout=10
+            /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
         } else={
             :log error ("Onspot: Skipping session activation for " . $mac . " because hotspot user creation failed")
         }
