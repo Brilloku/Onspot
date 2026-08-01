@@ -570,7 +570,9 @@ def api_pending():
             "ip_address": s['ip_address'],
             "mikrotik_username": s['mikrotik_username'],
             "duration_minutes": s['duration_minutes'],
-            "plan_name": s['plan_name']
+            "plan_name": s['plan_name'],
+            "download_speed_kbps": s.get('download_speed_kbps'),
+            "upload_speed_kbps": s.get('upload_speed_kbps')
         })
     # Support a simple line-oriented format for older RouterOS versions
     # If the router requests ?format=lines return plain text lines:
@@ -578,7 +580,8 @@ def api_pending():
     if request.args.get('format') == 'lines':
         lines = []
         for s in pending:
-            lines.append(f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}")
+            # id|mac_address|mikrotik_username|duration_minutes|plan_name|download_speed_kbps|upload_speed_kbps
+            lines.append(f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}|{s.get('download_speed_kbps','')}|{s.get('upload_speed_kbps','')}")
         return Response("\n".join(lines) + ("\n" if lines else ""), mimetype='text/plain')
 
     return jsonify(result)
