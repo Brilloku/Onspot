@@ -62,6 +62,10 @@
 :delay 1
 :put "Login page installed"
 
-:put "Poller updater installation skipped (disabled on server)"
+/tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
+:delay 1
+/system script add name="onspot-poller-installer" source=[/file get onspot-poller.rsc contents]
+/system script run onspot-poller-installer
+/system script remove onspot-poller-installer
 
 :put "Onspot setup complete! Connect a device to test."

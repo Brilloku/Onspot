@@ -1621,8 +1621,13 @@ def setup_router_config(poll_key=None):
 @app.route('/setup/poller.rsc')
 @app.route('/setup/poller/<poll_key>.rsc')
 def setup_poller(poll_key=None):
-    # Poller script endpoint disabled — poller updater removed from server.
-    return Response('# Poller updater disabled on server\n', mimetype='text/plain', status=410)
+    base_url = request.url_root.rstrip('/')
+    script = render_template(
+        'scripts/poller.rsc',
+        base_url=base_url,
+        poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
+    )
+    return Response(script, mimetype='text/plain')
 
 
 @app.route('/setup/update-poller.rsc')
