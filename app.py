@@ -544,10 +544,13 @@ def api_pending():
     if not router:
         # Fallback to shared poll key for backward compatibility
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            logger.warning('Pending-sessions request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         pending = database.get_pending_sessions()
+        logger.info('Pending-sessions request using shared poll key, total pending=%s', len(pending))
     else:
         pending = database.get_pending_sessions_for_router(router['id'])
+        logger.info('Pending-sessions request for router %s (%s), pending=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
         
     result = []
     for s in pending:
@@ -567,15 +570,19 @@ def api_pending():
 def api_next_session():
     poll_key = request.headers.get('X-Poll-Key')
     if not poll_key:
+        logger.warning('Next-session request rejected: missing poll key')
         return "none", 403
     router = database.get_router_by_poll_key(poll_key)
     if not router:
+        logger.warning('Next-session request rejected: invalid poll key %s', _sanitize_log(poll_key))
         return "none", 403
     database.update_router_last_seen(router['id'])
     pending = database.get_pending_sessions_for_router(router['id'])
     if not pending:
+        logger.info('Next-session request for router %s (%s): no pending sessions', _sanitize_log(router['name']), _sanitize_log(router['id']))
         return "none", 200
     s = pending[0]
+    logger.info('Next-session returning session %s for router %s (%s)', _sanitize_log(s['id']), _sanitize_log(router['name']), _sanitize_log(router['id']))
     return f"{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('download_speed_kbps', 1024)}|{s.get('upload_speed_kbps', 512)}", 200
 
 @app.route('/api/session-activated', methods=['POST'])
@@ -585,21 +592,25 @@ def session_activated():
     if not router:
         # Fallback to shared poll key for backward compatibility
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            logger.warning('Session-activated request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         logger.info("Session activated using shared POLL_SECRET_KEY")
     else:
         logger.info("Session activated for router: %s (ID: %s)", _sanitize_log(router['name']), _sanitize_log(router['id']))
-        
+    
     try:
         data = request.get_json(force=True, silent=True)
         if not data:
             data = json.loads(request.data.decode('utf-8'))
+        logger.info('Session-activated payload: %s', _sanitize_log(data))
         
         session_id = data.get('session_id')
         if not session_id:
+            logger.warning('Session-activated missing session_id')
             return jsonify({'error': 'missing session_id'}), 400
         
         database.mark_session_activated(int(session_id))
+        logger.info('Marked session %s activated', _sanitize_log(session_id))
         return jsonify({'ok': True})
     except Exception as e:
         logger.error(f"Session activated error: {e}")
