@@ -461,6 +461,60 @@ def get_pending_sessions():
     conn.close()
     return sessions
 
+
+def get_pending_session_by_mac(mac, router_id=None):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    if router_id:
+        cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND mac_address = %s AND router_id = %s", (mac, router_id))
+    else:
+        cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND mac_address = %s", (mac,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+
+def get_active_session_by_mac(mac, router_id=None):
+    """Return an active session for the given MAC (and optional router).
+    Active means status='active' and expires_at > NOW().
+    """
+    if not mac:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    if router_id:
+        cursor.execute("SELECT * FROM sessions WHERE mac_address = %s AND status = 'active' AND expires_at > NOW() AND (router_id = %s OR router_id IS NULL) LIMIT 1", (mac, router_id))
+    else:
+        cursor.execute("SELECT * FROM sessions WHERE mac_address = %s AND status = 'active' AND expires_at > NOW() LIMIT 1", (mac,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+
+def pending_recent_exists(mac, router_id=None, minutes=2):
+    """Return True if a pending session for `mac` (and optional router)
+    was created within the last `minutes` minutes. This prevents creating
+    many duplicate pending re-provision requests on flapping connections.
+    """
+    if not mac:
+        return False
+    cutoff = datetime.now() - timedelta(minutes=minutes)
+    conn = get_db()
+    cursor = conn.cursor()
+    if router_id:
+        cursor.execute(
+            "SELECT 1 FROM sessions WHERE status = 'pending' AND mac_address = %s AND router_id = %s AND created_at > %s LIMIT 1",
+            (mac, router_id, cutoff)
+        )
+    else:
+        cursor.execute(
+            "SELECT 1 FROM sessions WHERE status = 'pending' AND mac_address = %s AND created_at > %s LIMIT 1",
+            (mac, cutoff)
+        )
+    exists = cursor.fetchone() is not None
+    conn.close()
+    return exists
+
 def mark_session_activated(session_id):
     conn = get_db()
     cursor = conn.cursor()
