@@ -13,6 +13,7 @@ def test_poller_template_installs_auto_updater_scheduler():
     assert 'onspot-poller-updater' in template_contents
     assert 'update-poller' in template_contents
     assert 'setup/update-poller.rsc' in template_contents
+    assert '/system script run poller' in template_contents
 
 
 def test_update_poller_script_contains_version_check_and_backup_logic():

@@ -90,5 +90,5 @@
     } on-error={ :log error "Onspot: Polling error" }
 }
 /system scheduler remove [find name="onspot-poller"]
-/system scheduler add name="onspot-poller" interval=10m on-event="poller" policy=read,write,policy,test,password,sensitive
+/system scheduler add name="onspot-poller" interval=10m on-event="/system script run poller" policy=read,write,policy,test,password,sensitive
 :put "Poller installed and scheduled"
