@@ -552,7 +552,7 @@ def pay_cancel():
 
 @app.route('/api/pending-sessions')
 def api_pending():
-    poll_key = request.headers.get('X-Poll-Key')
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
         # Fallback to shared poll key for backward compatibility
@@ -588,7 +588,7 @@ def api_pending():
 
 @app.route('/api/next-session')
 def api_next_session():
-    poll_key = request.headers.get('X-Poll-Key')
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     if not poll_key:
         logger.warning('Next-session request rejected: missing poll key')
         return "none", 403
@@ -607,7 +607,7 @@ def api_next_session():
 
 @app.route('/api/session-activated', methods=['POST'])
 def session_activated():
-    poll_key = request.headers.get('X-Poll-Key')
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
         # Fallback to shared poll key for backward compatibility

@@ -7,7 +7,7 @@
 
 :do {
     # Fetch a simple line-oriented payload (one session per line) for RouterOS v6 compatibility
-    :local response [/tool fetch url=($appUrl . "/api/pending-sessions?format=lines") http-header-field=("X-Poll-Key: " . $pollKey) as-value output=user]
+    :local response [/tool fetch url=($appUrl . "/api/pending-sessions?format=lines&key=" . $pollKey) as-value output=user]
     :if ($response->"status" = "finished") do={
         :local raw ($response->"data")
         :if ([:len $raw] = 0) do={
@@ -55,7 +55,7 @@
 
             :if ($activated) do={
                 :local postData ("{\"session_id\": " . $sid . "}")
-                /tool fetch url=($appUrl . "/api/session-activated") http-method=post http-header-field=("X-Poll-Key: " . $pollKey) http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
+                /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
             } else={
                 :log error ("Onspot: Skipping session activation for " . $mac . " because hotspot user creation failed")
             }
