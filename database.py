@@ -552,16 +552,16 @@ def pending_recent_exists(mac, router_id=None, minutes=2):
 def mark_session_activated(session_id):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT duration_minutes FROM sessions WHERE id = %s", (session_id,))
+    cursor.execute("SELECT status, duration_minutes FROM sessions WHERE id = %s", (session_id,))
     row = cursor.fetchone()
-    if row:
-        duration = row[0]
+    if row and row[0] == 'pending':
+        duration = row[1]
         now = datetime.now()
         expires = now + timedelta(minutes=duration)
         cursor.execute('''
             UPDATE sessions 
             SET status = 'active', activated_at = %s, expires_at = %s
-            WHERE id = %s
+            WHERE id = %s AND status = 'pending'
         ''', (now, expires, session_id))
         conn.commit()
     conn.close()
@@ -599,7 +599,10 @@ def get_router_by_id(router_id):
 def get_pending_sessions_for_router(router_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute("SELECT * FROM sessions WHERE status = 'pending' AND (router_id = %s OR router_id IS NULL)", (router_id,))
+    cursor.execute(
+        "SELECT * FROM sessions WHERE status = 'pending' AND (router_id = %s OR router_id IS NULL)",
+        (router_id,)
+    )
     sessions = cursor.fetchall()
     conn.close()
     return sessions
@@ -620,6 +623,7 @@ def get_reactivatable_sessions_for_router(router_id):
     sessions = cursor.fetchall()
     conn.close()
     return sessions
+
 
 def create_router(name, location, poll_key):
     conn = get_db()
