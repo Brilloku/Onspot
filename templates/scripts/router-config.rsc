@@ -58,14 +58,37 @@
 :do { /file remove [find name="hotspot/login.html"] } on-error={}
 :do { /file remove [find name="onspot-setup.rsc"] } on-error={}
 
-/tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" dst-path=hotspot/login.html
+:tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" dst-path=hotspot/login.html
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller-installer.rsc
+# Fetch poller script as a file, sanitize CR characters, then create system script
+:tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
 :delay 1
-/import file=onspot-poller-installer.rsc
-:delay 1
-/file remove onspot-poller-installer.rsc
+:local txt [/file get onspot-poller.rsc contents]
+# Remove any CR (\r) characters that can break script creation
+:if ([:find $txt "\r"] != -1) do={
+    :local clean ""
+    :while ([:find $txt "\r"] != -1) do={
+        :local p [:find $txt "\r"]
+        :set clean ($clean . [:pick $txt 0 $p])
+        :set txt [:pick $txt ($p + 1) [:len $txt]]
+    }
+    :set txt ($clean . $txt)
+}
+
+# Remove old script if present
+:do { /system script remove [find name="onspot-poller"] } on-error={}
+
+# Create system script from the fetched file contents
+:do {
+    /system script add name=onspot-poller source=$txt
+} on-error={ :put "Failed to create onspot-poller script" }
+
+# Add scheduler to run the script
+:do { /system scheduler remove [find name="onspot-poller"] } on-error={}
+/system scheduler add name=onspot-poller interval=10s on-event="/system script run onspot-poller"
+
+:file remove onspot-poller.rsc
 
 :put "Onspot setup complete! Connect a device to test."
