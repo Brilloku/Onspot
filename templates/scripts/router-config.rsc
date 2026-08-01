@@ -63,9 +63,20 @@
 :put "Login page installed"
 
 # Fetch poller script as a file, sanitize CR characters, then create system script
-:tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
+:put "Fetching Onspot poller script..."
+:do {
+    :tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc timeout=10
+} on-error={
+    :put "ERROR: Failed to fetch poller script"
+    :error "fetch-poller-failed"
+}
 :delay 1
-:local txt [/file get onspot-poller.rsc contents]
+:do {
+    :local txt [/file get onspot-poller.rsc contents]
+} on-error={
+    :put "ERROR: onspot-poller.rsc not found or unreadable"
+    :error "read-poller-failed"
+}
 # Remove any CR (\r) characters that can break script creation
 :if ([:find $txt "\r"] != -1) do={
     :local clean ""
@@ -83,7 +94,9 @@
 # Create system script from the fetched file contents
 :do {
     /system script add name=onspot-poller source=$txt
-} on-error={ :put "Failed to create onspot-poller script" }
+} on-error={ :put "ERROR: Failed to create onspot-poller script"; :error "script-add-failed" }
+
+:put "Onspot poller installed"
 
 # Add scheduler to run the script
 :do { /system scheduler remove [find name="onspot-poller"] } on-error={}
