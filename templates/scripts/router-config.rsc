@@ -62,10 +62,10 @@
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
+/tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller-installer.rsc
 :delay 1
-/system script add name="onspot-poller-installer" source=[/file get onspot-poller.rsc contents]
-/system script run onspot-poller-installer
-/system script remove onspot-poller-installer
+/import file=onspot-poller-installer.rsc
+:delay 1
+/file remove onspot-poller-installer.rsc
 
 :put "Onspot setup complete! Connect a device to test."
