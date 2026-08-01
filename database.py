@@ -36,27 +36,29 @@ TIER_ORDER = ['starter', 'growth', 'pro']
 _db_pool = None
 
 def init_pool():
-    global _db_pool
-    if _db_pool is None:
-        _db_pool = pool.ThreadedConnectionPool(1, 20, Config.DATABASE_URL)
-
-class PooledConnection:
-    def __init__(self, p):
-        self._pool = p
-        self._conn = p.getconn()
-
-    def __getattr__(self, name):
-        return getattr(self._conn, name)
-
-    def close(self):
-        try:
-            self._pool.putconn(self._conn)
-        except Exception:
-            pass
+    # Keep init_pool for backward compatibility, but don't eagerly create
+    # pooled connections at import time. Using persistent pooled SSL
+    # connections across process/worker boundaries can cause TLS errors
+    # ("decryption failed or bad record mac") when the server or network
+    # closes or re-negotiates sessions. We prefer to open short-lived
+    # connections for each operation which avoids reusing a stale SSL
+    # session.
+    return
 
 def get_db():
-    init_pool()
-    return PooledConnection(_db_pool)
+    """Return a fresh DB connection. Use a short-lived SSL connection to
+    avoid stale/duplicated TLS state which can surface as "bad record
+    mac" errors when connections are reused across threads/processes.
+    """
+    # psycopg2 accepts a DSN string; pass sslmode='require' to ensure TLS
+    # when the server supports it. If the environment-provided URL already
+    # includes sslmode, psycopg2 will respect that.
+    try:
+        # Connect with a small timeout to avoid blocking long-running jobs.
+        return psycopg2.connect(dsn=Config.DATABASE_URL, connect_timeout=10, sslmode='require')
+    except Exception:
+        # On failure, re-raise so callers can handle/log operational errors.
+        raise
 
 def init_db():
     conn = get_db()
