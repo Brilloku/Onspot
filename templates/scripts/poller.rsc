@@ -66,13 +66,16 @@
                             :log warning "Onspot: Recreated missing hotspot profile"
                         }
                     }
-                    :local quotedMac ("\"" . $mac . "\"")
-                    :local quotedLimitUptime ("\"" . $durStr . "m\"")
-                    :local quotedRateLimit ("\"" . $downStr . "k/" . $upStr . "k\"")
-                    /ip hotspot user add name=$quotedMac mac-address=$quotedMac limit-uptime=$quotedLimitUptime rate-limit=$quotedRateLimit profile=$profileName comment="onspot-session"
+                    :local limitUptime ($durStr . "m")
+                    :local rateLimit ($downStr . "k/" . $upStr . "k")
+                    :local quotedName ("\"" . $mac . "\"")
+                    :log info ("Onspot: Direct add user name=" . $quotedName . " mac=" . $mac . " uptime=" . $limitUptime . " rate=" . $rateLimit . " profile=" . $profileName)
+                    :do {
+                        /ip hotspot user add name=$quotedName mac-address=$mac limit-uptime=$limitUptime rate-limit=$rateLimit profile=$profileName comment="onspot-session"
+                    } on-error={ :log error ("Onspot: Hotspot user add failed for " . $mac . " error=" . $error) }
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
-                        /ip hotspot ip-binding add mac-address=$quotedMac type=bypassed comment="onspot-trusted";
+                        /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
                         :log info ("Onspot: Trusted device bypassed " . $mac);
                     } else={
                         :log info ("Onspot: User added " . $mac);
