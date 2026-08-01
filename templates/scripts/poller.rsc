@@ -67,8 +67,7 @@
                             :log warning "Onspot: Recreated missing hotspot profile"
                         }
                     }
-                    :local addCmd ("/ip hotspot user add name=\"" . $mac . "\" mac-address=\"" . $mac . "\" limit-uptime=\"" . $limitUptime . "\" rate-limit=\"" . $rateLimit . "\" profile=\"" . $profileName . "\" comment=\"onspot-session\"");
-                    :execute $addCmd;
+                    /ip hotspot user add name=$mac mac-address=$mac limit-uptime=$limitUptime rate-limit=$rateLimit profile=$profileName comment="onspot-session"
                     :local isTd [:find $user "os_td_"];
                     :if ($isTd = 0) do={
                         /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-trusted";
