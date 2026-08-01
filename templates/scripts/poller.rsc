@@ -64,6 +64,8 @@
         :do {
             /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
             :set activated true
+            :do { /ip hotspot host remove [find mac-address=$mac] } on-error={}
+            :do { /ip hotspot active remove [find mac-address=$mac] } on-error={}
         } on-error={
             :log error ("Onspot: Failed to add hotspot user for " . $mac)
         }
