@@ -57,16 +57,11 @@
 :do { /file remove [find type="file"] } on-error={ :put "No previous files found, skipping cleanup" }
 :do { /file remove [find name="hotspot/login.html"] } on-error={}
 :do { /file remove [find name="onspot-setup.rsc"] } on-error={}
-:do { /file remove [find name="onspot-poller.rsc"] } on-error={}
 
 /tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" dst-path=hotspot/login.html
 :delay 1
 :put "Login page installed"
 
-/tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
-:delay 1
-/import file-name=onspot-poller.rsc
-:delay 1
-/file remove [find name=onspot-poller.rsc]
+:put "Poller updater installation skipped (disabled on server)"
 
 :put "Onspot setup complete! Connect a device to test."
