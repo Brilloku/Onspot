@@ -65,7 +65,7 @@
 # Fetch poller script as a file, sanitize CR characters, then create system script
 :put "Fetching Onspot poller script..."
 :do {
-    :tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc timeout=10
+    :tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
 } on-error={
     :put "ERROR: Failed to fetch poller script"
     :error "fetch-poller-failed"
