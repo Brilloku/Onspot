@@ -603,6 +603,31 @@ def api_expired_sessions():
         
     return jsonify(expired)
 
+@app.route('/api/session-updates')
+def api_session_updates():
+    """Combined pending+expired feed for the router poller, in one request.
+    Each line is prefixed P| (activate) or E| (remove) so a single HTTPS
+    round-trip per cycle covers both, instead of two separate fetches --
+    meaningfully cheaper on low-power router CPUs doing TLS every cycle."""
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        return "none", 403
+
+    database.update_router_last_seen(router['id'])
+    pending = database.get_pending_sessions_for_router(router['id'])
+    expired = database.get_recently_expired_sessions(router['id'])
+
+    lines = []
+    for s in pending:
+        lines.append(f"P|{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}|{s.get('download_speed_kbps','')}|{s.get('upload_speed_kbps','')}")
+    for s in expired:
+        lines.append(f"E|{s['mac_address']}")
+
+    if not lines:
+        return "none", 200
+    return Response("\n".join(lines) + "\n", mimetype='text/plain')
+
 @app.route('/api/next-session')
 def api_next_session():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
