@@ -1663,6 +1663,16 @@ def setup_router_config(poll_key=None):
     )
     return Response(script, mimetype='text/plain')
 
+@app.route('/setup/poller-stub/<poll_key>.rsc')
+def setup_poller_stub(poll_key=None):
+    base_url = request.url_root.rstrip('/')
+    script = render_template(
+        'scripts/poller-stub.rsc',
+        base_url=base_url,
+        poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
+    )
+    return Response(script, mimetype='text/plain')
+
 
 @app.route('/setup/poller.rsc')
 @app.route('/setup/poller/<poll_key>.rsc')
