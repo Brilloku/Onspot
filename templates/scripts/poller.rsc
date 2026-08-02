@@ -58,23 +58,34 @@
 
         :local activated false
         :log info ("Onspot: Activating user " . $user . " for " . $mac)
-        :do {
-            /ip hotspot user remove [find name=$user]
-        } on-error={}
+
+        # Keep a hotspot-user record for accounting/reporting (with expiry),
+        # but this alone does NOT authenticate the device.
+        :do { /ip hotspot user remove [find name=$user] } on-error={}
         :do {
             /ip hotspot user add name=$user mac-address=$mac limit-uptime=($dur . "m") comment="onspot-session"
+        } on-error={
+            :log error ("Onspot: Failed to add hotspot user record for " . $mac)
+        }
+
+        # This is what actually grants access: an ip-binding bypass, same
+        # mechanism used for trusted devices. Without this the device stays
+        # stuck in Hosts even though a matching hotspot user exists.
+        :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
+        :do {
+            /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-session"
             :set activated true
             :do { /ip hotspot host remove [find mac-address=$mac] } on-error={}
             :do { /ip hotspot active remove [find mac-address=$mac] } on-error={}
         } on-error={
-            :log error ("Onspot: Failed to add hotspot user for " . $mac)
+            :log error ("Onspot: Failed to add ip-binding for " . $mac)
         }
 
         :if ($activated) do={
             :local postData ("{\"session_id\": " . $sid . "}")
             /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
         } else={
-            :log error ("Onspot: Skipping session activation for " . $mac . " because hotspot user creation failed")
+            :log error ("Onspot: Skipping session activation for " . $mac . " because ip-binding creation failed")
         }
     }
 
@@ -98,6 +109,7 @@
             :if ([:len $expMac] > 0) do={
                 :log info ("Onspot: Removing expired session for " . $expMac)
                 :do { /ip hotspot user remove [find name=$expMac] } on-error={}
+                :do { /ip hotspot ip-binding remove [find mac-address=$expMac] } on-error={}
                 :do { /ip hotspot active remove [find mac-address=$expMac] } on-error={}
                 :do { /ip hotspot host remove [find mac-address=$expMac] } on-error={}
             }
