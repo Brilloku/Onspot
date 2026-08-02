@@ -10,7 +10,7 @@
     # Fetch pending sessions to a temp file (dst-path is more reliable than as-value on v6)
     :local fetchUrl ($appUrl . "/api/pending-sessions?format=lines&key=" . $pollKey)
     :log info ("Onspot: Fetching pending sessions from " . $fetchUrl)
-    /tool fetch url=$fetchUrl dst-path=onspot-pending.txt
+    /tool fetch url=$fetchUrl mode=https dst-path=onspot-pending.txt
 
     # Read the file contents
     :local raw [/file get onspot-pending.txt contents]
@@ -22,27 +22,27 @@
     :local rest $raw
     :while ([:len $rest] > 0) do={
         :local npos [:find $rest "\n"]
-        :if ($npos = -1) do={ :set npos [:len $rest] }
+        :if ([:typeof $npos] = "nil") do={ :set npos [:len $rest] }
         :local line [:pick $rest 0 $npos]
         :set rest [:pick $rest ($npos + 1) [:len $rest]]
         :if ([:len $line] = 0) do={ :continue }
 
         # parse id|mac|user|duration|plan
         :local p1 [:find $line "|"]
-        :if ($p1 = -1) do={ :continue }
+        :if ([:typeof $p1] = "nil") do={ :continue }
         :local sid [:pick $line 0 $p1]
         :local tail [:pick $line ($p1 + 1) [:len $line]]
         :local p2 [:find $tail "|"]
-        :if ($p2 = -1) do={ :continue }
+        :if ([:typeof $p2] = "nil") do={ :continue }
         :local mac [:pick $tail 0 $p2]
         :set tail [:pick $tail ($p2 + 1) [:len $tail]]
         :local p3 [:find $tail "|"]
-        :if ($p3 = -1) do={ :continue }
+        :if ([:typeof $p3] = "nil") do={ :continue }
         :local user [:pick $tail 0 $p3]
         :set tail [:pick $tail ($p3 + 1) [:len $tail]]
         :local p4 [:find $tail "|"]
         :local dur
-        :if ($p4 = -1) do={
+        :if ([:typeof $p4] = "nil") do={
             :set dur $tail
             :set tail ""
         } else={
@@ -52,7 +52,7 @@
         # remaining tail is: plan|download_kbps|upload_kbps
         :local p5 [:find $tail "|"]
         :local planName
-        :if ($p5 = -1) do={
+        :if ([:typeof $p5] = "nil") do={
             :set planName $tail
             :set tail ""
         } else={
@@ -62,7 +62,7 @@
         :local p6 [:find $tail "|"]
         :local downKbps
         :local upKbps
-        :if ($p6 = -1) do={
+        :if ([:typeof $p6] = "nil") do={
             :set downKbps $tail
             :set upKbps ""
         } else={
@@ -124,7 +124,7 @@
 
         :if ($activated) do={
             :local postData ("{\"session_id\": " . $sid . "}")
-            /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
+            /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) mode=https http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
         } else={
             :log error ("Onspot: Skipping session activation for " . $mac . " because ip-binding creation failed")
         }
@@ -139,7 +139,7 @@
 # must never prevent already-expired sessions from being cleaned up.
 :do {
     :local fetchExpUrl ($appUrl . "/api/expired-sessions?format=lines&key=" . $pollKey)
-    /tool fetch url=$fetchExpUrl dst-path=onspot-expired.txt
+    /tool fetch url=$fetchExpUrl mode=https dst-path=onspot-expired.txt
 
     :local rawExp [/file get onspot-expired.txt contents]
     :file remove onspot-expired.txt
@@ -150,7 +150,7 @@
         :local restExp $rawExp
         :while ([:len $restExp] > 0) do={
             :local npos [:find $restExp "\n"]
-            :if ($npos = -1) do={ :set npos [:len $restExp] }
+            :if ([:typeof $npos] = "nil") do={ :set npos [:len $restExp] }
             :local expMac [:pick $restExp 0 $npos]
             :set restExp [:pick $restExp ($npos + 1) [:len $restExp]]
             :if ([:len $expMac] > 0) do={

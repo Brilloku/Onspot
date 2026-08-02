@@ -58,14 +58,14 @@
 :do { /file remove [find name="hotspot/login.html"] } on-error={}
 :do { /file remove [find name="onspot-setup.rsc"] } on-error={}
 
-:tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" dst-path=hotspot/login.html
+/tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" mode=https dst-path=hotspot/login.html
 :delay 1
 :put "Login page installed"
 
 # Fetch poller script as a file, sanitize CR characters, then create system script
 :put "Fetching Onspot poller script..."
 :do {
-    :tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" dst-path=onspot-poller.rsc
+    /tool fetch url="{{ base_url }}/setup/poller/{{ poll_key }}.rsc" mode=https dst-path=onspot-poller.rsc
 } on-error={
     :put "ERROR: Failed to fetch poller script"
     :error "fetch-poller-failed"
@@ -87,6 +87,14 @@
         :set txt [:pick $txt ($p + 1) [:len $txt]]
     }
     :set txt ($clean . $txt)
+}
+
+# Guard against silently installing an empty script if the fetch above
+# "succeeded" at the RouterOS level but returned no usable content
+# (e.g. wrong protocol mode, redirect, or an error page instead of the script).
+:if ([:len $txt] = 0) do={
+    :put "ERROR: Fetched poller script is empty -- aborting install"
+    :error "empty-poller-content"
 }
 
 # Remove old script if present
