@@ -3,7 +3,7 @@
 :local pollKey "{{ poll_key }}"
 
 # Download the full poller script
-/tool fetch url="$appUrl/setup/poller-full/$pollKey.rsc" mode=https check-certificate=no dst-path=onspot-full.rsc
+/tool fetch url="$appUrl/setup/poller/$pollKey.rsc" mode=https check-certificate=no dst-path=onspot-full.rsc
 
 :delay 1
 
