@@ -532,7 +532,7 @@ def pending_recent_exists(mac, router_id=None, minutes=2):
     """
     if not mac:
         return False
-    cutoff = datetime.now() - timedelta(minutes=minutes)
+    cutoff = datetime.utcnow() - timedelta(minutes=minutes)
     conn = get_db()
     cursor = conn.cursor()
     if router_id:
@@ -556,7 +556,7 @@ def mark_session_activated(session_id):
     row = cursor.fetchone()
     if row and row[0] == 'pending':
         duration = row[1]
-        now = datetime.now()
+        now = datetime.utcnow()
         expires = now + timedelta(minutes=duration)
         cursor.execute('''
             UPDATE sessions 
@@ -975,7 +975,7 @@ def get_recently_expired_sessions(router_id, hours=2):
     cursor.execute('''
         SELECT mac_address FROM sessions 
         WHERE status = 'expired' 
-        AND router_id = %s
+        AND (router_id = %s OR router_id IS NULL)
         AND expires_at > NOW() - %s * INTERVAL '1 hour'
     ''', (router_id, hours))
     sessions = cursor.fetchall()
