@@ -62,55 +62,30 @@
 :delay 1
 :put "Login page installed"
 
-# Fetch poller script as a file, sanitize CR characters, then create system script
-:put "Fetching Onspot poller script..."
-:do {
-   /tool fetch url="{{ base_url }}/setup/poller-stub/{{ poll_key }}.rsc" mode=https check-certificate=no dst-path=onspot-poller.rsc
-} on-error={
-    :put "ERROR: Failed to fetch poller script"
-    :error "fetch-poller-failed"
-}
-:delay 1
-:local txt ""
-:do {
-    :set txt [/file get onspot-poller.rsc contents]
-} on-error={
-    :put "ERROR: onspot-poller.rsc not found or unreadable"
-    :error "read-poller-failed"
-}
-# Remove any CR (\r) characters that can break script creation
-:if ([:typeof [:find $txt "\r"]] != "nil") do={
-    :local clean ""
-    :while ([:typeof [:find $txt "\r"]] != "nil") do={
-        :local p [:find $txt "\r"]
-        :set clean ($clean . [:pick $txt 0 $p])
-        :set txt [:pick $txt ($p + 1) [:len $txt]]
-    }
-    :set txt ($clean . $txt)
-}
+# Install a tiny stub script (well under RouterOS v6's ~4KB script size
+# limit). The stub itself does almost nothing -- each scheduled run it
+# fetches the current full poller script as a file and /imports it, which
+# executes it directly without ever storing the full ~7-8KB poller body as
+# a /system script source (which v6 truncates/rejects).
+:put "Installing Onspot poller stub..."
 
-# Guard against silently installing an empty script if the fetch above
-# "succeeded" at the RouterOS level but returned no usable content
-# (e.g. wrong protocol mode, redirect, or an error page instead of the script).
-:if ([:len $txt] = 0) do={
-    :put "ERROR: Fetched poller script is empty -- aborting install"
-    :error "empty-poller-content"
-}
+:local stub (":do {\n" \
+    . "    /tool fetch url=\"{{ base_url }}/setup/poller/{{ poll_key }}.rsc\" mode=https dst-path=onspot-full.rsc\n" \
+    . "    /import file-name=onspot-full.rsc\n" \
+    . "    :do { /file remove onspot-full.rsc } on-error={}\n" \
+    . "} on-error={\n" \
+    . "    :log error \"Onspot: Failed to fetch or import poller script\"\n" \
+    . "}\n")
 
-# Remove old script if present
 :do { /system script remove [find name="onspot-poller"] } on-error={}
-
-# Create system script from the fetched file contents
 :do {
-    /system script add name=onspot-poller source=$txt
-} on-error={ :put "ERROR: Failed to create onspot-poller script"; :error "script-add-failed" }
+    /system script add name=onspot-poller source=$stub
+} on-error={ :put "ERROR: Failed to create onspot-poller stub script"; :error "stub-add-failed" }
 
-:put "Onspot poller installed"
+:put "Onspot poller stub installed"
 
-# Add scheduler to run the script
+# Add scheduler to run the stub
 :do { /system scheduler remove [find name="onspot-poller"] } on-error={}
 /system scheduler add name=onspot-poller interval=10s on-event="/system script run onspot-poller"
-
-:file remove onspot-poller.rsc
 
 :put "Onspot setup complete! Connect a device to test."

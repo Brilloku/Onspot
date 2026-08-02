@@ -160,6 +160,11 @@
                 :do { /ip hotspot active remove [find mac-address=$expMac] } on-error={}
                 :do { /ip hotspot host remove [find mac-address=$expMac] } on-error={}
                 :do { /queue simple remove [find name=("onspot-" . $expMac)] } on-error={}
+                :do {
+                    /tool fetch url=($appUrl . "/api/session-cleaned?key=" . $pollKey . "&mac=" . $expMac) mode=https http-method=post keep-result=no
+                } on-error={
+                    :log error ("Onspot: Failed to confirm cleanup for " . $expMac)
+                }
             }
         }
     }

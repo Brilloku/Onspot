@@ -974,13 +974,41 @@ def get_recently_expired_sessions(router_id, hours=2):
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute('''
         SELECT mac_address FROM sessions 
-        WHERE status = 'expired' 
+        WHERE status IN ('active', 'expired')
+        AND expires_at < NOW()
         AND (router_id = %s OR router_id IS NULL)
+        AND router_cleanup_confirmed_at IS NULL
         AND expires_at > NOW() - %s * INTERVAL '1 hour'
     ''', (router_id, hours))
     sessions = cursor.fetchall()
     conn.close()
     return sessions
+
+def mark_session_router_cleaned(mac_address, router_id=None):
+    """Confirm the router has actually removed the hotspot user/ip-binding/
+    queue for this MAC's expired session(s), so it stops being returned by
+    get_recently_expired_sessions. Matches on mac_address (+ router_id when
+    known) rather than a single session_id, since /api/expired-sessions
+    only ever returns bare MAC addresses to the router."""
+    conn = get_db()
+    cursor = conn.cursor()
+    if router_id is not None:
+        cursor.execute('''
+            UPDATE sessions SET router_cleanup_confirmed_at = NOW()
+            WHERE mac_address = %s
+            AND status = 'expired'
+            AND (router_id = %s OR router_id IS NULL)
+            AND router_cleanup_confirmed_at IS NULL
+        ''', (mac_address, router_id))
+    else:
+        cursor.execute('''
+            UPDATE sessions SET router_cleanup_confirmed_at = NOW()
+            WHERE mac_address = %s
+            AND status = 'expired'
+            AND router_cleanup_confirmed_at IS NULL
+        ''', (mac_address,))
+    conn.commit()
+    conn.close()
 
 # --- Admin Dashboard Stats ---
 

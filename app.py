@@ -653,6 +653,31 @@ def session_activated():
         logger.error(f"Session activated error: {e}")
         return jsonify({'error': str(e)}), 400
 
+@app.route('/api/session-cleaned', methods=['POST'])
+def session_cleaned():
+    """Called by the router poller after it has actually removed a MAC's
+    hotspot user / ip-binding / queue for an expired session. Without this,
+    the same expired session keeps showing up in /api/expired-sessions for
+    up to the lookback window, and can end up tearing down a brand-new
+    session for the same MAC if the device buys again in that window."""
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+            logger.warning('Session-cleaned request rejected: invalid poll key %s', _sanitize_log(poll_key))
+            return jsonify({"error": "Forbidden"}), 403
+        router = None
+
+    mac = request.args.get('mac')
+    if not mac:
+        logger.warning('Session-cleaned missing mac')
+        return jsonify({'error': 'missing mac'}), 400
+
+    router_id = router['id'] if router else None
+    database.mark_session_router_cleaned(mac, router_id)
+    logger.info('Marked session(s) for %s as router-cleaned', _sanitize_log(mac))
+    return jsonify({'ok': True})
+
 # --- Portal Voucher Redemption ---
 
 @app.route('/portal/redeem', methods=['POST'])
@@ -1660,16 +1685,6 @@ def setup_router_config(poll_key=None):
         'scripts/router-config.rsc',
         base_url=base_url,
         poll_key=poll_key,
-    )
-    return Response(script, mimetype='text/plain')
-
-@app.route('/setup/poller-stub/<poll_key>.rsc')
-def setup_poller_stub(poll_key=None):
-    base_url = request.url_root.rstrip('/')
-    script = render_template(
-        'scripts/poller-stub.rsc',
-        base_url=base_url,
-        poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
     )
     return Response(script, mimetype='text/plain')
 
