@@ -1546,7 +1546,7 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
               AND v.status = 'unused'
               AND v.expires_at > NOW()
         ''', (reseller_id,))
-        outstanding = cursor.fetchone()[0]
+        outstanding = cursor.fetchone()['count']
 
         if outstanding + quantity > quota:
             raise VoucherError(

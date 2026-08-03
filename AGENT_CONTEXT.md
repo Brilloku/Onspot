@@ -40,11 +40,15 @@ Onspot charges a **flat KES 500 per router per month** (Starter plan) with an **
   - *Business Rules*: Generation cost is deducted from reseller balance instantly at **full plan price** (reseller keeps 100% of revenue). Reseller voucher outstanding limit is a flat quota (default 50, no tier-based quotas). Vouchers expire in 7 to 180 days (default 30).
   - *Tables*: `voucher_batches` and `vouchers` (indexed on batch and status).
   - *Redemption*: accepts `code` and `mac` via `/portal/redeem`. Handled using `SELECT ... FOR UPDATE` row-level locks and protected by an in-memory sliding window rate limiter (max 5 attempts per minute per IP/MAC).
+  - *Gotcha*: `create_voucher_batch()` uses a `RealDictCursor`, so aggregate rows must be read by name (`fetchone()['count']`). Indexing by `[0]` (tuple-style) raises `KeyError(0)`, which surfaced as the confusing "Unexpected error: 0" flash message on voucher generation; fixed Aug 2026.
 - **Trusted Device Whitelist**: Allows bypassing payment screens entirely on specific client devices.
   - *Business Rules*: Platform admin devices bypass payment globally on all routers. Reseller devices bypass payment only on routers owned by that reseller. Checked before captive portal UI initialization.
   - *Tables*: `trusted_devices` (unique index on MAC, owner type, and reseller ID scope).
 - **Database Connection Pooling**: `database.py` uses `psycopg2.pool.ThreadedConnectionPool` (1-20 connections) wrapped in `PooledConnection` to manage connections efficiently across worker threads without incurring per-query connection setup latency.
 - **Reseller Theme & UI System**: Templates (`reseller_base.html`, `reseller_dashboard.html`) adhere strictly to theme CSS custom variables (`var(--card)`, `var(--surface)`, `var(--text)`, `var(--border)`, `var(--primary)`), ensuring accessible contrast ratios in both light and dark modes.
+  - Theme tokens are defined in `static/theme.css` with light values on `:root` and dark overrides under `[data-theme="dark"]`. `reseller_base.html` maps `--background`/`--surface`/`--card`/`--primary` etc. onto those tokens and persists the choice in `localStorage['onspot-theme']`.
+  - The theme is applied by inline JS in `reseller_base.html` (not `static/theme.js`, which is only used by `base.html` for public/admin pages). The saved-theme lookup runs **unconditionally** before the `if (themeToggle)` block so that auth pages (`reseller_login`, `reseller_signup`) — which deliberately omit the sidebar that hosts `#themeToggle` — still render in the user's saved theme. Previously the lookup was nested inside `if (themeToggle)`, so auth pages always fell back to the light/white default; fixed Aug 2026.
+  - The theme toggle icon logic (`updateThemeIcons()`) and the click handler live inside `if (themeToggle)` since the toggle button only exists on non-auth pages.
 
 ## Dependencies & Config
 - **Key Dependencies**: `flask`, `requests`, `gunicorn`, `psycopg2-binary` (PostgreSQL driver), `apscheduler`.

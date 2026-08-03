@@ -833,6 +833,7 @@ def reseller_logout():
 def reseller_onboarding():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
         
     if reseller.get('onboarded'):
@@ -957,6 +958,7 @@ def reseller_onboarding():
 def reseller_dashboard():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
         
     if not reseller.get('onboarded'):
@@ -981,6 +983,7 @@ def reseller_dashboard():
 def reseller_sessions():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     if not reseller.get('onboarded'):
         return redirect(url_for('reseller_onboarding'))
@@ -1002,6 +1005,7 @@ def reseller_sessions():
 def reseller_routers():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     if not reseller.get('onboarded'):
         return redirect(url_for('reseller_onboarding'))
@@ -1036,6 +1040,7 @@ def reseller_payout_request():
 
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
 
     if amount < 500:
@@ -1056,6 +1061,7 @@ def reseller_payout_request():
 def reseller_packages():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     plans = database.get_reseller_plans(reseller['id'])
     return render_template('reseller_packages.html', reseller=reseller, plans=plans)
@@ -1251,6 +1257,7 @@ def reseller_setup_command(router_id):
 def reseller_vouchers():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     batches = database.get_voucher_batches(reseller['id'])
     quota = database.get_voucher_quota(reseller['id'])
@@ -1294,6 +1301,7 @@ def reseller_vouchers_generate():
 def reseller_voucher_detail(batch_id):
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     batch, vouchers = database.get_voucher_batch_detail(batch_id, reseller['id'])
     if not batch:
@@ -1321,6 +1329,7 @@ def reseller_voucher_void(voucher_id):
 def reseller_trusted_devices():
     reseller = database.get_reseller_by_id(session['reseller_id'])
     if not reseller:
+        session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     devices = database.get_trusted_devices('reseller', reseller['id'])
     return render_template('reseller_trusted_devices.html', reseller=reseller, devices=devices)

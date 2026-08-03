@@ -723,14 +723,18 @@
 
 <script>
 (function() {
-    // --- Theme toggle (light/dark with localStorage persistence) ---
+    // --- Theme (light/dark with localStorage persistence) ---
     const themeToggle = document.getElementById('themeToggle');
     const html = document.documentElement;
+
+    const saved = localStorage.getItem('onspot-theme');
+    if (saved === 'dark') {
+        html.setAttribute('data-theme', 'dark');
+    } else if (saved === 'light') {
+        html.removeAttribute('data-theme');
+    }
+
     if (themeToggle) {
-        const saved = localStorage.getItem('onspot-theme');
-        if (saved) {
-            html.setAttribute('data-theme', saved);
-        }
         function updateThemeIcons() {
             const isDark = html.getAttribute('data-theme') === 'dark';
             const moonIcon = themeToggle.querySelector('.icon-moon');
@@ -746,7 +750,11 @@
         themeToggle.addEventListener('click', function() {
             const current = html.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
             const next = current === 'dark' ? 'light' : 'dark';
-            html.setAttribute('data-theme', next);
+            if (next === 'dark') {
+                html.setAttribute('data-theme', 'dark');
+            } else {
+                html.removeAttribute('data-theme');
+            }
             localStorage.setItem('onspot-theme', next);
             updateThemeIcons();
         });
