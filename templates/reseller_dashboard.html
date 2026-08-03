@@ -25,6 +25,8 @@
     .activity-table th { text-align:left; padding:.8rem 1.2rem; color:var(--text-secondary); background:var(--surface); font-size:.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; border-bottom:1px solid var(--border); }
     .activity-table td { padding:.9rem 1.2rem; border-top:1px solid var(--border); color:var(--text-secondary); }
     .activity-table td:first-child { color:var(--text); font-weight:600; }
+    .transactions-scroll { max-height:26rem; overflow-y:auto; overflow-x:auto; }
+    .transactions-scroll thead th { position:sticky; top:0; z-index:1; }
     .status { display:inline-flex; padding:.22rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; }
     .status-success { background:rgba(34,197,94,.12); color:var(--success); border:1px solid rgba(34,197,94,.3); }
     .status-pending { background:rgba(250,204,21,.15); color:var(--warning); border:1px solid rgba(250,204,21,.3); }
@@ -42,11 +44,18 @@
     .upgrade-banner { margin-top:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.1rem 1.25rem; background:var(--primary-light); border:1px solid var(--border); border-radius:14px; }
     .upgrade-banner h2 { font-size:.92rem; color:var(--text); font-weight:700; }
     .upgrade-banner p { margin-top:.25rem; color:var(--text-secondary); font-size:.78rem; }
-    .payout-form { padding:1.2rem; display:grid; grid-template-columns:1fr 1fr auto; gap:.8rem; align-items:end; }
-    .form-group label { display:block; font-size:.75rem; font-weight:600; color:var(--text-secondary); margin-bottom:.35rem; }
-    .form-group input { width:100%; padding:.6rem .8rem; border-radius:var(--radius-md); border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; }
-    .form-group input:focus { border-color:var(--primary); outline:none; box-shadow:0 0 0 3px var(--primary-light); }
-    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; }.payout-form { grid-template-columns:1fr; } }
+    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; z-index:300; padding:1rem; }
+    .modal-overlay.open { display:flex; }
+    .modal { background:var(--card); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); width:100%; max-width:420px; padding:1.5rem; }
+    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; }
+    .modal-title { font-size:1.05rem; font-weight:700; color:var(--text); }
+    .modal-close { background:none; border:none; color:var(--text-secondary); font-size:1.25rem; cursor:pointer; line-height:1; }
+    .modal-close:hover { color:var(--text); }
+    .modal .form-group label { display:block; font-size:.75rem; font-weight:600; color:var(--text-secondary); margin-bottom:.35rem; }
+    .modal .form-group input { width:100%; padding:.6rem .8rem; border-radius:var(--radius-md); border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; }
+    .modal .form-group input:focus { border-color:var(--primary); outline:none; box-shadow:0 0 0 3px var(--primary-light); }
+    .modal .btn { width:100%; margin-top:.5rem; }
+    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; } }
     @media (max-width:560px) { .dashboard-hero { flex-direction:column; }.metric-grid { grid-template-columns:1fr 1fr; gap:.7rem; }.metric { padding:.85rem; }.metric-value { font-size:1.15rem; }.activity-table th:nth-child(3),.activity-table td:nth-child(3) { display:none; }.upgrade-banner { align-items:flex-start; flex-direction:column; } }
 </style>
 {% endblock %}
@@ -71,7 +80,7 @@
 <section class="dashboard-grid">
     <article class="panel">
         <div class="panel-head"><h2 class="panel-title">Recent transactions</h2><a class="panel-link" href="{{ url_for('reseller_vouchers') }}">Manage vouchers</a></div>
-        <div style="overflow-x:auto;"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
+        <div class="{% if transactions %}transactions-scroll{% endif %}"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
             {% for tx in transactions %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
             {% else %}<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
         </tbody></table></div>
@@ -84,9 +93,54 @@
             <a class="quick-action" href="{{ url_for('reseller_vouchers') }}"><i class="ti ti-ticket"></i><div><strong>Generate vouchers</strong><span>Create a prepaid voucher batch</span></div></a>
             <a class="quick-action" href="{{ url_for('reseller_trusted_devices') }}"><i class="ti ti-shield-check"></i><div><strong>Trusted devices</strong><span>Manage payment bypass devices</span></div></a>
         </div>
-        <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><a href="#payout" class="btn btn-outline">Request payout</a></div>
+        <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><button type="button" class="btn btn-outline" id="payoutBtn">Request payout</button></div>
     </aside>
 </section>
 
-<section id="payout" class="panel" style="margin-top:1.25rem;"><div class="panel-head"><h2 class="panel-title">Request M-Pesa payout</h2></div><form action="{{ url_for('reseller_payout_request') }}" method="POST" class="payout-form"><div class="form-group" style="margin:0;"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div><div class="form-group" style="margin:0;"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div><button class="btn btn-brand" type="submit">Request payout</button></form></section>
+<div class="modal-overlay" id="payoutModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="payoutModalTitle">
+        <div class="modal-head">
+            <h2 class="modal-title" id="payoutModalTitle">Request M-Pesa payout</h2>
+            <button type="button" class="modal-close" id="payoutModalClose" aria-label="Close"><i class="ti ti-x"></i></button>
+        </div>
+        <form action="{{ url_for('reseller_payout_request') }}" method="POST">
+            <div class="form-group"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div>
+            <div class="form-group"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div>
+            <button class="btn btn-brand" type="submit">Request payout</button>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    const modal = document.getElementById('payoutModal');
+    const openBtn = document.getElementById('payoutBtn');
+    const closeBtn = document.getElementById('payoutModalClose');
+
+    function openModal() {
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        const amount = document.getElementById('amount');
+        if (amount) amount.focus();
+    }
+
+    function closeModal() {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+    }
+
+    if (openBtn) openBtn.addEventListener('click', openModal);
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    });
+})();
+</script>
 {% endblock %}
