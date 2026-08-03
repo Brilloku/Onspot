@@ -5,7 +5,7 @@ import os
 import uuid
 import requests
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from functools import wraps
 from config import Config
@@ -58,6 +58,23 @@ def _sanitize_log(value: object) -> str:
     Prevents log injection / log forging attacks (CWE-117).
     """
     return str(value).replace('\r', ' ').replace('\n', ' ')
+
+# --- Nairobi timezone (UTC+3) converter for templates ---
+_NAIROBI_OFFSET = timedelta(hours=3)
+
+@app.template_filter('nairobi')
+def nairobi_time(value, fmt="%Y-%m-%d %H:%M:%S"):
+    """Convert a UTC datetime/string to Nairobi local time (UTC+3)."""
+    if value is None:
+        return ''
+    if isinstance(value, str):
+        try:
+            value = datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return value
+    if isinstance(value, datetime):
+        return (value + _NAIROBI_OFFSET).strftime(fmt)
+    return str(value)
 
 # --- Helpers ---
 def require_poll_key(f):
