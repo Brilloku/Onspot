@@ -99,20 +99,24 @@
 
     <!-- Steps Indicator -->
     <div class="steps-indicator">
-        <div class="step-node {% if step == '1' %}active{% elif step in ['2', '2_command', 'installation', 'payment_wait', '3'] %}completed{% endif %}">
+        <div class="step-node {% if step == '1' %}active{% elif step in ['2', 'installation', 'payment_wait', '2_command', '3'] %}completed{% endif %}">
             1
             <div class="step-label">Welcome</div>
         </div>
-        <div class="step-node {% if step in ['2', '2_command'] %}active{% elif step in ['installation', 'payment_wait', '3'] %}completed{% endif %}">
+        <div class="step-node {% if step == '2' %}active{% elif step in ['installation', 'payment_wait', '2_command', '3'] %}completed{% endif %}">
             2
             <div class="step-label">Add Router</div>
         </div>
-        <div class="step-node {% if step in ['installation', 'payment_wait'] %}active{% elif step == '3' %}completed{% endif %}">
+        <div class="step-node {% if step in ['installation', 'payment_wait'] %}active{% elif step in ['2_command', '3'] %}completed{% endif %}">
             3
             <div class="step-label">Install & Pay</div>
         </div>
-        <div class="step-node {% if step == '3' %}active{% endif %}">
+        <div class="step-node {% if step == '2_command' %}active{% elif step == '3' %}completed{% endif %}">
             4
+            <div class="step-label">Setup Router</div>
+        </div>
+        <div class="step-node {% if step == '3' %}active{% endif %}">
+            5
             <div class="step-label">Done</div>
         </div>
     </div>
@@ -160,6 +164,83 @@
                 </div>
             </form>
 
+        <!-- STEP: Installation Choice -->
+        {% elif step == 'installation' %}
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Setup & Installation</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
+                Choose how you want to set up your hotspot. Your first month's subscription is KES 500 — a one-time installation fee of KES 500 is optional if you want us to do it for you.
+            </p>
+
+            <form action="{{ url_for('reseller_onboarding', step='installation') }}" method="POST">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem;">
+                    <label style="cursor: pointer;">
+                        <input type="radio" name="install_type" value="self" style="display: none;" checked onclick="updateTotal(500)">
+                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="self_card">
+                            <h4 style="color: #fff; margin-bottom: 0.5rem;">Self Install</h4>
+                            <p style="font-size: 12px; color: var(--text-secondary);">You handle the configuration yourself using the provided command.</p>
+                            <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 500</div>
+                            <small style="font-size: 10px; color: var(--text-muted);">(1 month sub)</small>
+                        </div>
+                    </label>
+
+                    <label style="cursor: pointer;">
+                        <input type="radio" name="install_type" value="pro" style="display: none;" onclick="updateTotal(1000)">
+                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="pro_card">
+                            <h4 style="color: #fff; margin-bottom: 0.5rem;">Done For You</h4>
+                            <p style="font-size: 12px; color: var(--text-secondary);">We handle device configuration, M-Pesa integration, login portal, and testing.</p>
+                            <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 1,000</div>
+                            <small style="font-size: 10px; color: var(--text-muted);">(500 install + 500 sub)</small>
+                        </div>
+                    </label>
+                </div>
+
+                <div style="background: rgba(29, 158, 117, 0.05); padding: 1rem; border-radius: var(--radius-md); margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 14px; font-weight: 600; color: #fff;">Total to Pay:</span>
+                    <span id="total_display" style="font-size: 18px; font-weight: 700; color: var(--brand-accent);">KES 500</span>
+                </div>
+
+                <div style="display: flex; justify-content: space-between;">
+                    <a href="{{ url_for('reseller_onboarding', step='2') }}" class="btn btn-outline">
+                        <i class="ti ti-arrow-left"></i> Back
+                    </a>
+                    <button type="submit" class="btn btn-brand">
+                        Pay via M-Pesa <i class="ti ti-device-mobile"></i>
+                    </button>
+                </div>
+            </form>
+
+            <script>
+                function updateTotal(amount) {
+                    document.getElementById('total_display').innerText = 'KES ' + amount.toLocaleString();
+                    document.getElementById('self_card').style.borderColor = (amount == 500 ? 'var(--brand)' : 'var(--border)');
+                    document.getElementById('pro_card').style.borderColor = (amount == 1000 ? 'var(--brand)' : 'var(--border)');
+                }
+                updateTotal(500);
+            </script>
+
+        <!-- STEP: Payment Wait -->
+        {% elif step == 'payment_wait' %}
+            <div style="text-align: center; padding: 2rem 0;">
+                <div class="payment-ring" style="width: 64px; height: 64px; margin: 0 auto 1.5rem; background: var(--brand-dark); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--brand-accent); border: 2px solid var(--brand); animation: pulse 2s infinite;">
+                    <i class="ti ti-device-mobile" style="font-size: 32px;"></i>
+                </div>
+                <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Waiting for Payment...</h2>
+                <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
+                    Please check your phone for the M-Pesa prompt and enter your PIN to complete the setup.
+                </p>
+                <div style="display: flex; justify-content: center; gap: 8px; margin-bottom: 2rem;">
+                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; animation-delay: -0.32s;"></div>
+                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; animation-delay: -0.16s;"></div>
+                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both;"></div>
+                </div>
+                <script>
+                    setTimeout(function() {
+                        window.location.reload();
+                    }, 5000);
+                </script>
+                <p style="font-size: 12px; color: var(--text-muted);">Refreshing automatically every 5 seconds...</p>
+            </div>
+
         <!-- STEP 2 Command: Setup script instructions -->
         {% elif step == '2_command' %}
             <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Configure your router: {{ router_info.name }}</h2>
@@ -189,86 +270,9 @@
             </div>
 
             <div style="display: flex; justify-content: flex-end;">
-                <a href="{{ url_for('reseller_onboarding', step='installation') }}" class="btn btn-brand">
-                    Next: Installation Choice <i class="ti ti-arrow-right"></i>
+                <a href="{{ url_for('reseller_onboarding', step='3') }}" class="btn btn-brand">
+                    Next: Complete Setup <i class="ti ti-arrow-right"></i>
                 </a>
-            </div>
-
-        <!-- STEP: Installation Choice -->
-        {% elif step == 'installation' %}
-            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Setup & Installation</h2>
-            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
-                Choose how you want to set up your hotspot. Your first month's subscription is KES 500 — a one-time installation fee of KES 1,000 is optional if you want us to do it for you.
-            </p>
-
-            <form action="{{ url_for('reseller_onboarding', step='installation') }}" method="POST">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem;">
-                    <label style="cursor: pointer;">
-                        <input type="radio" name="install_type" value="self" style="display: none;" checked onclick="updateTotal(500)">
-                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="self_card">
-                            <h4 style="color: #fff; margin-bottom: 0.5rem;">Self Install</h4>
-                            <p style="font-size: 12px; color: var(--text-secondary);">You handle the configuration yourself using the provided command.</p>
-                            <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 500</div>
-                            <small style="font-size: 10px; color: var(--text-muted);">(1 month sub)</small>
-                        </div>
-                    </label>
-
-                    <label style="cursor: pointer;">
-                        <input type="radio" name="install_type" value="pro" style="display: none;" onclick="updateTotal(1500)">
-                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="pro_card">
-                            <h4 style="color: #fff; margin-bottom: 0.5rem;">Done For You</h4>
-                            <p style="font-size: 12px; color: var(--text-secondary);">We handle device configuration, M-Pesa integration, login portal, and testing.</p>
-                            <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 1,500</div>
-                            <small style="font-size: 10px; color: var(--text-muted);">(1,000 install + 500 sub)</small>
-                        </div>
-                    </label>
-                </div>
-
-                <div style="background: rgba(29, 158, 117, 0.05); padding: 1rem; border-radius: var(--radius-md); margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 14px; font-weight: 600; color: #fff;">Total to Pay:</span>
-                    <span id="total_display" style="font-size: 18px; font-weight: 700; color: var(--brand-accent);">KES 500</span>
-                </div>
-
-                <div style="display: flex; justify-content: space-between;">
-                    <a href="{{ url_for('reseller_onboarding', step='2_command') }}" class="btn btn-outline">
-                        <i class="ti ti-arrow-left"></i> Back
-                    </a>
-                    <button type="submit" class="btn btn-brand">
-                        Pay via M-Pesa <i class="ti ti-device-mobile"></i>
-                    </button>
-                </div>
-            </form>
-
-            <script>
-                function updateTotal(amount) {
-                    document.getElementById('total_display').innerText = 'KES ' + amount.toLocaleString();
-                    document.getElementById('self_card').style.borderColor = (amount == 500 ? 'var(--brand)' : 'var(--border)');
-                    document.getElementById('pro_card').style.borderColor = (amount == 1500 ? 'var(--brand)' : 'var(--border)');
-                }
-                updateTotal(500);
-            </script>
-
-        <!-- STEP: Payment Wait -->
-        {% elif step == 'payment_wait' %}
-            <div style="text-align: center; padding: 2rem 0;">
-                <div class="payment-ring" style="width: 64px; height: 64px; margin: 0 auto 1.5rem; background: var(--brand-dark); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--brand-accent); border: 2px solid var(--brand); animation: pulse 2s infinite;">
-                    <i class="ti ti-device-mobile" style="font-size: 32px;"></i>
-                </div>
-                <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Waiting for Payment...</h2>
-                <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
-                    Please check your phone for the M-Pesa prompt and enter your PIN to complete the setup.
-                </p>
-                <div style="display: flex; justify-content: center; gap: 8px; margin-bottom: 2rem;">
-                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; animation-delay: -0.32s;"></div>
-                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; animation-delay: -0.16s;"></div>
-                    <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both;"></div>
-                </div>
-                <script>
-                    setTimeout(function() {
-                        window.location.reload();
-                    }, 5000);
-                </script>
-                <p style="font-size: 12px; color: var(--text-muted);">Refreshing automatically every 5 seconds...</p>
             </div>
 
         <!-- STEP 3: Complete -->

@@ -9,7 +9,7 @@ import string
 # --- Pricing & Subscription Settings ---
 # Starter Plan: KES 500 per router per month
 SUBSCRIPTION_FEE_MONTHLY = 500
-INSTALLATION_FEE_ONETIME = 1000
+INSTALLATION_FEE_ONETIME = 500
 
 # --- Connection Pooling ---
 _db_pool = None

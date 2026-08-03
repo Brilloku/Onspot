@@ -75,6 +75,16 @@
                     <td style="padding: 0.9rem 1rem;">Ksh {{ plan.price_kes }}<br><span style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</span></td>
                     <td style="padding: 0.9rem 1rem;">Down: {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps<br>Up: {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</td>
                     <td style="padding: 0.9rem 1rem;">
+                        <button type="button" class="btn btn-outline edit-package-btn" style="padding: 0.4rem 0.75rem; margin-right: 0.4rem;"
+                                data-id="{{ plan.id }}"
+                                data-name="{{ plan.name }}"
+                                data-price="{{ plan.price_kes }}"
+                                data-duration="{{ plan.duration_minutes }}"
+                                data-download="{{ (plan.download_speed_kbps / 1024) | round(1) }}"
+                                data-upload="{{ (plan.upload_speed_kbps / 1024) | round(1) }}"
+                                data-description="{{ plan.description or '' }}">
+                            Edit
+                        </button>
                         <form action="{{ url_for('reseller_packages_delete', plan_id=plan.id) }}" method="POST" style="display:inline-block;">
                             <button type="submit" class="btn btn-outline" style="padding: 0.4rem 0.75rem;">Delete</button>
                         </form>
@@ -87,4 +97,88 @@
         </table>
     </div>
 </div>
+
+<!-- Edit Package Modal -->
+<div id="editModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; align-items: center; justify-content: center;">
+    <div style="background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); max-width: 480px; width: 92%; padding: 2rem; max-height: 90vh; overflow-y: auto;">
+        <h3 style="margin-bottom: 1.25rem;">Edit Package</h3>
+        <form id="editForm" method="POST">
+            <div class="form-group">
+                <label for="edit_name">Package Name</label>
+                <input type="text" id="edit_name" name="name" required>
+            </div>
+            <div class="form-group">
+                <label for="edit_price_kes">Price (KES)</label>
+                <input type="number" id="edit_price_kes" name="price_kes" required>
+            </div>
+            <div class="form-group">
+                <label for="edit_duration_minutes">Duration (Minutes)</label>
+                <input type="number" id="edit_duration_minutes" name="duration_minutes" required>
+            </div>
+            <div class="form-group">
+                <label for="edit_download_speed_kbps">Download Speed <span id="edit_download_speed_label">2 Mbps</span></label>
+                <input type="range" id="edit_download_speed_kbps" name="download_speed_kbps" min="1" max="100" step="1" oninput="updateEditSpeedLabels()">
+            </div>
+            <div class="form-group">
+                <label for="edit_upload_speed_kbps">Upload Speed <span id="edit_upload_speed_label">1 Mbps</span></label>
+                <input type="range" id="edit_upload_speed_kbps" name="upload_speed_kbps" min="1" max="50" step="1" oninput="updateEditSpeedLabels()">
+            </div>
+            <div class="form-group">
+                <label for="edit_description">Description</label>
+                <textarea id="edit_description" name="description" placeholder="Optional description"></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <button type="button" class="btn btn-outline" id="editCancelBtn">Cancel</button>
+                <button type="submit" class="btn btn-brand">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function updateEditSpeedLabels() {
+        const download = document.getElementById('edit_download_speed_kbps');
+        const upload = document.getElementById('edit_upload_speed_kbps');
+        document.getElementById('edit_download_speed_label').textContent = download.value + ' Mbps';
+        document.getElementById('edit_upload_speed_label').textContent = upload.value + ' Mbps';
+    }
+
+    var editModal = document.getElementById('editModal');
+    var editForm = document.getElementById('editForm');
+
+    function openEditModal(planId, name, price, duration, download, upload, description) {
+        document.getElementById('edit_name').value = name;
+        document.getElementById('edit_price_kes').value = price;
+        document.getElementById('edit_duration_minutes').value = duration;
+        document.getElementById('edit_download_speed_kbps').value = download;
+        document.getElementById('edit_upload_speed_kbps').value = upload;
+        document.getElementById('edit_description').value = description || '';
+        editForm.action = '/reseller/packages/' + planId + '/edit';
+        updateEditSpeedLabels();
+        editModal.style.display = 'flex';
+    }
+
+    function closeEditModal() {
+        editModal.style.display = 'none';
+    }
+
+    document.querySelectorAll('.edit-package-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = btn.getAttribute('data-id');
+            var name = btn.getAttribute('data-name');
+            var price = btn.getAttribute('data-price');
+            var duration = btn.getAttribute('data-duration');
+            var download = btn.getAttribute('data-download');
+            var upload = btn.getAttribute('data-upload');
+            var description = btn.getAttribute('data-description');
+            openEditModal(id, name, price, duration, download, upload, description);
+        });
+    });
+
+    document.getElementById('editCancelBtn').addEventListener('click', closeEditModal);
+
+    editModal.addEventListener('click', function(e) {
+        if (e.target === editModal) closeEditModal();
+    });
+</script>
 {% endblock %}

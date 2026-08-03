@@ -61,6 +61,10 @@
             margin-left: var(--sidebar-width-expanded);
         }
 
+        html.auth-page {
+            margin-left: 0 !important;
+        }
+
         body {
             font-family: var(--font-sans);
             background: var(--background);
@@ -616,8 +620,9 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% if request.endpoint in ['reseller_login', 'reseller_signup'] %}auth-page{% endif %}">
 
+{% if request.endpoint not in ['reseller_login', 'reseller_signup'] %}
 <aside class="sidebar" id="sidebar" role="navigation" aria-label="Main navigation">
     <div class="sidebar-header">
         <a href="{{ url_for('reseller_dashboard') }}" class="sidebar-logo" aria-label="Onspot Dashboard">
@@ -684,8 +689,11 @@
         </a>
     </div>
 </aside>
+{% endif %}
 
+{% if request.endpoint not in ['reseller_login', 'reseller_signup'] %}
 <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+{% endif %}
 
 <main class="main-container" role="main">
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -701,13 +709,17 @@
     {% block content %}{% endblock %}
 </main>
 
+{% if request.endpoint not in ['reseller_login', 'reseller_signup'] %}
 <footer class="reseller-footer">
     © 2026 Onspot Reseller · onspot.co.ke
 </footer>
+{% endif %}
 
+{% if request.endpoint not in ['reseller_login', 'reseller_signup'] %}
 <button class="mobile-sidebar-toggle" id="mobileSidebarToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">
     <i class="ti ti-menu-2" style="font-size: 22px;"></i>
 </button>
+{% endif %}
 
 <script>
 (function() {

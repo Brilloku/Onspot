@@ -873,7 +873,7 @@ def reseller_onboarding():
             session['onboarding_router_name'] = name
             session['onboarding_setup_command'] = setup_command
             
-            return redirect(url_for('reseller_onboarding', step='2_command'))
+            return redirect(url_for('reseller_onboarding', step='installation'))
             
         elif step == 'installation':
             install_type = request.form.get('install_type') # 'self' or 'pro'
@@ -886,7 +886,7 @@ def reseller_onboarding():
             sub_reference = f"sub_{router_id}_{int(time.time())}"
             database.create_subscription_payment(router_id, sub_amount, 'subscription', sub_reference)
             
-            # Second charge (optional): installation fee (KES 1,000) if "done for you"
+            # Second charge (optional): installation fee (KES 500) if "done for you"
             inst_reference = None
             if install_type == 'pro':
                 inst_amount = database.INSTALLATION_FEE_ONETIME
@@ -935,7 +935,7 @@ def reseller_onboarding():
         if reference:
             payment = database.get_subscription_payment_by_reference(reference)
             if payment and payment['status'] == 'success':
-                return redirect(url_for('reseller_onboarding', step='3'))
+                return redirect(url_for('reseller_onboarding', step='2_command'))
             
     elif step == '3':
         try:
@@ -1101,6 +1101,10 @@ def reseller_packages_new():
 @reseller_login_required
 def reseller_packages_edit(plan_id):
     reseller_id = session['reseller_id']
+    plan = database.get_plan_by_id(plan_id)
+    if not plan or plan.get('reseller_id') != reseller_id:
+        flash('Package not found or access denied.', 'error')
+        return redirect(url_for('reseller_packages'))
     name = request.form.get('name', '').strip()
     price_kes = request.form.get('price_kes', '0').strip()
     duration_minutes = request.form.get('duration_minutes', '60').strip()
