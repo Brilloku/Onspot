@@ -87,97 +87,62 @@
           {% endif %}
         {% endwith %}
 
-        <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
-            <!-- Packages Table -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">WiFi Packages</h2>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Package</th>
-                                <th>Price / Duration</th>
-                                <th>Speed</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for plan in plans %}
-                            <tr>
-                                <td>
-                                    <div style="font-weight: 600;">{{ plan.name }}</div>
-                                    {% if plan.description %}
-                                    <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <div style="font-weight: 700; color: var(--accent);">Ksh {{ plan.price_kes }}</div>
-                                    <div style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</div>
-                                </td>
-                                <td>
-                                    <div style="font-size: 0.8rem;">↓ {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps</div>
-                                    <div style="font-size: 0.8rem; opacity: 0.7;">↑ {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</div>
-                                </td>
-                                <td style="white-space: nowrap;">
-                                    <button type="button"
-                                        class="btn-small btn-small-secondary"
-                                        style="margin-right: 0.4rem;"
-                                        onclick="openEditModal(
-                                            {{ plan.id }},
-                                            '{{ plan.name | replace("'", "\\'") }}',
-                                            {{ plan.price_kes }},
-                                            {{ plan.duration_minutes }},
-                                            {{ (plan.download_speed_kbps / 1024) | round(1) }},
-                                            {{ (plan.upload_speed_kbps / 1024) | round(1) }},
-                                            '{{ (plan.description or '') | replace("'", "\\'") }}'
-                                        )">Edit</button>
-                                    <form action="{{ url_for('admin_packages_delete', plan_id=plan.id) }}" method="POST" style="display: inline;"
-                                          onsubmit="return confirm('Delete package \'{{ plan.name }}\'? This cannot be undone.');">
-                                        <button type="submit" class="btn-small btn-small-danger">Delete</button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 4rem; opacity: 0.3;">No packages created yet</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+        <!-- Packages Table -->
+        <div class="glass" style="overflow: hidden; padding: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.15rem 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
+                <h2 style="margin: 0; font-size: 1.25rem;">WiFi Packages</h2>
+                <button type="button" class="btn-pay" style="width: auto; padding: 0.5rem 1.1rem; margin: 0;" onclick="openCreateModal()">+ Create Package</button>
             </div>
-
-            <!-- Create Package Form -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Create New Package</h2>
-                <div class="glass">
-                    <form action="{{ url_for('admin_packages_new') }}" method="POST" class="admin-form">
-                        <div class="form-group">
-                            <label for="name">Package Name</label>
-                            <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="price_kes">Price (KES)</label>
-                            <input type="number" id="price_kes" name="price_kes" value="50" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="duration_minutes">Duration (Minutes)</label>
-                            <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="download_speed_kbps">Download Speed (Mbps)</label>
-                            <input type="number" id="download_speed_kbps" name="download_speed_kbps" value="2" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="upload_speed_kbps">Upload Speed (Mbps)</label>
-                            <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" value="1" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="description">Description (optional)</label>
-                            <input type="text" id="description" name="description" placeholder="Short description...">
-                        </div>
-                        <button type="submit" class="btn-pay" style="margin-top: 0.5rem;">Create Package</button>
-                    </form>
-                </div>
-            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>Price / Duration</th>
+                        <th>Speed</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for plan in plans %}
+                    <tr>
+                        <td>
+                            <div style="font-weight: 600;">{{ plan.name }}</div>
+                            {% if plan.description %}
+                            <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="font-weight: 700; color: var(--accent);">Ksh {{ plan.price_kes }}</div>
+                            <div style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</div>
+                        </td>
+                        <td>
+                            <div style="font-size: 0.8rem;">↓ {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps</div>
+                            <div style="font-size: 0.8rem; opacity: 0.7;">↑ {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</div>
+                        </td>
+                        <td style="white-space: nowrap;">
+                            <button type="button"
+                                class="btn-small btn-small-secondary"
+                                style="margin-right: 0.4rem;"
+                                onclick="openEditModal(
+                                    {{ plan.id }},
+                                    '{{ plan.name | replace("'", "\\'") }}',
+                                    {{ plan.price_kes }},
+                                    {{ plan.duration_minutes }},
+                                    {{ (plan.download_speed_kbps / 1024) | round(1) }},
+                                    {{ (plan.upload_speed_kbps / 1024) | round(1) }},
+                                    '{{ (plan.description or '') | replace("'", "\\'") }}'
+                                )">Edit</button>
+                            <form action="{{ url_for('admin_packages_delete', plan_id=plan.id) }}" method="POST" style="display: inline;"
+                                  onsubmit="return confirm('Delete package \'{{ plan.name }}\'? This cannot be undone.');">
+                                <button type="submit" class="btn-small btn-small-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" style="text-align: center; padding: 4rem; opacity: 0.3;">No packages created yet</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 
@@ -221,6 +186,46 @@
         </div>
     </div>
 
+    <!-- Create Package Modal -->
+    <div class="modal-overlay" id="createModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 style="font-size: 1.1rem; font-weight: 600;">Create New Package</h3>
+                <button class="modal-close" onclick="closeCreateModal()">✕</button>
+            </div>
+            <form action="{{ url_for('admin_packages_new') }}" method="POST" class="admin-form">
+                <div class="form-group">
+                    <label for="name">Package Name</label>
+                    <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
+                </div>
+                <div class="form-group">
+                    <label for="price_kes">Price (KES)</label>
+                    <input type="number" id="price_kes" name="price_kes" value="50" required>
+                </div>
+                <div class="form-group">
+                    <label for="duration_minutes">Duration (Minutes)</label>
+                    <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
+                </div>
+                <div class="form-group">
+                    <label for="download_speed_kbps">Download Speed (Mbps)</label>
+                    <input type="number" id="download_speed_kbps" name="download_speed_kbps" value="2" required>
+                </div>
+                <div class="form-group">
+                    <label for="upload_speed_kbps">Upload Speed (Mbps)</label>
+                    <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" value="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="description">Description (optional)</label>
+                    <input type="text" id="description" name="description" placeholder="Short description...">
+                </div>
+                <div style="display: flex; gap: 0.75rem; margin-top: 0.5rem;">
+                    <button type="submit" class="btn-pay" style="flex: 1; padding: 0.8rem;">Create Package</button>
+                    <button type="button" class="btn-pay" style="flex: 0 0 auto; padding: 0.8rem 1.25rem; background: rgba(255,255,255,0.07); color: white; box-shadow: none;" onclick="closeCreateModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         const BASE_EDIT_URL = "{{ url_for('admin_packages_edit', plan_id=0) }}";
 
@@ -245,14 +250,29 @@
             document.getElementById('editModal').classList.remove('open');
         }
 
+        function openCreateModal() {
+            document.getElementById('createModal').classList.add('open');
+        }
+
+        function closeCreateModal() {
+            document.getElementById('createModal').classList.remove('open');
+        }
+
         // Close modal on overlay click
         document.getElementById('editModal').addEventListener('click', function(e) {
             if (e.target === this) closeEditModal();
         });
 
+        document.getElementById('createModal').addEventListener('click', function(e) {
+            if (e.target === this) closeCreateModal();
+        });
+
         // Close on Escape key
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeEditModal();
+            if (e.key === 'Escape') {
+                closeEditModal();
+                closeCreateModal();
+            }
         });
     </script>
 <script src="{{ url_for('static', filename='theme.js') }}"></script>

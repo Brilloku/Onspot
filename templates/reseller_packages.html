@@ -12,39 +12,6 @@
         <a href="{{ url_for('reseller_dashboard') }}" class="btn btn-outline">Back to Dashboard</a>
     </div>
 
-    <div class="card" style="padding: 1.5rem; margin-bottom: 1.5rem;">
-        <h3 style="margin-bottom: 1rem;">Create New Package</h3>
-        <form action="{{ url_for('reseller_packages_new') }}" method="POST">
-            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
-                <div class="form-group">
-                    <label for="name">Package Name</label>
-                    <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
-                </div>
-                <div class="form-group">
-                    <label for="price_kes">Price (KES)</label>
-                    <input type="number" id="price_kes" name="price_kes" value="50" required>
-                </div>
-                <div class="form-group">
-                    <label for="duration_minutes">Duration (Minutes)</label>
-                    <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
-                </div>
-                <div class="form-group">
-                    <label for="download_speed_kbps">Download Speed <span id="download_speed_label">2 Mbps</span></label>
-                    <input type="range" id="download_speed_kbps" name="download_speed_kbps" min="1" max="100" step="1" value="2" required oninput="updateSpeedLabels()">
-                </div>
-                <div class="form-group">
-                    <label for="upload_speed_kbps">Upload Speed <span id="upload_speed_label">1 Mbps</span></label>
-                    <input type="range" id="upload_speed_kbps" name="upload_speed_kbps" min="1" max="50" step="1" value="1" required oninput="updateSpeedLabels()">
-                </div>
-            </div>
-            <div class="form-group" style="margin-top: 1rem;">
-                <label for="description">Description</label>
-                <textarea id="description" name="description" placeholder="Optional description"></textarea>
-            </div>
-            <button type="submit" class="btn btn-brand">Create Package</button>
-        </form>
-    </div>
-
     <script>
         function updateSpeedLabels() {
             const download = document.getElementById('download_speed_kbps');
@@ -55,7 +22,11 @@
         document.addEventListener('DOMContentLoaded', updateSpeedLabels);
     </script>
 
-    <div class="card" style="padding: 1rem 0; overflow: hidden;">
+    <div class="card" style="padding: 0; overflow: hidden;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.15rem 1.5rem; border-bottom: 1px solid var(--border);">
+            <h3 style="margin: 0;">Your WiFi Packages</h3>
+            <button type="button" class="btn btn-brand" onclick="openCreateModal()">+ Create Package</button>
+        </div>
         <table style="width: 100%; border-collapse: collapse;">
             <thead>
                 <tr style="background: rgba(255,255,255,0.04);">
@@ -95,6 +66,43 @@
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+</div>
+
+<!-- Create Package Modal -->
+<div id="createModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; align-items: center; justify-content: center;">
+    <div style="background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); max-width: 480px; width: 92%; padding: 2rem; max-height: 90vh; overflow-y: auto;">
+        <h3 style="margin-bottom: 1.25rem;">Create New Package</h3>
+        <form action="{{ url_for('reseller_packages_new') }}" method="POST">
+            <div class="form-group">
+                <label for="name">Package Name</label>
+                <input type="text" id="name" name="name" placeholder="e.g. 2 Hour Premium" required>
+            </div>
+            <div class="form-group">
+                <label for="price_kes">Price (KES)</label>
+                <input type="number" id="price_kes" name="price_kes" value="50" required>
+            </div>
+            <div class="form-group">
+                <label for="duration_minutes">Duration (Minutes)</label>
+                <input type="number" id="duration_minutes" name="duration_minutes" value="120" required>
+            </div>
+            <div class="form-group">
+                <label for="download_speed_kbps">Download Speed <span id="download_speed_label">2 Mbps</span></label>
+                <input type="range" id="download_speed_kbps" name="download_speed_kbps" min="1" max="100" step="1" value="2" required oninput="updateSpeedLabels()">
+            </div>
+            <div class="form-group">
+                <label for="upload_speed_kbps">Upload Speed <span id="upload_speed_label">1 Mbps</span></label>
+                <input type="range" id="upload_speed_kbps" name="upload_speed_kbps" min="1" max="50" step="1" value="1" required oninput="updateSpeedLabels()">
+            </div>
+            <div class="form-group">
+                <label for="description">Description</label>
+                <textarea id="description" name="description" placeholder="Optional description"></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <button type="button" class="btn btn-outline" id="createCancelBtn">Cancel</button>
+                <button type="submit" class="btn btn-brand">Create Package</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -179,6 +187,30 @@
 
     editModal.addEventListener('click', function(e) {
         if (e.target === editModal) closeEditModal();
+    });
+
+    var createModal = document.getElementById('createModal');
+
+    function openCreateModal() {
+        createModal.style.display = 'flex';
+        updateSpeedLabels();
+    }
+
+    function closeCreateModal() {
+        createModal.style.display = 'none';
+    }
+
+    document.getElementById('createCancelBtn').addEventListener('click', closeCreateModal);
+
+    createModal.addEventListener('click', function(e) {
+        if (e.target === createModal) closeCreateModal();
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeEditModal();
+            closeCreateModal();
+        }
     });
 </script>
 {% endblock %}
