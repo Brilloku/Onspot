@@ -58,14 +58,14 @@
         <h1>{{ reseller.business_name or reseller.name }}</h1>
         <p>Welcome back, {{ reseller.name|trim(', ') }}. Here is how your hotspot business is performing.</p>
     </div>
-    <span class="tier-badge"><i class="ti ti-sparkles"></i> {{ reseller.tier or 'starter' }} plan</span>
+    <span class="tier-badge"><i class="ti ti-sparkles"></i> Flat KES 500/router/mo</span>
 </section>
 
 <section class="metric-grid" aria-label="Business metrics">
     <article class="metric"><div class="metric-top"><span>Today’s revenue</span><span class="metric-icon"><i class="ti ti-chart-line"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.today_revenue or 0) }}</div><div class="metric-note">Successful payments today</div></article>
     <article class="metric"><div class="metric-top"><span>Available balance</span><span class="metric-icon"><i class="ti ti-wallet"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</div><div class="metric-note">Ready for withdrawal</div></article>
     <article class="metric"><div class="metric-top"><span>Total revenue</span><span class="metric-icon"><i class="ti ti-coins"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.total_revenue or 0) }}</div><div class="metric-note">All successful payments</div></article>
-    <article class="metric"><div class="metric-top"><span>Active sessions</span><span class="metric-icon"><i class="ti ti-wifi"></i></span></div><div class="metric-value">{{ stats.active_sessions_count or 0 }}</div><div class="metric-note">Across {{ router_count }} of {{ router_limit }} routers</div></article>
+    <article class="metric"><div class="metric-top"><span>Active routers</span><span class="metric-icon"><i class="ti ti-router"></i></span></div><div class="metric-value">{{ router_count }}</div><div class="metric-note">{{ stats.active_sessions_count or 0 }} active sessions</div></article>
 </section>
 
 <section class="dashboard-grid">
@@ -87,8 +87,6 @@
         <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><a href="#payout" class="btn btn-outline">Request payout</a></div>
     </aside>
 </section>
-
-{% if reseller.tier == 'starter' %}<section class="upgrade-banner"><div><h2>Grow with more routers</h2><p>Upgrade to Growth to connect up to five routers and lower your transaction fee.</p></div><a href="{{ url_for('reseller_routers') }}" class="btn btn-brand">View upgrade options</a></section>{% endif %}
 
 <section id="payout" class="panel" style="margin-top:1.25rem;"><div class="panel-head"><h2 class="panel-title">Request M-Pesa payout</h2></div><form action="{{ url_for('reseller_payout_request') }}" method="POST" class="payout-form"><div class="form-group" style="margin:0;"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div><div class="form-group" style="margin:0;"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div><button class="btn btn-brand" type="submit">Request payout</button></form></section>
 {% endblock %}

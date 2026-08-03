@@ -56,7 +56,7 @@
                         <thead>
                             <tr>
                                 <th>Reseller / Info</th>
-                                <th>Commission % / Earned</th>
+                                <th>Revenue</th>
                                 <th>Balance</th>
                                 <th>Actions</th>
                             </tr>
@@ -70,7 +70,6 @@
                                     <div style="font-size: 0.75rem; opacity: 0.4;">✉️ {{ r.email or 'No Email' }}</div>
                                 </td>
                                 <td>
-                                    <div style="font-size: 0.85rem; font-weight: bold;">{{ r.commission_percent }}% rate</div>
                                     <div style="font-size: 0.75rem; opacity: 0.5;">Sales: {{ r.sales_count }}</div>
                                     <div style="font-size: 0.8rem; font-weight: 700; color: var(--accent); margin-top: 0.15rem;">Earned: Ksh {{ "{:,.0f}".format(r.total_commission_earned) }}</div>
                                 </td>
@@ -130,23 +129,13 @@
                             <label for="email">Email Address</label>
                             <input type="email" id="email" name="email" placeholder="e.g., jane@gmail.com">
                         </div>
-                        <div class="form-group">
-                            <label for="commission_percent">Commission Rate (%)</label>
-                            <select id="commission_percent" name="commission_percent">
-                                <option value="5">5%</option>
-                                <option value="10" selected>10% (Default)</option>
-                                <option value="15">15%</option>
-                                <option value="20">20%</option>
-                                <option value="25">25%</option>
-                            </select>
-                        </div>
                         <button type="submit" class="btn-pay" style="margin-top: 0.75rem;">Create Account</button>
                     </form>
                 </div>
                 
                 <div class="glass" style="margin-top: 1.5rem; padding: 1.25rem; font-size: 0.8rem; opacity: 0.7; border-color: rgba(139, 92, 246, 0.2);">
                     <h4 style="color: #a78bfa; margin-bottom: 0.5rem; font-weight: 600;">Reseller System</h4>
-                    <p style="margin-bottom: 0.5rem; line-height: 1.35;">Resellers earn commissions on transactions processed through their routers. Earnings are tracked internally and paid out manually.</p>
+                    <p style="margin-bottom: 0.5rem; line-height: 1.35;">Resellers keep 100% of revenue from transactions processed through their routers, and pay a flat KES 500/router/month subscription.</p>
                     <p style="line-height: 1.35;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
                 </div>
             </div>

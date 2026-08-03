@@ -347,8 +347,7 @@
 {% block content %}
 <div class="routers-page-header">
     <h1>Hotspot Routers</h1>
-    <p>Add and configure your routers from one place.</p>
-    <div class="plan-usage">{{ router_count }} of {{ router_limit }} router{{ 's' if router_limit != 1 else '' }} used on your {{ reseller.tier | capitalize }} plan</div>
+    <p>Manage your routers and subscriptions.</p>
 </div>
 
 <div class="add-router-card">
@@ -361,7 +360,7 @@
             </div>
         </div>
     </div>
-    <button type="button" class="btn btn-brand" onclick="handleAddRouterClick()" style="padding: 0.75rem 1.25rem; white-space: nowrap;">
+    <button type="button" class="btn btn-brand" onclick="openAddRouterModal()" style="padding: 0.75rem 1.25rem; white-space: nowrap;">
         Add Router
     </button>
 </div>
@@ -380,12 +379,19 @@
                 <div>
                     <div class="router-item__name">
                         {{ router.name }}
-                        <span class="status-badge {% if router.status == 'online' %}online{% endif %}">{{ router.status or 'offline' }}</span>
+                        <span class="status-badge {% if router.subscription_status == 'active' %}online{% endif %}">{{ router.subscription_status or 'pending' }}</span>
                     </div>
                     <div class="router-item__location">{{ router.location }}</div>
                 </div>
             </div>
             <div class="router-item__actions">
+                {% if router.subscription_status != 'active' %}
+                <form action="{{ url_for('reseller_router_retry_payment', router_id=router.id) }}" method="POST" style="display:inline;">
+                    <button type="submit" class="btn btn-brand" style="padding: 0.5rem 1rem;">
+                        <i class="ti ti-credit-card"></i> Pay Now
+                    </button>
+                </form>
+                {% endif %}
                 <button type="button" class="btn btn-outline" onclick="showSetupCommand('{{ router.id }}', '{{ router.name|replace("'", "\\'") }}')">
                     <i class="ti ti-terminal-2"></i> Setup
                 </button>
@@ -396,16 +402,16 @@
         </div>
         <div class="router-stats-row">
             <div>
+                <div class="router-stat-label">Next Billing</div>
+                <div class="router-stat-value">{{ router.next_billing_date.strftime('%d %b %Y') if router.next_billing_date else 'Pending' }}</div>
+            </div>
+            <div>
+                <div class="router-stat-label">Monthly Fee</div>
+                <div class="router-stat-value">Ksh {{ router.monthly_fee }}</div>
+            </div>
+            <div>
                 <div class="router-stat-label">Active Sessions</div>
                 <div class="router-stat-value">{{ router.active_sessions_count or 0 }}</div>
-            </div>
-            <div>
-                <div class="router-stat-label">Today Revenue</div>
-                <div class="router-stat-value">Ksh {{ router.today_revenue or 0 }}</div>
-            </div>
-            <div>
-                <div class="router-stat-label">Total Revenue</div>
-                <div class="router-stat-value">Ksh {{ router.revenue or 0 }}</div>
             </div>
         </div>
     </div>
@@ -415,7 +421,7 @@
 <div class="empty-state">
     <div class="router-icon-circle" style="margin: 0 auto 1rem;"><i class="ti ti-router"></i></div>
     <p style="margin-bottom: 1rem;">No routers configured yet.</p>
-    <button type="button" class="btn btn-brand" onclick="handleAddRouterClick()">Add your first router</button>
+    <button type="button" class="btn btn-brand" onclick="openAddRouterModal()">Add your first router</button>
 </div>
 {% endif %}
 
@@ -442,60 +448,6 @@
     </div>
 </div>
 
-<!-- Modal: Upgrade Plan -->
-<div class="modal" id="upgradeModal">
-    <div class="modal-card">
-        <button type="button" class="close-btn" onclick="closeUpgradeModal()" aria-label="Close">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.35rem;">Upgrade Required</h3>
-        <p style="color: var(--text-secondary); font-size: 0.88rem;">
-            You've reached the router limit for your {{ reseller.tier | capitalize }} plan ({{ router_limit }} router{{ 's' if router_limit != 1 else '' }}).
-        </p>
-
-        {% if next_tier %}
-        <div class="upgrade-benefits">
-            Upgrade to <strong>{{ next_tier | capitalize }}</strong> for
-            <strong>Ksh {{ next_tier_price }}/month</strong>
-            {% if next_tier == 'growth' %}
-            — up to 5 routers and an 8% transaction fee.
-            {% elif next_tier == 'pro' %}
-            — unlimited routers and a 4% transaction fee.
-            {% endif %}
-        </div>
-        <form id="upgradeForm">
-            <input type="hidden" name="target_tier" value="{{ next_tier }}">
-            <div class="form-group">
-                <label for="upgrade_phone">M-Pesa Phone Number</label>
-                <input type="tel" id="upgrade_phone" name="phone" class="form-control" value="{{ reseller.phone or '' }}" placeholder="e.g. 0712345678" required>
-            </div>
-            <div id="upgradeError" class="alert-inline"></div>
-            <button type="submit" class="btn btn-brand" style="width: 100%;">
-                Pay Ksh {{ next_tier_price }} &amp; Upgrade
-            </button>
-        </form>
-        {% else %}
-        <div class="upgrade-benefits">
-            You're already on the highest plan. Contact support if you need more capacity.
-        </div>
-        {% endif %}
-    </div>
-</div>
-
-<!-- Modal: Payment Waiting -->
-<div class="modal" id="paymentModal">
-    <div class="modal-card payment-waiting">
-        <button type="button" class="close-btn" onclick="cancelUpgradePayment()" aria-label="Close">&times;</button>
-        <div class="payment-ring"><i class="ti ti-device-mobile"></i></div>
-        <h3 style="font-size: 1.25rem; font-weight: 600; color: #fff; margin-bottom: 0.5rem;">Awaiting Payment</h3>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5;">
-            Check your phone for the M-Pesa prompt and enter your PIN to complete the upgrade.
-        </p>
-        <div class="payment-dots"><span></span><span></span><span></span></div>
-        <div class="payment-timer" id="paymentTimer">Time remaining: 15s</div>
-        <div id="paymentMessage" class="alert-inline"></div>
-        <button type="button" class="btn btn-outline" onclick="cancelUpgradePayment()">Cancel Payment</button>
-    </div>
-</div>
-
 <!-- Modal: Setup Command -->
 <div class="modal" id="setupCmdModal">
     <div class="modal-card" style="max-width: 600px;">
@@ -516,11 +468,6 @@
 </div>
 
 <script>
-    const CAN_ADD_ROUTER = {{ can_add_router | tojson }};
-    const PAYMENT_TIMEOUT_SECONDS = 15;
-    let paymentPollTimer = null;
-    let paymentCountdownTimer = null;
-    let paymentSecondsLeft = PAYMENT_TIMEOUT_SECONDS;
     let reloadAfterSetupClose = false;
 
     function setInlineAlert(el, message, type) {
@@ -537,14 +484,6 @@
         el.style.display = 'none';
     }
 
-    function handleAddRouterClick() {
-        if (CAN_ADD_ROUTER) {
-            openAddRouterModal();
-        } else {
-            openUpgradeModal();
-        }
-    }
-
     function openAddRouterModal() {
         clearInlineAlert(document.getElementById('addRouterError'));
         document.getElementById('addRouterModal').classList.add('active');
@@ -554,93 +493,6 @@
         document.getElementById('addRouterModal').classList.remove('active');
         document.getElementById('addRouterForm').reset();
         clearInlineAlert(document.getElementById('addRouterError'));
-    }
-
-    function openUpgradeModal() {
-        clearInlineAlert(document.getElementById('upgradeError'));
-        document.getElementById('upgradeModal').classList.add('active');
-    }
-
-    function closeUpgradeModal() {
-        document.getElementById('upgradeModal').classList.remove('active');
-        clearInlineAlert(document.getElementById('upgradeError'));
-    }
-
-    function openPaymentModal() {
-        paymentSecondsLeft = PAYMENT_TIMEOUT_SECONDS;
-        document.getElementById('paymentTimer').textContent = 'Time remaining: ' + paymentSecondsLeft + 's';
-        clearInlineAlert(document.getElementById('paymentMessage'));
-        document.getElementById('paymentModal').classList.add('active');
-        startPaymentPolling();
-    }
-
-    function closePaymentModal() {
-        document.getElementById('paymentModal').classList.remove('active');
-        stopPaymentPolling();
-    }
-
-    function stopPaymentPolling() {
-        if (paymentPollTimer) {
-            clearInterval(paymentPollTimer);
-            paymentPollTimer = null;
-        }
-        if (paymentCountdownTimer) {
-            clearInterval(paymentCountdownTimer);
-            paymentCountdownTimer = null;
-        }
-    }
-
-    function startPaymentPolling() {
-        stopPaymentPolling();
-
-        paymentCountdownTimer = setInterval(function () {
-            paymentSecondsLeft -= 1;
-            document.getElementById('paymentTimer').textContent = 'Time remaining: ' + Math.max(paymentSecondsLeft, 0) + 's';
-            if (paymentSecondsLeft <= 0) {
-                stopPaymentPolling();
-                setInlineAlert(
-                    document.getElementById('paymentMessage'),
-                    'Payment timed out after 15 seconds. Please try again.',
-                    'error'
-                );
-                fetch("{{ url_for('reseller_upgrade_cancel') }}", { method: 'POST' });
-            }
-        }, 1000);
-
-        paymentPollTimer = setInterval(function () {
-            if (paymentSecondsLeft <= 0) {
-                return;
-            }
-            fetch("{{ url_for('reseller_upgrade_status') }}")
-                .then(function (response) { return response.json(); })
-                .then(function (data) {
-                    if (data.status === 'success') {
-                        stopPaymentPolling();
-                        setInlineAlert(
-                            document.getElementById('paymentMessage'),
-                            'Upgrade successful! Reloading...',
-                            'success'
-                        );
-                        setTimeout(function () { window.location.reload(); }, 800);
-                    } else if (data.status === 'failed' || data.status === 'not_found') {
-                        stopPaymentPolling();
-                        setInlineAlert(
-                            document.getElementById('paymentMessage'),
-                            'Payment failed or was cancelled. Please try again.',
-                            'error'
-                        );
-                    }
-                })
-                .catch(function () {});
-        }, 2000);
-    }
-
-    function cancelUpgradePayment() {
-        stopPaymentPolling();
-        fetch("{{ url_for('reseller_upgrade_cancel') }}", { method: 'POST' })
-            .finally(function () {
-                closePaymentModal();
-            });
     }
 
     document.getElementById('addRouterForm').addEventListener('submit', function (e) {
@@ -667,47 +519,12 @@
                     showSetupCommand(result.data.id, result.data.name, true);
                     return;
                 }
-                if (result.data.upgrade_required) {
-                    closeAddRouterModal();
-                    openUpgradeModal();
-                    return;
-                }
                 setInlineAlert(errorEl, result.data.error || 'Failed to add router.', 'error');
             })
             .catch(function () {
                 setInlineAlert(errorEl, 'Something went wrong. Please try again.', 'error');
             });
     });
-
-    var upgradeForm = document.getElementById('upgradeForm');
-    if (upgradeForm) {
-        upgradeForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            var errorEl = document.getElementById('upgradeError');
-            clearInlineAlert(errorEl);
-
-            fetch("{{ url_for('reseller_upgrade_initiate') }}", {
-                method: 'POST',
-                body: new FormData(upgradeForm)
-            })
-                .then(function (response) {
-                    return response.json().then(function (data) {
-                        return { ok: response.ok, data: data };
-                    });
-                })
-                .then(function (result) {
-                    if (!result.ok) {
-                        setInlineAlert(errorEl, result.data.error || 'Unable to start payment.', 'error');
-                        return;
-                    }
-                    closeUpgradeModal();
-                    openPaymentModal();
-                })
-                .catch(function () {
-                    setInlineAlert(errorEl, 'Something went wrong. Please try again.', 'error');
-                });
-        });
-    }
 
     function showSetupCommand(routerId, name, reloadOnClose) {
         reloadAfterSetupClose = !!reloadOnClose;
@@ -762,11 +579,7 @@
     document.querySelectorAll('.modal').forEach(function (modal) {
         modal.addEventListener('click', function (event) {
             if (event.target === modal) {
-                if (modal.id === 'paymentModal') {
-                    cancelUpgradePayment();
-                } else {
-                    modal.classList.remove('active');
-                }
+                modal.classList.remove('active');
             }
         });
     });

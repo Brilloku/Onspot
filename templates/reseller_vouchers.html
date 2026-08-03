@@ -187,9 +187,7 @@
                 <label for="plan_id">Plan</label>
                 <select name="plan_id" id="plan_id" required>
                     {% for plan in plans %}
-                    <option value="{{ plan.id }}"
-                            data-price="{{ plan.price_kes }}"
-                            data-commission="{{ reseller.commission_percent }}">
+                    <option value="{{ plan.id }}" data-price="{{ plan.price_kes }}">
                         {{ plan.name }} — Ksh {{ plan.price_kes }}
                     </option>
                     {% else %}
@@ -293,12 +291,11 @@
         const opt = planSelect.options[planSelect.selectedIndex];
         if (!opt) return;
         const price = parseFloat(opt.dataset.price) || 0;
-        const commission = parseFloat(opt.dataset.commission) || 0;
         const qty = parseInt(qtyInput.value) || 0;
-        const unit = Math.round(price * commission / 100 * 100) / 100;
+        const unit = price;
         const total = Math.round(unit * qty);
         costValue.textContent = 'Ksh ' + total.toLocaleString();
-        costBreak.textContent = qty + ' × Ksh ' + unit.toFixed(2) + ' per voucher (your net cost)';
+        costBreak.textContent = qty + ' × Ksh ' + unit.toFixed(2) + ' per voucher (you keep 100% of revenue)';
     }
 
     planSelect.addEventListener('change', updateCost);

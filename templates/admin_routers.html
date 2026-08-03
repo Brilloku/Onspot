@@ -56,9 +56,9 @@
                         <thead>
                             <tr>
                                 <th>Name / Location</th>
-                                <th>Poll Key</th>
-                                <th>Status</th>
-                                <th>Active</th>
+                                <th>Subscription</th>
+                                <th>Billing</th>
+                                <th>Installation</th>
                                 <th>Revenue</th>
                                 <th>Actions</th>
                             </tr>
@@ -69,28 +69,47 @@
                                 <td>
                                     <div style="font-weight: 600;">{{ r.name }}</div>
                                     <div style="font-size: 0.75rem; opacity: 0.5;">{{ r.location or 'N/A' }}</div>
+                                    <div style="font-size: 0.7rem; font-family: monospace;">{{ r.poll_key[:8] }}...</div>
                                 </td>
                                 <td>
-                                    <div class="copy-link-container">
-                                        <span id="key-{{ r.id }}" style="font-family: monospace; font-size: 0.75rem;">{{ r.poll_key }}</span>
-                                        <button class="copy-link-btn" onclick="copyText('key-{{ r.id }}')">Copy</button>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="badge {% if r.status == 'active' %}badge-success{% else %}badge-danger{% endif %}">
-                                        {{ r.status }}
+                                    <span class="badge {% if r.subscription_status == 'active' %}badge-success{% elif r.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
+                                        {{ r.subscription_status }}
                                     </span>
                                 </td>
                                 <td>
-                                    <span style="font-size: 0.9rem; font-weight: bold; color: #3b82f6;">{{ r.active_sessions_count }}</span>
+                                    <div style="font-size: 0.85rem;">{{ r.next_billing_date.strftime('%Y-%m-%d') if r.next_billing_date else 'N/A' }}</div>
+                                    <div style="font-size: 0.75rem; opacity: 0.5;">KES {{ r.monthly_fee }}</div>
+                                </td>
+                                <td>
+                                    {% if r.installation_fee_paid %}
+                                        <span class="badge badge-success">Paid</span>
+                                    {% else %}
+                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="action" value="mark_installation_paid">
+                                            <button type="submit" class="btn-pay" style="padding: 0.2rem 0.5rem; font-size: 0.7rem; margin:0;">Mark Paid</button>
+                                        </form>
+                                    {% endif %}
                                 </td>
                                 <td style="font-weight: 700; color: var(--accent);">
                                     Ksh {{ "{:,.0f}".format(r.revenue) }}
                                 </td>
                                 <td>
                                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                        <button type="button" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem;" onclick="triggerPollerUpdate({{ r.id }}, this)">Update Poller</button>
-                                        <button type="button" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(250, 204, 21, 0.2); color: #fde68a;" onclick="forcePollerUpdate({{ r.id }}, this)">Force Refresh</button>
+                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="action" value="retry_charge">
+                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(59, 130, 246, 0.2); color: #93c5fd;">Retry Bill</button>
+                                        </form>
+                                        {% if r.subscription_status != 'suspended' %}
+                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="action" value="suspend">
+                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(220, 38, 38, 0.2); color: #fca5a5;">Suspend</button>
+                                        </form>
+                                        {% else %}
+                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="action" value="reactivate">
+                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(5, 150, 105, 0.2); color: #6ee7b7;">Reactivate</button>
+                                        </form>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>

@@ -6,31 +6,10 @@ from datetime import datetime, timedelta
 import secrets
 import string
 
-# Tier-based commission rates — percentage Onspot keeps from each transaction
-COMMISSION_RATES = {
-    'starter': 0.15,   # Onspot keeps 15%
-    'growth': 0.08,    # Onspot keeps 8%
-    'pro': 0.04        # Onspot keeps 4%
-}
-
-TIER_LIMITS = {
-    'starter': 1,
-    'growth': 5,
-    'pro': 1000
-}
-
-TIER_UPGRADE_PRICES = {
-    'growth': 500,
-    'pro': 1500
-}
-
-TIER_COMMISSION_PERCENT = {
-    'starter': 85,
-    'growth': 92,
-    'pro': 96
-}
-
-TIER_ORDER = ['starter', 'growth', 'pro']
+# --- Pricing & Subscription Settings ---
+# Starter Plan: KES 500 per router per month
+SUBSCRIPTION_FEE_MONTHLY = 500
+INSTALLATION_FEE_ONETIME = 1000
 
 # --- Connection Pooling ---
 _db_pool = None
@@ -171,6 +150,64 @@ def init_db():
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS status TEXT DEFAULT \'offline\'')
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP')
+    
+    # Subscription-based additions
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS plan_type TEXT DEFAULT \'starter\'')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS monthly_fee INTEGER DEFAULT 500')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS billing_cycle_start TIMESTAMP')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS subscription_status TEXT DEFAULT \'active\'')
+    cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS installation_fee_paid BOOLEAN DEFAULT FALSE')
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS subscription_payments (
+            id SERIAL PRIMARY KEY,
+            router_id INTEGER REFERENCES routers(id) ON DELETE CASCADE,
+            amount INTEGER NOT NULL,
+            payment_type TEXT NOT NULL, -- 'subscription' or 'installation'
+            status TEXT DEFAULT 'pending',
+            paystack_reference TEXT UNIQUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            paid_at TIMESTAMP
+        )
+    ''')
+
+    # --- Recurring Subscription Registry (flat KES 500/router/month) ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            id SERIAL PRIMARY KEY,
+            router_id INTEGER UNIQUE REFERENCES routers(id) ON DELETE CASCADE,
+            plan_type TEXT DEFAULT 'starter',
+            monthly_fee INTEGER DEFAULT 500,
+            billing_cycle_start TIMESTAMP,
+            next_billing_date TIMESTAMP,
+            status TEXT DEFAULT 'active',
+            installation_fee_paid BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            paystack_auth_code TEXT,
+            paystack_customer_code TEXT,
+            paystack_subscription_code TEXT,
+            grace_period_days INTEGER DEFAULT 3
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_date)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)')
+
+    # --- Billing Attempt Log (audit trail of each charge attempt) ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS billing_attempts (
+            id SERIAL PRIMARY KEY,
+            router_id INTEGER REFERENCES routers(id) ON DELETE CASCADE,
+            payment_id INTEGER REFERENCES subscription_payments(id) ON DELETE SET NULL,
+            attempt_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            method TEXT NOT NULL, -- 'paystack_charge' or 'paystack_subscription'
+            amount INTEGER NOT NULL,
+            status TEXT NOT NULL, -- 'pending', 'success', 'failed'
+            response_code TEXT,
+            response_message TEXT
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_billing_attempts_router ON billing_attempts(router_id)')
 
     # Session custom additions
     cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
@@ -258,9 +295,63 @@ def init_db():
             CONSTRAINT valid_owner_type CHECK (owner_type IN ('platform_admin', 'reseller'))
         )
     ''')
+    cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_trusted_devices_scope\n        ON trusted_devices (mac_address, owner_type, COALESCE(owner_id, 0))\n    ')
+
+    conn.commit()
+    conn.close()
+    
+    # Run migrations
+    migrate_to_subscriptions()
+
+def migrate_to_subscriptions():
+    """Migrate existing routers to the new subscription model.
+    Sets next_billing_date based on signup date so nobody is double-charged
+    mid-cycle. Existing routers are treated as active with installation paid
+    (legacy onboarding already bundled setup), then mirrored into the
+    `subscriptions` registry table.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+    # Set default values for routers missing subscription data
+    # Use signup date (created_at) to determine next_billing_date to avoid double-charging
     cursor.execute('''
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_trusted_devices_scope
-        ON trusted_devices (mac_address, owner_type, COALESCE(owner_id, 0))
+        UPDATE routers 
+        SET plan_type = 'starter',
+            monthly_fee = 500,
+            subscription_status = 'active',
+            installation_fee_paid = TRUE,
+            billing_cycle_start = created_at,
+            next_billing_date = created_at + (
+                INTERVAL '1 month' * (
+                    EXTRACT(year FROM age(NOW(), created_at)) * 12 +
+                    EXTRACT(month FROM age(NOW(), created_at)) +
+                    CASE WHEN EXTRACT(day FROM NOW()) >= EXTRACT(day FROM created_at) THEN 1 ELSE 0 END
+                )
+            )
+        WHERE next_billing_date IS NULL
+          AND status IS DISTINCT FROM 'deleted'
+    ''')
+
+    # Sync the subscriptions registry table from the routers columns.
+    cursor.execute('''
+        INSERT INTO subscriptions (router_id, plan_type, monthly_fee, billing_cycle_start, next_billing_date, status, installation_fee_paid)
+        SELECT id, plan_type, monthly_fee, billing_cycle_start, next_billing_date, subscription_status, installation_fee_paid
+        FROM routers
+        WHERE status IS DISTINCT FROM 'deleted'
+        ON CONFLICT (router_id) DO NOTHING
+    ''')
+
+    # Keep registry in sync if router columns were updated by older code.
+    cursor.execute('''
+        UPDATE subscriptions s
+        SET plan_type = COALESCE(r.plan_type, s.plan_type),
+            monthly_fee = COALESCE(r.monthly_fee, s.monthly_fee),
+            billing_cycle_start = COALESCE(r.billing_cycle_start, s.billing_cycle_start),
+            next_billing_date = COALESCE(r.next_billing_date, s.next_billing_date),
+            status = COALESCE(r.subscription_status, s.status),
+            installation_fee_paid = COALESCE(r.installation_fee_paid, s.installation_fee_paid)
+        FROM routers r
+        WHERE s.router_id = r.id
     ''')
 
     conn.commit()
@@ -685,14 +776,8 @@ def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
     # 2. create_reseller(name, phone, business_name, password_hash) -> from signup
     
     email = None
-    # commission_percent mapping based on tier
-    tier_commissions = {
-        'starter': 85,
-        'growth': 92,
-        'pro': 96
-    }
-    
-    commission_percent = tier_commissions.get(tier, 85)
+    # All resellers now keep 100% of revenue after subscription fee
+    commission_percent = 100
     business_name = None
     password_hash = None
     onboarded = False
@@ -711,58 +796,39 @@ def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
     if is_admin_call or (arg4 is None and isinstance(arg3, str) and '@' in arg3):
         # Admin call
         email = arg3
-        commission_percent = int(arg4) if arg4 is not None else 85
+        # commission_percent = 100 is already set, we ignore arg4 which was old commission
         onboarded = True  # Admin created resellers are considered onboarded or bypass wizard
     else:
         # Signup call
         business_name = arg3
         password_hash = arg4
         email = f"{cleaned_phone}@reseller.onspot.com"
-        # commission_percent already set from tier
+        # commission_percent already set to 100
         onboarded = False
 
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO resellers (name, phone, email, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
-        VALUES (%s, %s, %s, %s, 0, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, 100, 0, %s, %s, %s, %s)
         RETURNING id
-    ''', (name, cleaned_phone, email, commission_percent, business_name, password_hash, tier, onboarded))
+    ''', (name, cleaned_phone, email, business_name, password_hash, tier, onboarded))
     reseller_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
     return reseller_id
 
 def get_reseller_tier_limit(tier):
-    return TIER_LIMITS.get(tier or 'starter', 1)
+    # Old tier limits are gone; routers are limited by subscription
+    return 1000
 
 def get_next_tier(tier):
-    tier = tier or 'starter'
-    if tier not in TIER_ORDER:
-        return 'growth'
-    idx = TIER_ORDER.index(tier)
-    if idx >= len(TIER_ORDER) - 1:
-        return None
-    return TIER_ORDER[idx + 1]
+    # No more reseller tiers for scaling
+    return None
 
 def can_reseller_add_router(reseller_id):
-    conn = get_db()
-    cursor = conn.cursor()
-
-    cursor.execute('SELECT tier FROM resellers WHERE id = %s', (reseller_id,))
-    reseller = cursor.fetchone()
-    if not reseller:
-        conn.close()
-        return False
-
-    tier = reseller[0] or 'starter'
-    limit = get_reseller_tier_limit(tier)
-
-    cursor.execute('SELECT COUNT(*) FROM routers WHERE reseller_id = %s', (reseller_id,))
-    count = cursor.fetchone()[0]
-
-    conn.close()
-    return count < limit
+    # All resellers can add routers, limited by their ability to pay the subscription
+    return True
 
 def get_reseller_router_count(reseller_id):
     conn = get_db()
@@ -773,86 +839,34 @@ def get_reseller_router_count(reseller_id):
     return count
 
 def create_reseller_upgrade(reseller_id, target_tier, amount_kes, reference):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO reseller_upgrades (reseller_id, target_tier, amount_kes, paystack_reference, status)
-        VALUES (%s, %s, %s, %s, 'pending')
-        RETURNING id
-    ''', (reseller_id, target_tier, amount_kes, reference))
-    upgrade_id = cursor.fetchone()[0]
-    conn.commit()
-    conn.close()
-    return upgrade_id
+    # DEPRECATED: Resellers no longer upgrade tiers
+    return None
 
 def get_reseller_upgrade_by_reference(reference):
-    conn = get_db()
-    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM reseller_upgrades WHERE paystack_reference = %s', (reference,))
-    upgrade = cursor.fetchone()
-    conn.close()
-    return upgrade
+    return None
 
 def mark_reseller_upgrade_status(reference, status):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        'UPDATE reseller_upgrades SET status = %s WHERE paystack_reference = %s',
-        (status, reference)
-    )
-    conn.commit()
-    conn.close()
+    pass
 
 def create_daraja_reseller_upgrade(reseller_id, target_tier, amount_kes, reference, checkout_request_id, merchant_request_id):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute('''
-        INSERT INTO reseller_upgrades (reseller_id, target_tier, amount_kes, paystack_reference, checkout_request_id, merchant_request_id, status)
-        VALUES (%s, %s, %s, %s, %s, %s, 'pending')
-        RETURNING id
-    ''', (reseller_id, target_tier, amount_kes, reference, checkout_request_id, merchant_request_id))
-    upgrade_id = cursor.fetchone()[0]
-    conn.commit()
-    conn.close()
-    return upgrade_id
+    return None
 
 def get_reseller_upgrade_by_checkout_id(checkout_request_id):
-    if not checkout_request_id:
-        return None
-    conn = get_db()
-    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT * FROM reseller_upgrades WHERE checkout_request_id = %s', (checkout_request_id,))
-    upgrade = cursor.fetchone()
-    conn.close()
-    return upgrade
+    return None
 
 def update_reseller_upgrade_daraja_success(checkout_request_id, mpesa_receipt_number):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE reseller_upgrades SET status = 'success', mpesa_receipt_number = %s WHERE checkout_request_id = %s",
-        (mpesa_receipt_number, checkout_request_id)
-    )
-    conn.commit()
-    conn.close()
+    pass
 
 def update_reseller_upgrade_daraja_failed(checkout_request_id):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE reseller_upgrades SET status = 'failed' WHERE checkout_request_id = %s",
-        (checkout_request_id,)
-    )
-    conn.commit()
-    conn.close()
+    pass
 
 def upgrade_reseller_tier(reseller_id, tier):
-    commission_percent = TIER_COMMISSION_PERCENT.get(tier, 85)
+    # DEPRECATED: Resellers no longer upgrade tiers
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        'UPDATE resellers SET tier = %s, commission_percent = %s WHERE id = %s',
-        (tier, commission_percent, reseller_id)
+        'UPDATE resellers SET tier = %s, commission_percent = 100 WHERE id = %s',
+        (tier, reseller_id)
     )
     conn.commit()
     conn.close()
@@ -1251,10 +1265,8 @@ def update_reseller_payout_details(reseller_id, bank_name=None, account_name=Non
 
 
 def get_commission_for_tier(tier):
-    """Return the Onspot-keeps commission rate for a given tier.
-    Defaults to starter (15%) if tier is unknown.
-    """
-    return COMMISSION_RATES.get(tier, 0.15)
+    """DEPRECATED: Now always returns 0 (Onspot keeps nothing from transactions)."""
+    return 0
 
 
 def update_router_last_seen(router_id):
@@ -1265,6 +1277,101 @@ def update_router_last_seen(router_id):
         SET last_seen = NOW(), status = 'online' 
         WHERE id = %s
     ''', (router_id,))
+    conn.commit()
+    conn.close()
+
+# --- Subscription Helper Functions ---
+
+def create_subscription_payment(router_id, amount, payment_type, reference):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO subscription_payments (router_id, amount, payment_type, paystack_reference, status)
+        VALUES (%s, %s, %s, %s, 'pending')
+        RETURNING id
+    ''', (router_id, amount, payment_type, reference))
+    payment_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return payment_id
+
+def get_subscription_payment_by_reference(reference):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM subscription_payments WHERE paystack_reference = %s', (reference,))
+    payment = cursor.fetchone()
+    conn.close()
+    return payment
+
+def update_subscription_payment_status(reference, status):
+    paid_at = datetime.now() if status == 'success' else None
+    conn = get_db()
+    cursor = conn.cursor()
+    if paid_at:
+        cursor.execute(
+            'UPDATE subscription_payments SET status = %s, paid_at = %s WHERE paystack_reference = %s',
+            (status, paid_at, reference)
+        )
+    else:
+        cursor.execute(
+            'UPDATE subscription_payments SET status = %s WHERE paystack_reference = %s',
+            (status, reference)
+        )
+    conn.commit()
+    conn.close()
+
+def update_router_subscription_success(router_id, payment_type):
+    """Called after a successful payment to update the router's subscription state."""
+    conn = get_db()
+    cursor = conn.cursor()
+    if payment_type == 'installation':
+        cursor.execute('UPDATE routers SET installation_fee_paid = TRUE WHERE id = %s', (router_id,))
+    elif payment_type == 'subscription':
+        # Extend next_billing_date by 1 month. 
+        # If currently suspended or past_due, start from today.
+        # If currently active, start from the current next_billing_date.
+        cursor.execute('''
+            UPDATE routers 
+            SET subscription_status = 'active',
+                billing_cycle_start = COALESCE(
+                    CASE 
+                        WHEN subscription_status != 'active' OR next_billing_date < NOW() THEN NOW()
+                        ELSE billing_cycle_start 
+                    END, 
+                    NOW()
+                ),
+                next_billing_date = COALESCE(
+                    CASE 
+                        WHEN subscription_status != 'active' OR next_billing_date < NOW() THEN NOW() + INTERVAL '1 month'
+                        ELSE next_billing_date + INTERVAL '1 month'
+                    END,
+                    NOW() + INTERVAL '1 month'
+                )
+            WHERE id = %s
+        ''', (router_id,))
+    conn.commit()
+    conn.close()
+
+def get_routers_due_for_billing():
+    """Find routers whose next_billing_date has passed and are not suspended."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT r.*, res.phone as reseller_phone
+        FROM routers r
+        JOIN resellers res ON r.reseller_id = res.id
+        WHERE r.next_billing_date <= NOW()
+          AND r.subscription_status IN ('active', 'past_due')
+          AND r.status IS DISTINCT FROM 'deleted'
+    ''')
+    routers = cursor.fetchall()
+    conn.close()
+    return routers
+
+def set_router_subscription_status(router_id, status):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE routers SET subscription_status = %s WHERE id = %s', (status, router_id))
     conn.commit()
     conn.close()
 
@@ -1279,6 +1386,85 @@ def set_inactive_routers_offline():
     ''')
     conn.commit()
     conn.close()
+
+def sync_subscription_registry(router_id):
+    """Mirror the router's subscription columns into the `subscriptions` registry."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO subscriptions (router_id, plan_type, monthly_fee, billing_cycle_start, next_billing_date, status, installation_fee_paid)
+        SELECT id, plan_type, monthly_fee, billing_cycle_start, next_billing_date, subscription_status, installation_fee_paid
+        FROM routers WHERE id = %s
+        ON CONFLICT (router_id) DO UPDATE SET
+            plan_type = EXCLUDED.plan_type,
+            monthly_fee = EXCLUDED.monthly_fee,
+            billing_cycle_start = EXCLUDED.billing_cycle_start,
+            next_billing_date = EXCLUDED.next_billing_date,
+            status = EXCLUDED.status,
+            installation_fee_paid = EXCLUDED.installation_fee_paid
+    ''', (router_id,))
+    conn.commit()
+    conn.close()
+
+def get_subscription_by_router_id(router_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM subscriptions WHERE router_id = %s', (router_id,))
+    sub = cursor.fetchone()
+    conn.close()
+    return sub
+
+def update_subscription_paystack_codes(router_id, auth_code=None, customer_code=None, subscription_code=None):
+    """Store Paystack recurring-charge tokens on the subscription registry."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE subscriptions
+        SET paystack_auth_code = COALESCE(%s, paystack_auth_code),
+            paystack_customer_code = COALESCE(%s, paystack_customer_code),
+            paystack_subscription_code = COALESCE(%s, paystack_subscription_code)
+        WHERE router_id = %s
+    ''', (auth_code, customer_code, subscription_code, router_id))
+    conn.commit()
+    conn.close()
+
+def get_subscription_payments_for_router(router_id, limit=20):
+    """Payment history for a router (subscription + installation)."""
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT * FROM subscription_payments
+        WHERE router_id = %s
+        ORDER BY created_at DESC
+        LIMIT %s
+    ''', (router_id, limit))
+    payments = cursor.fetchall()
+    conn.close()
+    return payments
+
+def log_billing_attempt(router_id, payment_id, method, amount, status, response_code=None, response_message=None):
+    """Record a billing attempt for audit / admin visibility."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO billing_attempts (router_id, payment_id, method, amount, status, response_code, response_message)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    ''', (router_id, payment_id, method, amount, status, response_code, response_message))
+    conn.commit()
+    conn.close()
+
+def get_billing_attempts_for_router(router_id, limit=20):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT * FROM billing_attempts
+        WHERE router_id = %s
+        ORDER BY attempt_at DESC
+        LIMIT %s
+    ''', (router_id, limit))
+    attempts = cursor.fetchall()
+    conn.close()
+    return attempts
 
 
 # ============================================================
@@ -1301,22 +1487,16 @@ def _generate_voucher_code():
     return f"{part1}-{part2}"
 
 
-def _tier_voucher_quota(tier):
-    quotas = {'starter': 50, 'growth': 200, 'pro': 2000}
-    return quotas.get(tier or 'starter', 50)
-
-
 def get_voucher_quota(reseller_id):
-    """Return the effective voucher quota for a reseller (tier-based)."""
+    """Return the effective voucher quota for a reseller (flat — no tiers)."""
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute('SELECT tier, voucher_quota FROM resellers WHERE id = %s', (reseller_id,))
+    cursor.execute('SELECT voucher_quota FROM resellers WHERE id = %s', (reseller_id,))
     row = cursor.fetchone()
     conn.close()
     if not row:
         return 0
-    # Prefer explicitly set quota, but fall back to tier default
-    return row['voucher_quota'] if row['voucher_quota'] is not None else _tier_voucher_quota(row['tier'])
+    return row['voucher_quota'] if row['voucher_quota'] is not None else 50
 
 
 def count_outstanding_vouchers(reseller_id):
@@ -1350,12 +1530,12 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         # Lock reseller row to prevent race on balance/quota
-        cursor.execute('SELECT id, tier, balance_kes, voucher_quota, commission_percent FROM resellers WHERE id = %s FOR UPDATE', (reseller_id,))
+        cursor.execute('SELECT id, balance_kes, voucher_quota FROM resellers WHERE id = %s FOR UPDATE', (reseller_id,))
         reseller = cursor.fetchone()
         if not reseller:
             raise VoucherError('Reseller not found.')
 
-        quota = reseller['voucher_quota'] if reseller['voucher_quota'] is not None else _tier_voucher_quota(reseller['tier'])
+        quota = reseller['voucher_quota'] if reseller['voucher_quota'] is not None else 50
 
         # Count outstanding (within same transaction)
         cursor.execute('''
@@ -1387,8 +1567,8 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
         if not plan_row:
             raise VoucherError('Plan not found or inactive.')
 
-        # Cost = plan price × reseller commission percent / 100  (reseller's net cost)
-        unit_cost = round(plan_row['price_kes'] * reseller['commission_percent'] / 100, 2)
+        # Cost = full plan price (reseller keeps 100% of customer revenue under the flat subscription)
+        unit_cost = round(plan_row['price_kes'], 2)
         total_cost = round(unit_cost * quantity, 2)
         total_cost_int = int(round(total_cost))
 

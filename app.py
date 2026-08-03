@@ -259,25 +259,48 @@ def process_successful_payment(reference):
             
         database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id, download_speed_kbps=plan.get('download_speed_kbps', 1024), upload_speed_kbps=plan.get('upload_speed_kbps', 512))
         
-        # Reseller commission processing
-        # The reseller's commission is tracked manually and paid out to their bank account when requested.
+        # Reseller keeps 100% of customer revenue under the flat subscription model.
         reseller_id = tx.get('reseller_id')
         if reseller_id:
             try:
                 reseller_id = int(reseller_id)
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
-                    commission_rate = max(0, min(int(reseller.get('commission_percent', 0)), 100))
-                    commission = max(0, int(tx['amount_kes'] * commission_rate / 100))
-                    database.add_reseller_balance(reseller_id, commission)
+                    revenue = tx['amount_kes']
+                    database.add_reseller_balance(reseller_id, revenue)
                     logger.info(
-                        f"Commission of {commission} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance for bank payout"
+                        f"Revenue of {revenue} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance"
                     )
             except Exception as e:
-                logger.error(f"Error processing reseller commission: {e}")
+                logger.error(f"Error processing reseller revenue: {e}")
                 
         return plan
     return None
+
+def process_subscription_success(reference):
+    payment = database.get_subscription_payment_by_reference(reference)
+    if payment and payment['status'] != 'success':
+        database.update_subscription_payment_status(reference, 'success')
+        database.update_router_subscription_success(payment['router_id'], payment['payment_type'])
+        database.sync_subscription_registry(payment['router_id'])
+
+        # Capture Paystack authorization code for future recurring charges.
+        try:
+            headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+            resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers, timeout=20)
+            data = resp.json()
+            auth = data.get('data', {}).get('authorization', {})
+            auth_code = auth.get('authorization_code')
+            customer_code = data.get('data', {}).get('customer', {}).get('customer_code')
+            if auth_code:
+                database.update_subscription_paystack_codes(payment['router_id'], auth_code=auth_code, customer_code=customer_code)
+                logger.info(f"Stored Paystack auth code for router {payment['router_id']}")
+        except Exception as e:
+            logger.error(f"Failed to capture Paystack auth code for router {payment['router_id']}: {e}")
+
+        logger.info(f"Successful {payment['payment_type']} payment for router {payment['router_id']}")
+        return True
+    return False
 
 @app.route('/pay/callback')
 def pay_callback():
@@ -291,6 +314,10 @@ def pay_callback():
         data = resp.json()
 
         if data.get('status') and data.get('data', {}).get('status') == 'success':
+            if reference.startswith('sub_') or reference.startswith('inst_'):
+                process_subscription_success(reference)
+                return redirect(url_for('reseller_routers'))
+            
             plan = process_successful_payment(reference)
             if not plan:
                 tx = database.get_transaction_by_reference(reference)
@@ -329,8 +356,10 @@ def pay_webhook():
     event_data = request.json
     if event_data.get('event') == 'charge.success':
         reference = event_data.get('data', {}).get('reference')
-        if database.get_reseller_upgrade_by_reference(reference):
-            verify_and_process_upgrade(reference)
+        
+        # Check if it's a subscription or installation payment
+        if database.get_subscription_payment_by_reference(reference):
+            process_subscription_success(reference)
         else:
             process_successful_payment(reference)
 
@@ -391,38 +420,17 @@ def pay_daraja_callback():
                             reseller_id = int(reseller_id)
                             reseller = database.get_reseller_by_id(reseller_id)
                             if reseller:
-                                commission_rate = max(0, min(int(reseller.get('commission_percent', 0)), 100))
-                                commission = max(0, int(tx['amount_kes'] * commission_rate / 100))
-                                database.add_reseller_balance(reseller_id, commission)
-                                logger.info(f"Commission of {commission} KES added to reseller {reseller['name']} balance")
+                                revenue = tx['amount_kes']
+                                database.add_reseller_balance(reseller_id, revenue)
+                                logger.info(f"Revenue of {revenue} KES added to reseller {reseller['name']} balance")
                         except Exception as e:
-                            logger.error(f"Error processing reseller commission: {e}")
+                            logger.error(f"Error processing reseller revenue: {e}")
             else:
                 logger.warning("Daraja payment failed for transaction %s: %s", _sanitize_log(tx['id']), _sanitize_log(result_desc))
                 database.update_transaction_daraja_failed(checkout_request_id)
                 
             return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
         
-        # Check Reseller Upgrade
-        upgrade = database.get_reseller_upgrade_by_checkout_id(checkout_request_id)
-        if upgrade:
-            if result_code == 0:
-                items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
-                receipt_no = None
-                for item in items:
-                    if item.get('Name') == 'MpesaReceiptNumber':
-                        receipt_no = str(item.get('Value', ''))
-                        break
-                
-                logger.info("Daraja reseller upgrade successful for upgrade ID %s, receipt %s", _sanitize_log(upgrade['id']), _sanitize_log(receipt_no))
-                database.update_reseller_upgrade_daraja_success(checkout_request_id, receipt_no or 'N/A')
-                database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
-            else:
-                logger.warning("Daraja reseller upgrade failed: %s", _sanitize_log(result_desc))
-                database.update_reseller_upgrade_daraja_failed(checkout_request_id)
-                
-            return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
-            
         logger.warning("Daraja callback received for unknown checkout_request_id: %s", _sanitize_log(checkout_request_id))
         return jsonify({'ResultCode': 0, 'ResultDesc': 'Accepted'}), 200
         
@@ -489,37 +497,6 @@ def format_mpesa_phone(phone):
         return '+' + phone
     return '+254' + phone
 
-def verify_and_process_upgrade(reference):
-    upgrade = database.get_reseller_upgrade_by_reference(reference)
-    if not upgrade:
-        return {'status': 'not_found'}
-
-    if upgrade['status'] == 'success':
-        return {'status': 'success', 'tier': upgrade['target_tier']}
-    if upgrade['status'] == 'failed':
-        return {'status': 'failed'}
-
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    try:
-        resp = requests.get(
-            f'https://api.paystack.co/transaction/verify/{reference}',
-            headers=headers,
-            timeout=20
-        )
-        data = resp.json()
-        paystack_status = data.get('data', {}).get('status')
-        if data.get('status') and paystack_status == 'success':
-            database.mark_reseller_upgrade_status(reference, 'success')
-            database.upgrade_reseller_tier(upgrade['reseller_id'], upgrade['target_tier'])
-            return {'status': 'success', 'tier': upgrade['target_tier']}
-        if paystack_status == 'failed':
-            database.mark_reseller_upgrade_status(reference, 'failed')
-            return {'status': 'failed'}
-    except Exception as e:
-        logger.error(f"Upgrade verify exception: {e}")
-
-    return {'status': 'pending'}
-
 @app.route('/success')
 def success():
     plan_name = session.get('plan_name', 'WiFi Plan')
@@ -551,14 +528,19 @@ def pay_cancel():
 def api_pending():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
+    
     if not router:
         # Fallback to shared poll key for backward compatibility
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
             logger.warning('Pending-sessions request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         pending = database.get_pending_sessions()
-        logger.info('Pending-sessions request using shared poll key, total pending=%s', len(pending))
     else:
+        # Check subscription status
+        if router.get('subscription_status') == 'suspended':
+            logger.warning('Pending-sessions request from SUSPENDED router %s (%s)', _sanitize_log(router['name']), _sanitize_log(router['id']))
+            return jsonify([]) # Return nothing for suspended routers
+
         pending = database.get_pending_sessions_for_router(router['id'])
         logger.info('Pending-sessions request for router %s (%s), pending=%s', _sanitize_log(router['name']), _sanitize_log(router['id']), len(pending))
         
@@ -574,6 +556,7 @@ def api_pending():
             "download_speed_kbps": s.get('download_speed_kbps'),
             "upload_speed_kbps": s.get('upload_speed_kbps')
         })
+    # ... rest of the function ...
     # Support a simple line-oriented format for older RouterOS versions
     # If the router requests ?format=lines return plain text lines:
     # id|mac_address|mikrotik_username|duration_minutes|plan_name\n
@@ -605,14 +588,15 @@ def api_expired_sessions():
 
 @app.route('/api/session-updates')
 def api_session_updates():
-    """Combined pending+expired feed for the router poller, in one request.
-    Each line is prefixed P| (activate) or E| (remove) so a single HTTPS
-    round-trip per cycle covers both, instead of two separate fetches --
-    meaningfully cheaper on low-power router CPUs doing TLS every cycle."""
+    """Combined pending+expired feed for the router poller, in one request."""
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
         return "none", 403
+
+    # Block suspended routers
+    if router.get('subscription_status') == 'suspended':
+        return "none", 200
 
     database.update_router_last_seen(router['id'])
     pending = database.get_pending_sessions_for_router(router['id'])
@@ -859,48 +843,100 @@ def reseller_onboarding():
     
     if request.method == 'POST':
         # Step 2: Add first router
-        if not database.can_reseller_add_router(reseller['id']):
-            flash('You have reached the router limit for your plan. Please upgrade to add more.')
-            return redirect(url_for('reseller_onboarding', step='2'))
+        if step == '2':
+            name = request.form.get('name', '').strip()
+            location = request.form.get('location', '').strip()
+            if not name or not location:
+                flash('Router name and location are required.')
+                return redirect(url_for('reseller_onboarding', step='2'))
+                
+            poll_key = str(uuid.uuid4())
+            router_id = database.create_router(name, location, poll_key)
             
-        name = request.form.get('name', '').strip()
-        location = request.form.get('location', '').strip()
-        if not name or not location:
-            flash('Router name and location are required.')
-            return redirect(url_for('reseller_onboarding', step='2'))
+            # Link router to reseller
+            conn = database.get_db()
+            cursor = conn.cursor()
+            cursor.execute('UPDATE routers SET reseller_id = %s, subscription_status = \'pending\' WHERE id = %s', (reseller['id'], router_id))
+            conn.commit()
+            conn.close()
             
-        poll_key = str(uuid.uuid4())
-        router_id = database.create_router(name, location, poll_key)
-        
-        # Link router to reseller
-        conn = database.get_db()
-        cursor = conn.cursor()
-        cursor.execute('UPDATE routers SET reseller_id = %s WHERE id = %s', (reseller['id'], router_id))
-        conn.commit()
-        conn.close()
-        
-        # Store setup instructions for rendering
-        base_url = request.url_root.rstrip('/')
-        setup_command = (
-            f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
-            f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
-            f'/file remove [find name=onspot-setup.rsc]'
-        )
-        
-        session['onboarding_router_id'] = router_id
-        session['onboarding_poll_key'] = poll_key
-        session['onboarding_router_name'] = name
-        session['onboarding_setup_command'] = setup_command
-        
-        return redirect(url_for('reseller_onboarding', step='2_command'))
-        
+            # Store setup instructions for rendering
+            base_url = request.url_root.rstrip('/')
+            setup_command = (
+                f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
+                f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+                f'/file remove [find name=onspot-setup.rsc]'
+            )
+            
+            session['onboarding_router_id'] = router_id
+            session['onboarding_poll_key'] = poll_key
+            session['onboarding_router_name'] = name
+            session['onboarding_setup_command'] = setup_command
+            
+            return redirect(url_for('reseller_onboarding', step='2_command'))
+            
+        elif step == 'installation':
+            install_type = request.form.get('install_type') # 'self' or 'pro'
+            router_id = session.get('onboarding_router_id')
+            if not router_id:
+                return redirect(url_for('reseller_onboarding', step='2'))
+            
+            # First charge: initial subscription (KES 500)
+            sub_amount = database.SUBSCRIPTION_FEE_MONTHLY
+            sub_reference = f"sub_{router_id}_{int(time.time())}"
+            database.create_subscription_payment(router_id, sub_amount, 'subscription', sub_reference)
+            
+            # Second charge (optional): installation fee (KES 1,000) if "done for you"
+            inst_reference = None
+            if install_type == 'pro':
+                inst_amount = database.INSTALLATION_FEE_ONETIME
+                inst_reference = f"inst_{router_id}_{int(time.time())}"
+                database.create_subscription_payment(router_id, inst_amount, 'installation', inst_reference)
+            
+            # Trigger STK Push for the subscription first
+            phone_formatted = format_mpesa_phone(reseller['phone'])
+            headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+            payload = {
+                'email': reseller['email'] or f"{reseller['phone']}@onspot.com",
+                'amount': sub_amount * 100,
+                'reference': sub_reference,
+                'mobile_money': {
+                    'phone': phone_formatted,
+                    'provider': 'mpesa'
+                },
+                'metadata': {'router_id': router_id, 'payment_type': 'subscription'}
+            }
+            
+            try:
+                resp = requests.post('https://api.paystack.co/charge', json=payload, headers=headers, timeout=30)
+                data = resp.json()
+                if data.get('status'):
+                    session['onboarding_reference'] = sub_reference
+                    session['onboarding_inst_reference'] = inst_reference
+                    return redirect(url_for('reseller_onboarding', step='payment_wait'))
+                else:
+                    flash(f"Payment failed: {data.get('message', 'Unknown error')}")
+            except Exception as e:
+                logger.error(f"Onboarding payment exception: {e}")
+                flash("Something went wrong with the payment request.")
+                
+            return redirect(url_for('reseller_onboarding', step='installation'))
+
     if step == '2_command':
         # Renders the setup command from session
         router_info = {
             'name': session.get('onboarding_router_name', 'MikroTik Router'),
             'setup_command': session.get('onboarding_setup_command', '')
         }
-        
+    
+    elif step == 'payment_wait':
+        # Check payment status
+        reference = session.get('onboarding_reference')
+        if reference:
+            payment = database.get_subscription_payment_by_reference(reference)
+            if payment and payment['status'] == 'success':
+                return redirect(url_for('reseller_onboarding', step='3'))
+            
     elif step == '3':
         try:
             database.update_reseller_payout_details(
@@ -929,20 +965,7 @@ def reseller_dashboard():
     stats = database.get_reseller_stats(reseller['id'])
     transactions = database.get_reseller_transactions(reseller['id'], limit=20)
     
-    # Calculate router limit and count
-    tier_limits = {
-        'starter': 1,
-        'growth': 5,
-        'pro': 1000  # Practically unlimited
-    }
-    router_limit = tier_limits.get(reseller.get('tier', 'starter'), 1)
     router_count = database.get_reseller_router_count(reseller['id'])
-
-    next_tier = None
-    if reseller.get('tier') == 'starter':
-        next_tier = 'growth'
-    elif reseller.get('tier') == 'growth':
-        next_tier = 'pro'
     
     # Format transactions timestamps
     for tx in transactions:
@@ -950,7 +973,7 @@ def reseller_dashboard():
         if created_at is not None and not isinstance(created_at, str):
             tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
             
-    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions, router_count=router_count, router_limit=router_limit, next_tier=next_tier)
+    return render_template('reseller_dashboard.html', reseller=reseller, stats=stats, transactions=transactions, router_count=router_count)
 
 
 @app.route('/reseller/sessions')
@@ -986,18 +1009,12 @@ def reseller_routers():
     routers = database.get_reseller_routers(reseller['id'])
     can_add_router = database.can_reseller_add_router(reseller['id'])
     router_count = database.get_reseller_router_count(reseller['id'])
-    router_limit = database.get_reseller_tier_limit(reseller.get('tier', 'starter'))
-    next_tier = database.get_next_tier(reseller.get('tier', 'starter'))
-    next_tier_price = database.TIER_UPGRADE_PRICES.get(next_tier) if next_tier else None
     return render_template(
         'reseller_routers.html',
         reseller=reseller,
         routers=routers,
         can_add_router=can_add_router,
-        router_count=router_count,
-        router_limit=router_limit,
-        next_tier=next_tier,
-        next_tier_price=next_tier_price
+        router_count=router_count
     )
 
 
@@ -1124,13 +1141,8 @@ def reseller_packages_delete(plan_id):
 @reseller_login_required
 def reseller_routers_add():
     if not database.can_reseller_add_router(session['reseller_id']):
-        reseller = database.get_reseller_by_id(session['reseller_id'])
-        next_tier = database.get_next_tier((reseller or {}).get('tier', 'starter'))
         return jsonify({
-            'error': 'You have reached the router limit for your plan. Please upgrade to add more.',
-            'upgrade_required': True,
-            'next_tier': next_tier,
-            'next_tier_price': database.TIER_UPGRADE_PRICES.get(next_tier) if next_tier else None
+            'error': 'You have reached the router limit for your plan. Please upgrade to add more.'
         }), 403
         
     name = request.form.get('name', '').strip()
@@ -1204,116 +1216,6 @@ def reseller_routers_delete(router_id):
     conn.commit()
     conn.close()
     return jsonify({'ok': True})
-
-
-@app.route('/reseller/upgrade/initiate', methods=['POST'])
-@reseller_login_required
-def reseller_upgrade_initiate():
-    reseller = database.get_reseller_by_id(session['reseller_id'])
-    if not reseller:
-        return jsonify({'error': 'Reseller not found.'}), 404
-
-    target_tier = request.form.get('target_tier', '').strip()
-    email = request.form.get('email', '').strip() or reseller.get('email', '') or f"reseller{session['reseller_id']}@onspot.com"
-    expected_next = database.get_next_tier(reseller.get('tier', 'starter'))
-
-    if not expected_next:
-        return jsonify({'error': 'You are already on the highest plan.'}), 400
-    if target_tier != expected_next:
-        return jsonify({'error': 'Invalid upgrade target.'}), 400
-
-    amount_kes = database.TIER_UPGRADE_PRICES.get(target_tier)
-    if not amount_kes:
-        return jsonify({'error': 'Upgrade pricing is not configured for this plan.'}), 400
-
-    reference = f"upg_{uuid.uuid4().hex}"
-    database.create_reseller_upgrade(session['reseller_id'], target_tier, amount_kes, reference)
-
-    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-    callback_url = request.url_root.rstrip('/') + url_for('reseller_upgrade_callback')
-    payload = {
-        'email': email,
-        'amount': amount_kes * 100,
-        'reference': reference,
-        'callback_url': callback_url,
-        'metadata': {'type': 'reseller_upgrade', 'target_tier': target_tier, 'reseller_id': session['reseller_id']}
-    }
-
-    try:
-        resp = requests.post('https://api.paystack.co/transaction/initialize', json=payload, headers=headers)
-        data = resp.json()
-        if data.get('status'):
-            session['upgrade_reference'] = reference
-            session['upgrade_target_tier'] = target_tier
-            return jsonify({
-                'ok': True,
-                'reference': reference,
-                'authorization_url': data['data']['authorization_url'],
-                'target_tier': target_tier,
-                'amount_kes': amount_kes,
-            })
-        logger.error("Paystack upgrade init error: %s", _sanitize_log(data))
-    except Exception as e:
-        logger.error(f"Paystack upgrade exception: {e}")
-
-    return jsonify({'error': 'Failed to initiate payment. Please try again.'}), 400
-
-
-@app.route('/reseller/upgrade/status')
-@reseller_login_required
-def reseller_upgrade_status():
-    reference = session.get('upgrade_reference')
-    if not reference:
-        return jsonify({'status': 'not_found'})
-
-    upgrade = database.get_reseller_upgrade_by_reference(reference)
-    if not upgrade or upgrade['reseller_id'] != session['reseller_id']:
-        return jsonify({'status': 'not_found'})
-
-    result = verify_and_process_upgrade(reference)
-    if result['status'] == 'success':
-        session.pop('upgrade_reference', None)
-        session.pop('upgrade_target_tier', None)
-    elif result['status'] == 'failed':
-        session.pop('upgrade_reference', None)
-        session.pop('upgrade_target_tier', None)
-    return jsonify(result)
-
-
-@app.route('/reseller/upgrade/cancel', methods=['POST'])
-@reseller_login_required
-def reseller_upgrade_cancel():
-    reference = session.get('upgrade_reference')
-    if reference:
-        upgrade = database.get_reseller_upgrade_by_reference(reference)
-        if upgrade and upgrade['reseller_id'] == session['reseller_id'] and upgrade['status'] == 'pending':
-            database.mark_reseller_upgrade_status(reference, 'failed')
-    session.pop('upgrade_reference', None)
-    session.pop('upgrade_target_tier', None)
-    return jsonify({'ok': True})
-
-
-@app.route('/reseller/upgrade/callback')
-@reseller_login_required
-def reseller_upgrade_callback():
-    reference = request.args.get('reference') or session.get('upgrade_reference')
-    if not reference:
-        flash('Upgrade payment reference not found.', 'error')
-        return redirect(url_for('reseller_dashboard'))
-
-    result = verify_and_process_upgrade(reference)
-    if result['status'] == 'success':
-        session.pop('upgrade_reference', None)
-        session.pop('upgrade_target_tier', None)
-        flash(f"Upgrade successful! You are now on the {result['tier']} plan.", 'success')
-    elif result['status'] == 'failed':
-        session.pop('upgrade_reference', None)
-        session.pop('upgrade_target_tier', None)
-        flash('Upgrade payment failed or was cancelled.', 'error')
-    else:
-        flash('Payment is still being processed. Please check back shortly.', 'info')
-
-    return redirect(url_for('reseller_dashboard'))
 
 
 @app.route('/reseller/setup-command/<int:router_id>')
@@ -1508,6 +1410,45 @@ def trigger_poller_update(router_id):
 def force_poller_update(router_id):
     # Poller updater has been disabled per admin request.
     return jsonify({'status': 'disabled', 'message': 'Poller updater disabled on server'}), 410
+
+@app.route('/admin/routers/<int:router_id>/subscription', methods=['POST'])
+@require_admin_session
+def admin_router_subscription(router_id):
+    action = request.form.get('action')
+    if action == 'mark_installation_paid':
+        database.update_router_subscription_success(router_id, 'installation')
+        database.sync_subscription_registry(router_id)
+        flash('Installation fee marked as paid.')
+    elif action == 'suspend':
+        database.set_router_subscription_status(router_id, 'suspended')
+        database.sync_subscription_registry(router_id)
+        flash('Router subscription suspended.')
+    elif action == 'reactivate':
+        database.set_router_subscription_status(router_id, 'active')
+        database.sync_subscription_registry(router_id)
+        flash('Router subscription reactivated.')
+    elif action == 'retry_charge':
+        router = database.get_router_by_id(router_id)
+        if router:
+            if initiate_subscription_charge(router):
+                flash('STK Push for subscription sent to reseller.')
+            else:
+                flash('Failed to initiate subscription charge.', 'error')
+    return redirect(url_for('admin_routers'))
+
+@app.route('/reseller/routers/<int:router_id>/retry-payment', methods=['POST'])
+@reseller_login_required
+def reseller_router_retry_payment(router_id):
+    router = database.get_router_by_id(router_id)
+    if not router or router['reseller_id'] != session['reseller_id']:
+        flash('Router not found or access denied.', 'error')
+        return redirect(url_for('reseller_routers'))
+    
+    if initiate_subscription_charge(router):
+        flash('STK Push sent to your phone. Please enter your PIN to pay.')
+    else:
+        flash('Failed to initiate charge. Please contact support.', 'error')
+    return redirect(url_for('reseller_routers'))
 
 @app.route('/admin/packages')
 @require_admin_session
@@ -1895,9 +1836,85 @@ def setup_login_html(poll_key=None):
     return Response(html, mimetype='text/html')
 
 
-# --- Scheduler ---
+# --- Scheduler Jobs ---
 from apscheduler.schedulers.background import BackgroundScheduler
 import atexit
+
+def initiate_subscription_charge(router):
+    """Initiate a recurring KES 500 subscription charge for a router.
+    Prefers a saved Paystack authorization (recurring charge) when available;
+    otherwise falls back to a fresh STK Push via Paystack charge.
+    Logs every billing attempt to billing_attempts.
+    """
+    reseller = database.get_reseller_by_id(router['reseller_id'])
+    if not reseller:
+        return False
+
+    phone = reseller['phone']
+    email = reseller['email'] or f"{phone}@reseller.onspot.com"
+    amount_kes = router['monthly_fee'] or database.SUBSCRIPTION_FEE_MONTHLY
+    reference = f"sub_{router['id']}_{int(time.time())}"
+    payment_id = database.create_subscription_payment(router['id'], amount_kes, 'subscription', reference)
+
+    headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
+
+    # 1) Try recurring charge using a saved authorization code (Paystack Kenya quirk:
+    #    subscriptions are unreliable, so we reuse the saved auth for a one-off charge).
+    sub = database.get_subscription_by_router_id(router['id'])
+    auth_code = (sub or {}).get('paystack_auth_code')
+    if auth_code:
+        try:
+            payload = {
+                'email': email,
+                'amount': amount_kes * 100,
+                'reference': reference,
+                'authorization_code': auth_code,
+                'metadata': {'router_id': router['id'], 'payment_type': 'subscription', 'recurring': True}
+            }
+            resp = requests.post('https://api.paystack.co/transaction/charge_authorization', json=payload, headers=headers, timeout=30)
+            data = resp.json()
+            if data.get('status') and data.get('data', {}).get('status') in ('success', 'pending'):
+                database.log_billing_attempt(router['id'], payment_id, 'paystack_subscription', amount_kes, 'pending',
+                                             response_code=str(data.get('data', {}).get('status', '')),
+                                             response_message=str(data.get('message', '')))
+                logger.info(f"Recurring charge initiated for router {router['id']} via saved auth")
+                return True
+            logger.warning(f"Recurring charge failed for router {router['id']}: {_sanitize_log(data)}")
+            database.log_billing_attempt(router['id'], payment_id, 'paystack_subscription', amount_kes, 'failed',
+                                         response_code=str(data.get('data', {}).get('status', '')),
+                                         response_message=str(data.get('message', '')))
+        except Exception as e:
+            logger.error(f"Recurring charge exception for router {router['id']}: {e}")
+            database.log_billing_attempt(router['id'], payment_id, 'paystack_subscription', amount_kes, 'failed',
+                                         response_message=str(e))
+
+    # 2) Fallback: fresh STK Push via Paystack charge
+    phone_formatted = format_mpesa_phone(phone)
+    payload = {
+        'email': email,
+        'amount': amount_kes * 100,
+        'reference': reference,
+        'mobile_money': {
+            'phone': phone_formatted,
+            'provider': 'mpesa'
+        },
+        'metadata': {'router_id': router['id'], 'payment_type': 'subscription'}
+    }
+
+    try:
+        resp = requests.post('https://api.paystack.co/charge', json=payload, headers=headers, timeout=30)
+        data = resp.json()
+        ok = data.get('status', False)
+        database.log_billing_attempt(router['id'], payment_id, 'paystack_charge', amount_kes,
+                                     'pending' if ok else 'failed',
+                                     response_code=str(data.get('data', {}).get('status', '')),
+                                     response_message=str(data.get('message', '')))
+        return ok
+    except Exception as e:
+        logger.error(f"Failed to initiate subscription charge for router {router['id']}: {e}")
+        database.log_billing_attempt(router['id'], payment_id, 'paystack_charge', amount_kes, 'failed',
+                                     response_message=str(e))
+        return False
 
 def expire_sessions():
     """Mark sessions as expired when their expires_at has passed."""
@@ -1919,11 +1936,40 @@ def expire_vouchers_job():
     logger.info("Scheduler Job: Expiring old vouchers...")
     database.expire_old_vouchers()
 
+def process_subscriptions_job():
+    """Job to handle recurring billing and suspension.
+    - Attempts a charge for routers whose next_billing_date has passed.
+    - After a 3-day grace period, suspends the router (blocks MikroTik polling).
+    """
+    logger.info("Scheduler Job: Processing router subscriptions...")
+    due_routers = database.get_routers_due_for_billing()
+    now = datetime.now()
+    
+    for router in due_routers:
+        # 1. Check for suspension (3 day grace period)
+        if router['next_billing_date'] < now - timedelta(days=3):
+            if router['subscription_status'] != 'suspended':
+                database.set_router_subscription_status(router['id'], 'suspended')
+                database.sync_subscription_registry(router['id'])
+                logger.warning(f"Suspended router {router['id']} due to non-payment (Next billing was {router['next_billing_date']})")
+            continue
+            
+        # 2. Attempt charge if not already suspended
+        success = initiate_subscription_charge(router)
+        if success:
+            if router['subscription_status'] == 'active':
+                database.set_router_subscription_status(router['id'], 'past_due')
+                database.sync_subscription_registry(router['id'])
+            logger.info(f"Initiated subscription charge for router {router['id']}")
+        else:
+            logger.error(f"Failed to trigger STK push for router {router['id']}")
+
 scheduler = BackgroundScheduler()
 scheduler.add_job(expire_sessions, 'interval', minutes=5)
 scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
 scheduler.add_job(check_router_status, 'interval', minutes=2)
 scheduler.add_job(expire_vouchers_job, 'interval', minutes=15)
+scheduler.add_job(process_subscriptions_job, 'interval', hours=12) # Check twice a day
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
