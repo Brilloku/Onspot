@@ -17,7 +17,7 @@ import hashlib
 import json
 import threading
 import collections
-import re
+import re, urllib.parse, html
 from werkzeug.security import generate_password_hash, check_password_hash
 import psycopg2.extras
 
@@ -54,11 +54,23 @@ def _valid_mac(mac):
     return bool(mac and _MAC_RE.match(mac))
 
 def _sanitize_log(value: object) -> str:
-    """Neutralize CRLF characters in user-supplied values before logging.
-    Prevents log injection / log forging attacks (CWE-117).
+    """Neutralize CRLF characters and escape HTML in user‑supplied values before logging.
+    Prevents log injection / log forging attacks (CWE‑117).
     """
-    return str(value).replace('\r', ' ').replace('\n', ' ')
+    # Convert to string then escape special characters, collapse whitespace
+    safe = html.escape(str(value))
+    return safe.replace('\r', ' ').replace('\n', ' ')
 
+_REFERENCE_PATTERN = re.compile(r'^(sub_|inst_)?[A-Za-z0-9_-]{5,}$')
+
+def _validate_reference(ref: str) -> str:
+    """Validate the `reference` parameter used in external calls.
+    Allows optional prefixes `sub_` or `inst_` followed by alphanumerics, hyphens or underscores.
+    Returns the original reference if valid, otherwise raises `ValueError`.
+    """
+    if not isinstance(ref, str) or not _REFERENCE_PATTERN.fullmatch(ref):
+        raise ValueError('Invalid reference parameter')
+    return ref
 # --- Nairobi timezone (UTC+3) converter for templates ---
 _NAIROBI_OFFSET = timedelta(hours=3)
 
@@ -260,7 +272,7 @@ def pay_initiate():
 def process_successful_payment(reference):
     tx = database.get_transaction_by_reference(reference)
     if tx and tx['status'] != 'success':
-        logger.info(f"Processing successful payment for: {reference}")
+        logger.info("Processing successful payment for: %s", _sanitize_log(reference))
         database.update_transaction_status(reference, 'success')
         plan = database.get_plan_by_id(tx['plan_id'])
         
@@ -285,9 +297,8 @@ def process_successful_payment(reference):
                 if reseller:
                     revenue = tx['amount_kes']
                     database.add_reseller_balance(reseller_id, revenue)
-                    logger.info(
-                        f"Revenue of {revenue} KES added to reseller {reseller['name']} (ID: {reseller['id']}) balance"
-                    )
+                    logger.info("Revenue of %s KES added to reseller %s (ID: %s) balance",
+                    _sanitize_log(revenue), _sanitize_log(reseller['name']), _sanitize_log(reseller['id']))
             except Exception as e:
                 logger.error(f"Error processing reseller revenue: {e}")
                 
@@ -304,18 +315,20 @@ def process_subscription_success(reference):
         # Capture Paystack authorization code for future recurring charges.
         try:
             headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
-            resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers, timeout=20)
+            safe_ref = _validate_reference(reference)
+            encoded_ref = urllib.parse.quote(safe_ref, safe='')
+            resp = requests.get(f'https://api.paystack.co/transaction/verify/{encoded_ref}', headers=headers, timeout=20)
             data = resp.json()
             auth = data.get('data', {}).get('authorization', {})
             auth_code = auth.get('authorization_code')
             customer_code = data.get('data', {}).get('customer', {}).get('customer_code')
             if auth_code:
                 database.update_subscription_paystack_codes(payment['router_id'], auth_code=auth_code, customer_code=customer_code)
-                logger.info(f"Stored Paystack auth code for router {payment['router_id']}")
+                logger.info("Stored Paystack auth code for router %s", _sanitize_log(payment['router_id']))
         except Exception as e:
             logger.error(f"Failed to capture Paystack auth code for router {payment['router_id']}: {e}")
 
-        logger.info(f"Successful {payment['payment_type']} payment for router {payment['router_id']}")
+        logger.info("Successful %s payment for router %s", _sanitize_log(payment['payment_type']), _sanitize_log(payment['router_id']))
         return True
     return False
 
@@ -327,7 +340,9 @@ def pay_callback():
 
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
     try:
-        resp = requests.get(f'https://api.paystack.co/transaction/verify/{reference}', headers=headers)
+        safe_ref = _validate_reference(reference)
+        encoded_ref = urllib.parse.quote(safe_ref, safe='')
+        resp = requests.get(f'https://api.paystack.co/transaction/verify/{encoded_ref}', headers=headers)
         data = resp.json()
 
         if data.get('status') and data.get('data', {}).get('status') == 'success':
@@ -439,7 +454,7 @@ def pay_daraja_callback():
                             if reseller:
                                 revenue = tx['amount_kes']
                                 database.add_reseller_balance(reseller_id, revenue)
-                                logger.info(f"Revenue of {revenue} KES added to reseller {reseller['name']} balance")
+                                logger.info("Revenue of %s KES added to reseller %s balance", _sanitize_log(revenue), _sanitize_log(reseller['name']))
                         except Exception as e:
                             logger.error(f"Error processing reseller revenue: {e}")
             else:
@@ -1907,7 +1922,7 @@ def initiate_subscription_charge(router):
                 database.log_billing_attempt(router['id'], payment_id, 'paystack_subscription', amount_kes, 'pending',
                                              response_code=str(data.get('data', {}).get('status', '')),
                                              response_message=str(data.get('message', '')))
-                logger.info(f"Recurring charge initiated for router {router['id']} via saved auth")
+                logger.info("Recurring charge initiated for router %s via saved auth", _sanitize_log(router['id']))
                 return True
             logger.warning(f"Recurring charge failed for router {router['id']}: {_sanitize_log(data)}")
             database.log_billing_attempt(router['id'], payment_id, 'paystack_subscription', amount_kes, 'failed',
