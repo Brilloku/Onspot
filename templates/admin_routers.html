@@ -83,6 +83,10 @@
                                 <td>
                                     {% if r.installation_fee_paid %}
                                         <span class="badge badge-success">Paid</span>
+                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                            <input type="hidden" name="action" value="unmark_installation_paid">
+                                            <button type="submit" class="btn-pay" style="padding: 0.15rem 0.4rem; font-size: 0.65rem; margin:0; background: rgba(220, 38, 38, 0.15); color: #fca5a5;" onclick="return confirm('Unmark installation as paid?')">Unmark</button>
+                                        </form>
                                     {% else %}
                                         <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
                                             <input type="hidden" name="action" value="mark_installation_paid">

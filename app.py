@@ -362,7 +362,10 @@ def pay_callback():
             session.pop('reference', None)
             return redirect(url_for('success'))
         else:
-            database.update_transaction_status(reference, 'failed')
+            if reference.startswith('sub_') or reference.startswith('inst_'):
+                database.update_subscription_payment_status(reference, 'failed')
+            else:
+                database.update_transaction_status(reference, 'failed')
             session.pop('reference', None)
     except Exception as e:
         logger.error(f"Verify Exception: {e}")
@@ -386,14 +389,22 @@ def pay_webhook():
         return 'Invalid signature', 400
 
     event_data = request.json
-    if event_data.get('event') == 'charge.success':
+    event_type = event_data.get('event', '')
+
+    if event_type == 'charge.success':
         reference = event_data.get('data', {}).get('reference')
-        
-        # Check if it's a subscription or installation payment
         if database.get_subscription_payment_by_reference(reference):
             process_subscription_success(reference)
         else:
             process_successful_payment(reference)
+
+    elif event_type == 'charge.failed':
+        reference = event_data.get('data', {}).get('reference')
+        if reference:
+            if database.get_subscription_payment_by_reference(reference):
+                database.update_subscription_payment_status(reference, 'failed')
+            else:
+                database.update_transaction_status(reference, 'failed')
 
     return 'OK', 200
 
@@ -1464,6 +1475,10 @@ def admin_router_subscription(router_id):
         database.update_router_subscription_success(router_id, 'installation')
         database.sync_subscription_registry(router_id)
         flash('Installation fee marked as paid.')
+    elif action == 'unmark_installation_paid':
+        database.unmark_installation_fee(router_id)
+        database.sync_subscription_registry(router_id)
+        flash('Installation fee unmarked.')
     elif action == 'suspend':
         database.set_router_subscription_status(router_id, 'suspended')
         database.sync_subscription_registry(router_id)

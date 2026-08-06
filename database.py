@@ -1352,6 +1352,13 @@ def update_router_subscription_success(router_id, payment_type):
     conn.commit()
     conn.close()
 
+def unmark_installation_fee(router_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE routers SET installation_fee_paid = FALSE WHERE id = %s', (router_id,))
+    conn.commit()
+    conn.close()
+
 def get_routers_due_for_billing():
     """Find routers whose next_billing_date has passed and are not suspended."""
     conn = get_db()
