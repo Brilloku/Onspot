@@ -28,7 +28,9 @@ try:
     # 2. Test Reseller creation
     reseller_name = f"Test Reseller {uuid.uuid4().hex[:6]}"
     print(f"Creating reseller '{reseller_name}'...")
-    res_id = database.create_reseller(reseller_name, "0700000000", "test@reseller.com", 15)
+    # Use the explicit admin-creation helper (the legacy create_reseller wrapper
+    # is still supported but the explicit functions are clearer and type-safe).
+    res_id = database.create_reseller_from_admin(reseller_name, "0700000000", email="test@reseller.com", commission_percent=15)
     print(f"[SUCCESS] Reseller created with ID: {res_id}")
     
     reseller = database.get_reseller_by_id(res_id)

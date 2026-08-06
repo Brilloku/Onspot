@@ -3,6 +3,7 @@ from database import get_db
 from flask import Flask, render_template, request, session, redirect, url_for, flash, jsonify, Response
 import os
 import uuid
+import secrets
 import requests
 import time
 from datetime import datetime, timedelta
@@ -25,6 +26,8 @@ import psycopg2.extras
 app = Flask(__name__)
 app.config.from_object(Config)
 app.secret_key = Config.SECRET_KEY
+# Persist reseller / admin sessions for 7 days (instead of browser-session lifetime)
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -47,6 +50,21 @@ def _rate_limited(key, max_calls=5, window_secs=60):
             return True
         _rl_store[key].append(now)
     return False
+
+# --- CSRF protection (per-session token, constant-time compare) ---
+def _csrf_token():
+    token = session.get('_csrf_token')
+    if not token:
+        token = secrets.token_hex(32)
+        session['_csrf_token'] = token
+    return token
+
+def _csrf_required():
+    token = session.get('_csrf_token')
+    submitted = request.form.get('_csrf_token', '')
+    return bool(token) and hmac.compare_digest(token, submitted)
+
+app.jinja_env.globals['csrf_token'] = _csrf_token
 
 _MAC_RE = re.compile(r'^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$')
 
@@ -121,6 +139,15 @@ def admin_login():
     if session.get('admin_logged_in'):
         return redirect(url_for('admin'))
     if request.method == 'POST':
+        # CSRF protection
+        if not _csrf_required():
+            flash('Your session expired. Please try again.')
+            return render_template('admin_login.html'), 400
+        # Rate limit: max 10 login attempts per IP per 10 minutes
+        ip_key = f'admin_login_ip:{request.remote_addr or "0.0.0.0"}'
+        if _rate_limited(ip_key, max_calls=10, window_secs=600):
+            flash('Too many login attempts. Please wait a few minutes and try again.')
+            return render_template('admin_login.html'), 429
         password = request.form.get('password', '')
         if password == Config.ADMIN_PASSWORD:
             session['admin_logged_in'] = True
@@ -348,6 +375,13 @@ def pay_callback():
         if data.get('status') and data.get('data', {}).get('status') == 'success':
             if reference.startswith('sub_') or reference.startswith('inst_'):
                 process_subscription_success(reference)
+                # If the reseller hasn't finished onboarding, send them back to
+                # the onboarding flow (setup command) instead of the routers page.
+                reseller_id = session.get('reseller_id')
+                if reseller_id:
+                    reseller = database.get_reseller_by_id(reseller_id)
+                    if reseller and not reseller.get('onboarded'):
+                        return redirect(url_for('reseller_onboarding', step='2_command'))
                 return redirect(url_for('reseller_routers'))
             
             plan = process_successful_payment(reference)
@@ -805,39 +839,58 @@ def portal_redeem():
 def reseller_signup():
     if 'reseller_id' in session:
         return redirect(url_for('reseller_dashboard'))
-        
+
     if request.method == 'POST':
+        # CSRF protection
+        if not _csrf_required():
+            flash('Your session expired. Please try again.')
+            return render_template('reseller_signup.html'), 400
+
+        # Rate limit: max 5 signup attempts per IP per 10 minutes
+        ip_key = f'signup_ip:{request.remote_addr or "0.0.0.0"}'
+        phone_key = f'signup_phone:{request.form.get("phone", "").strip()}'
+        if _rate_limited(ip_key, max_calls=5, window_secs=600) or _rate_limited(phone_key, max_calls=3, window_secs=600):
+            flash('Too many signup attempts. Please wait a few minutes and try again.')
+            return render_template('reseller_signup.html'), 429
+
         name = request.form.get('name', '').strip()
         business_name = request.form.get('business_name', '').strip()
         phone = request.form.get('phone', '').strip()
         tier = request.form.get('tier', 'starter')
         password = request.form.get('password', '')
         confirm_password = request.form.get('confirm_password', '')
-        
+
         if not name or not business_name or not phone or not password:
             flash('All fields are required.')
             return render_template('reseller_signup.html')
-            
+
         cleaned_phone = database.clean_reseller_phone(phone)
+        # Accept 07XXXXXXXX, 01XXXXXXXX, +2547XXXXXXXX, 2547XXXXXXXX, etc.
+        # After normalisation we expect exactly 10 digits starting with 0.
         if not cleaned_phone.isdigit() or len(cleaned_phone) not in [10, 11] or not (cleaned_phone.startswith('07') or cleaned_phone.startswith('01')):
             flash('Invalid phone format. Please use 07XXXXXXXX format.')
             return render_template('reseller_signup.html')
-            
+
+        if len(password) < 8:
+            flash('Password must be at least 8 characters long.')
+            return render_template('reseller_signup.html')
+
         if password != confirm_password:
             flash('Passwords do not match.')
             return render_template('reseller_signup.html')
-            
+
         existing = database.get_reseller_by_phone(cleaned_phone)
         if existing:
             flash('This phone number is already registered.')
             return render_template('reseller_signup.html')
-            
+
         hashed_password = generate_password_hash(password)
-        reseller_id = database.create_reseller(name, cleaned_phone, business_name, hashed_password, tier=tier)
-        
+        reseller_id = database.create_reseller_from_signup(name, cleaned_phone, business_name, hashed_password, tier=tier)
+
         session['reseller_id'] = reseller_id
+        session.permanent = True  # keep reseller logged in for 7 days
         return redirect(url_for('reseller_onboarding'))
-        
+
     return render_template('reseller_signup.html')
 
 
@@ -845,23 +898,35 @@ def reseller_signup():
 def reseller_login():
     if 'reseller_id' in session:
         return redirect(url_for('reseller_dashboard'))
-        
+
     if request.method == 'POST':
+        # CSRF protection
+        if not _csrf_required():
+            flash('Your session expired. Please try again.')
+            return render_template('reseller_login.html'), 400
+
+        # Rate limit: max 10 login attempts per IP per 10 minutes
+        ip_key = f'login_ip:{request.remote_addr or "0.0.0.0"}'
+        if _rate_limited(ip_key, max_calls=10, window_secs=600):
+            flash('Too many login attempts. Please wait a few minutes and try again.')
+            return render_template('reseller_login.html'), 429
+
         phone = request.form.get('phone', '').strip()
         password = request.form.get('password', '')
-        
+
         if not phone or not password:
             flash('Phone and password are required.')
             return render_template('reseller_login.html')
-            
+
         reseller = database.get_reseller_by_phone(phone)
         if reseller and reseller['password_hash'] and check_password_hash(reseller['password_hash'], password):
             session['reseller_id'] = reseller['id']
+            session.permanent = True  # keep reseller logged in for 7 days
             return redirect(url_for('reseller_dashboard'))
         else:
             flash('Invalid phone or password.')
             return render_template('reseller_login.html')
-            
+
     return render_template('reseller_login.html')
 
 
@@ -878,14 +943,35 @@ def reseller_onboarding():
     if not reseller:
         session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
-        
+
     if reseller.get('onboarded'):
         return redirect(url_for('reseller_dashboard'))
-        
+
     step = request.args.get('step', '1')
     router_info = None
-    
+
+    # --- Resume pending router (abandoned during prior onboarding attempt) ---
+    pending_router = database.get_pending_router_for_reseller(reseller['id'])
+    if pending_router and step == '1':
+        # Only prompt resumption at step 1; if they're at step 2 or later they
+        # are explicitly choosing to create a new router.
+        session['onboarding_router_id'] = pending_router['id']
+        session['onboarding_poll_key'] = pending_router['poll_key']
+        session['onboarding_router_name'] = pending_router['name']
+        base_url = request.url_root.rstrip('/')
+        session['onboarding_setup_command'] = (
+            f'/tool fetch url="{base_url}/setup/router-config/{pending_router["poll_key"]}.rsc" '
+            f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+            f'/file remove [find name=onspot-setup.rsc]'
+        )
+        flash('You have an unfinished router setup. Continue where you left off?')
+        return redirect(url_for('reseller_onboarding', step='installation'))
+
     if request.method == 'POST':
+        if not _csrf_required():
+            flash('Your session expired. Please try again.')
+            return redirect(url_for('reseller_onboarding', step=step)), 400
+
         # Step 2: Add first router
         if step == '2':
             name = request.form.get('name', '').strip()
@@ -893,50 +979,62 @@ def reseller_onboarding():
             if not name or not location:
                 flash('Router name and location are required.')
                 return redirect(url_for('reseller_onboarding', step='2'))
-                
-            poll_key = str(uuid.uuid4())
-            router_id = database.create_router(name, location, poll_key)
-            
-            # Link router to reseller
-            conn = database.get_db()
-            cursor = conn.cursor()
-            cursor.execute('UPDATE routers SET reseller_id = %s, subscription_status = \'pending\' WHERE id = %s', (reseller['id'], router_id))
-            conn.commit()
-            conn.close()
-            
-            # Store setup instructions for rendering
+
+            # If there's already a pending router (from a previous abandoned attempt),
+            # reuse it rather than creating a duplicate record.
+            existing = database.get_pending_router_for_reseller(reseller['id'])
+            if existing:
+                router_id = existing['id']
+                poll_key = existing['poll_key']
+                conn = database.get_db()
+                cursor = conn.cursor()
+                cursor.execute('UPDATE routers SET name = %s, location = %s WHERE id = %s',
+                               (name, location, router_id))
+                conn.commit()
+                conn.close()
+                flash('Updated your existing router setup. Continue with payment.')
+            else:
+                poll_key = str(uuid.uuid4())
+                router_id = database.create_router(name, location, poll_key)
+                conn = database.get_db()
+                cursor = conn.cursor()
+                cursor.execute('UPDATE routers SET reseller_id = %s, subscription_status = \'pending\' WHERE id = %s',
+                               (reseller['id'], router_id))
+                conn.commit()
+                conn.close()
+
             base_url = request.url_root.rstrip('/')
             setup_command = (
                 f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
                 f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
                 f'/file remove [find name=onspot-setup.rsc]'
             )
-            
+
             session['onboarding_router_id'] = router_id
             session['onboarding_poll_key'] = poll_key
             session['onboarding_router_name'] = name
             session['onboarding_setup_command'] = setup_command
-            
+
             return redirect(url_for('reseller_onboarding', step='installation'))
-            
+
         elif step == 'installation':
-            install_type = request.form.get('install_type') # 'self' or 'pro'
+            install_type = request.form.get('install_type')  # 'self' or 'pro'
             router_id = session.get('onboarding_router_id')
             if not router_id:
                 return redirect(url_for('reseller_onboarding', step='2'))
-            
+
             # First charge: initial subscription (KES 500)
             sub_amount = database.SUBSCRIPTION_FEE_MONTHLY
             sub_reference = f"sub_{router_id}_{int(time.time())}"
             database.create_subscription_payment(router_id, sub_amount, 'subscription', sub_reference)
-            
+
             # Second charge (optional): installation fee (KES 500) if "done for you"
             inst_reference = None
             if install_type == 'pro':
                 inst_amount = database.INSTALLATION_FEE_ONETIME
                 inst_reference = f"inst_{router_id}_{int(time.time())}"
                 database.create_subscription_payment(router_id, inst_amount, 'installation', inst_reference)
-            
+
             # Trigger STK Push for the subscription first
             phone_formatted = format_mpesa_phone(reseller['phone'])
             headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
@@ -950,7 +1048,7 @@ def reseller_onboarding():
                 },
                 'metadata': {'router_id': router_id, 'payment_type': 'subscription'}
             }
-            
+
             try:
                 resp = requests.post('https://api.paystack.co/charge', json=payload, headers=headers, timeout=30)
                 data = resp.json()
@@ -963,24 +1061,37 @@ def reseller_onboarding():
             except Exception as e:
                 logger.error(f"Onboarding payment exception: {e}")
                 flash("Something went wrong with the payment request.")
-                
+
             return redirect(url_for('reseller_onboarding', step='installation'))
 
     if step == '2_command':
-        # Renders the setup command from session
+        # Guard: ensure router_info is populated (redirect to step 1 if session is stale)
+        router_name = session.get('onboarding_router_name')
+        setup_cmd = session.get('onboarding_setup_command')
+        if not router_name or not setup_cmd:
+            flash('Your session expired. Please start again.')
+            return redirect(url_for('reseller_onboarding', step='1'))
         router_info = {
-            'name': session.get('onboarding_router_name', 'MikroTik Router'),
-            'setup_command': session.get('onboarding_setup_command', '')
+            'name': router_name,
+            'setup_command': setup_cmd
         }
-    
+
     elif step == 'payment_wait':
-        # Check payment status
-        reference = session.get('onboarding_reference')
-        if reference:
-            payment = database.get_subscription_payment_by_reference(reference)
-            if payment and payment['status'] == 'success':
-                return redirect(url_for('reseller_onboarding', step='2_command'))
-            
+        # Check payment status for both subscription and installation references
+        sub_ref = session.get('onboarding_reference')
+        inst_ref = session.get('onboarding_inst_reference')
+        all_paid = True
+        if sub_ref:
+            pay = database.get_subscription_payment_by_reference(sub_ref)
+            if not pay or pay['status'] != 'success':
+                all_paid = False
+        if inst_ref:
+            pay = database.get_subscription_payment_by_reference(inst_ref)
+            if not pay or pay['status'] != 'success':
+                all_paid = False
+        if all_paid and sub_ref:
+            return redirect(url_for('reseller_onboarding', step='2_command'))
+
     elif step == '3':
         try:
             database.update_reseller_payout_details(
@@ -992,7 +1103,7 @@ def reseller_onboarding():
         except Exception as e:
             logger.error("Failed to save payout details for reseller %s: %s", _sanitize_log(reseller['id']), _sanitize_log(e))
         database.mark_reseller_onboarded(reseller['id'])
-        
+
     return render_template('reseller_onboarding.html', step=step, reseller=reseller, router_info=router_info)
 
 
@@ -1656,7 +1767,7 @@ def admin_resellers_new():
         commission = int(commission)
     except ValueError:
         commission = 10
-    reseller_id = database.create_reseller(name, phone, email, commission)
+    reseller_id = database.create_reseller_from_admin(name, phone, email, commission_percent=int(commission))
     database.update_reseller_payout_details(
         reseller_id,
         bank_name=bank_name or None,
@@ -1996,6 +2107,15 @@ def expire_vouchers_job():
     logger.info("Scheduler Job: Expiring old vouchers...")
     database.expire_old_vouchers()
 
+def cleanup_abandoned_pending_routers_job():
+    """Delete routers created during onboarding that were never paid for
+    (subscription_status='pending') older than 24 hours. Prevents abandoned
+    signups from littering the admin dashboard and duplicate router records."""
+    logger.info("Scheduler Job: Cleaning up abandoned onboarding routers...")
+    deleted = database.delete_abandoned_pending_routers(hours=24)
+    if deleted:
+        logger.info("Deleted %s abandoned pending router(s) (created > 24h ago, never paid).", _sanitize_log(deleted))
+
 def process_subscriptions_job():
     """Job to handle recurring billing and suspension.
     - Attempts a charge for routers whose next_billing_date has passed.
@@ -2030,6 +2150,7 @@ scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
 scheduler.add_job(check_router_status, 'interval', minutes=2)
 scheduler.add_job(expire_vouchers_job, 'interval', minutes=15)
 scheduler.add_job(process_subscriptions_job, 'interval', hours=12) # Check twice a day
+scheduler.add_job(cleanup_abandoned_pending_routers_job, 'cron', hour=3, minute=0) # Daily at 3am
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'

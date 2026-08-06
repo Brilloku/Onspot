@@ -330,6 +330,7 @@ def migrate_to_subscriptions():
             )
         WHERE next_billing_date IS NULL
           AND status IS DISTINCT FROM 'deleted'
+          AND subscription_status IS DISTINCT FROM 'pending'
     ''')
 
     # Sync the subscriptions registry table from the routers columns.
@@ -338,6 +339,7 @@ def migrate_to_subscriptions():
         SELECT id, plan_type, monthly_fee, billing_cycle_start, next_billing_date, subscription_status, installation_fee_paid
         FROM routers
         WHERE status IS DISTINCT FROM 'deleted'
+          AND subscription_status IS DISTINCT FROM 'pending'
         ON CONFLICT (router_id) DO NOTHING
     ''')
 
@@ -729,6 +731,55 @@ def create_router(name, location, poll_key):
     conn.close()
     return router_id
 
+def get_pending_router_for_reseller(reseller_id):
+    """Return the most recent router for a reseller stuck in
+    subscription_status='pending' (created during onboarding but never paid).
+    Used to resume an incomplete onboarding flow instead of duplicating records."""
+    if not reseller_id:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT * FROM routers
+        WHERE reseller_id = %s
+          AND subscription_status = 'pending'
+          AND status IS DISTINCT FROM 'deleted'
+        ORDER BY created_at DESC
+        LIMIT 1
+    """, (reseller_id,))
+    router = cursor.fetchone()
+    conn.close()
+    return router
+
+def delete_abandoned_pending_routers(hours=24):
+    """Delete routers created during onboarding that were never paid for
+    (subscription_status='pending') older than `hours` hours. This prevents
+    abandoned signups from littering the admin dashboard and prevents
+    duplicate router records when a reseller returns to finish onboarding."""
+    conn = get_db()
+    cursor = conn.cursor()
+    # Remove any sessions that reference abandoned routers so the router row
+    # can be deleted (sessions.router_id has no ON DELETE CASCADE).
+    cursor.execute("""
+        DELETE FROM sessions
+        WHERE router_id IN (
+            SELECT id FROM routers
+            WHERE subscription_status = 'pending'
+              AND status IS DISTINCT FROM 'deleted'
+              AND created_at < NOW() - (%s::text || ' hours')::interval
+        )
+    """, (hours,))
+    cursor.execute("""
+        DELETE FROM routers
+        WHERE subscription_status = 'pending'
+          AND status IS DISTINCT FROM 'deleted'
+          AND created_at < NOW() - (%s::text || ' hours')::interval
+    """, (hours,))
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted
+
 def get_all_routers():
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -739,6 +790,7 @@ def get_all_routers():
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
         FROM routers r
         WHERE r.status IS DISTINCT FROM 'deleted'
+          AND COALESCE(r.subscription_status, '') != 'pending'
         ORDER BY r.created_at DESC
     ''')
     routers = cursor.fetchall()
@@ -766,57 +818,60 @@ def clean_reseller_phone(phone):
         phone = '0' + phone[3:]
     elif phone.startswith('7') and len(phone) == 9:
         phone = '0' + phone
+    elif phone.startswith('1') and len(phone) == 9:
+        phone = '0' + phone
     return phone
 
-def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
+def create_reseller_from_signup(name, phone, business_name, password_hash, tier='starter'):
+    """Create a reseller from the public signup flow. Resellers keep 100% of revenue."""
     cleaned_phone = clean_reseller_phone(phone)
-    
-    # Distinguish call signatures:
-    # 1. create_reseller(name, phone, email, commission_percent) -> from admin
-    # 2. create_reseller(name, phone, business_name, password_hash) -> from signup
-    
-    email = None
-    # All resellers now keep 100% of revenue after subscription fee
-    commission_percent = 100
-    business_name = None
-    password_hash = None
-    onboarded = False
-    
-    is_admin_call = False
-    if arg4 is not None:
-        try:
-            if isinstance(arg4, int):
-                is_admin_call = True
-            elif isinstance(arg4, str) and not arg4.startswith('scrypt:') and not arg4.startswith('pbkdf2:'):
-                if arg4.isdigit():
-                    is_admin_call = True
-        except ValueError:
-            pass
-
-    if is_admin_call or (arg4 is None and isinstance(arg3, str) and '@' in arg3):
-        # Admin call
-        email = arg3
-        # commission_percent = 100 is already set, we ignore arg4 which was old commission
-        onboarded = True  # Admin created resellers are considered onboarded or bypass wizard
-    else:
-        # Signup call
-        business_name = arg3
-        password_hash = arg4
-        email = f"{cleaned_phone}@reseller.onspot.com"
-        # commission_percent already set to 100
-        onboarded = False
-
+    email = f"{cleaned_phone}@reseller.onspot.com"
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO resellers (name, phone, email, commission_percent, balance_kes, business_name, password_hash, tier, onboarded)
-        VALUES (%s, %s, %s, 100, 0, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, 100, 0, %s, %s, %s, FALSE)
         RETURNING id
-    ''', (name, cleaned_phone, email, business_name, password_hash, tier, onboarded))
+    ''', (name, cleaned_phone, email, business_name, password_hash, tier))
     reseller_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
     return reseller_id
+
+
+def create_reseller_from_admin(name, phone, email=None, commission_percent=100):
+    """Create a reseller from the admin panel. Admin-created resellers skip the onboarding wizard."""
+    cleaned_phone = clean_reseller_phone(phone)
+    email = email or f"{cleaned_phone}@reseller.onspot.com"
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        INSERT INTO resellers (name, phone, email, commission_percent, balance_kes, onboarded)
+        VALUES (%s, %s, %s, %s, 0, TRUE)
+        RETURNING id
+    ''', (name, cleaned_phone, email, commission_percent))
+    reseller_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return reseller_id
+
+
+def create_reseller(name, phone, arg3=None, arg4=None, tier='starter'):
+    """Backward-compatible wrapper that detects the call signature.
+    Admin: create_reseller(name, phone, email, commission_percent)
+    Signup: create_reseller(name, phone, business_name, password_hash)
+    """
+    # Admin call with commission: create_reseller(name, phone, email, commission)
+    if arg4 is not None and (isinstance(arg4, int) or (isinstance(arg4, str) and arg4.isdigit())):
+        return create_reseller_from_admin(name, phone, arg3, int(arg4) if arg4 else 100)
+    # Signup call: create_reseller(name, phone, business_name, password_hash)
+    if arg4 is not None and isinstance(arg4, str) and (arg4.startswith('scrypt:') or arg4.startswith('pbkdf2:')):
+        return create_reseller_from_signup(name, phone, arg3, arg4, tier=tier)
+    # Admin call without commission: create_reseller(name, phone, email)
+    if arg3 and isinstance(arg3, str) and '@' in arg3:
+        return create_reseller_from_admin(name, phone, arg3)
+    # Fallback: treat as signup
+    return create_reseller_from_signup(name, phone, arg3, arg4, tier=tier)
 
 def get_reseller_tier_limit(tier):
     # Old tier limits are gone; routers are limited by subscription
@@ -1052,6 +1107,7 @@ def get_dashboard_stats():
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE) as today_revenue
         FROM routers r
         WHERE r.status IS DISTINCT FROM 'deleted'
+          AND COALESCE(r.subscription_status, '') != 'pending'
         ORDER BY r.created_at DESC
     ''')
     router_cards = cursor.fetchall()

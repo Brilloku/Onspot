@@ -16,9 +16,10 @@
         {% endwith %}
 
         <form method="POST" action="{{ url_for('admin_login') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <div class="form-group mb-8">
                 <label>Password</label>
-                <input type="password" name="password" class="form-control" required>
+                <input type="password" name="password" class="form-control" required autocomplete="current-password">
             </div>
             <button type="submit" class="btn">Login</button>
         </form>
