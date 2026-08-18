@@ -96,7 +96,15 @@
 <script>
   document.addEventListener('DOMContentLoaded', function() {
     var modal = document.getElementById('paymentModal');
-    if (modal) { modal.style.display = 'block'; }
+    if (modal) {
+        modal.style.display = 'block';
+        // A payment is already in flight for this session -- disable every
+        // plan button too, in case the user still sees/taps the grid
+        // underneath before or while the modal is showing.
+        document.querySelectorAll('.pay-form .btn-pay').forEach(function(btn) {
+            btn.disabled = true;
+        });
+    }
   });
 </script>
         {% endif %}
@@ -110,7 +118,7 @@
                     <span class="price-tag">Ksh {{ plan.price_kes }}</span>
                 </div>
 
-                <form action="{{ url_for('pay_initiate') }}" method="POST">
+                <form action="{{ url_for('pay_initiate') }}" method="POST" class="pay-form">
                     <input type="hidden" name="plan_id" value="{{ plan.id }}">
 
                     <div class="form-group">
@@ -122,6 +130,23 @@
             </div>
             {% endfor %}
         </div>
+
+        <script>
+        // Prevent duplicate submissions: a plain submit button stays fully
+        // clickable for the second or two it takes pay_initiate() to round
+        // -trip to Paystack, especially on slow mobile connections -- which
+        // was firing multiple real M-Pesa charge requests for the same
+        // number (rejected by Safaricom as "Duplicated MSISDN").
+        document.querySelectorAll('.pay-form').forEach(function(form) {
+            form.addEventListener('submit', function() {
+                const btn = form.querySelector('.btn-pay');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.textContent = 'Processing...';
+                }
+            });
+        });
+        </script>
 
         <!-- Voucher Redemption Toggle -->
         <div style="text-align: center; margin: 1.5rem 0;">
@@ -143,7 +168,7 @@
                 <div class="plan-header">
                     <h3 style="font-size: 1rem;">Redeem a Voucher Code</h3>
                 </div>
-                <form action="{{ url_for('portal_redeem') }}" method="POST">
+                <form action="{{ url_for('portal_redeem') }}" method="POST" id="voucherForm2">
                     <div class="form-group" style="margin-bottom: 1rem;">
                         <input type="text" name="code"
                                id="voucherCodeInput"
@@ -155,7 +180,7 @@
                                       text-align: center; font-size: 1.1rem; font-weight: 700;"
                                required>
                     </div>
-                    <button type="submit" class="btn-pay"
+                    <button type="submit" class="btn-pay" id="voucherSubmitBtn"
                             style="background: linear-gradient(135deg, #1a3a4f, #0f5c48);">
                         Redeem Code
                     </button>
@@ -187,6 +212,15 @@
                 if (val.length > 4) val = val.slice(0,4) + '-' + val.slice(4,8);
                 e.target.value = val;
             });
+
+            const voucherForm2 = document.getElementById('voucherForm2');
+            const voucherBtn = document.getElementById('voucherSubmitBtn');
+            if (voucherForm2 && voucherBtn) {
+                voucherForm2.addEventListener('submit', function() {
+                    voucherBtn.disabled = true;
+                    voucherBtn.textContent = 'Redeeming...';
+                });
+            }
         });
         </script>
 

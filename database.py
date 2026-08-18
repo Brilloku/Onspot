@@ -469,6 +469,39 @@ def create_transaction(reference, amount_kes, plan_id, phone, email, mac, ip, re
     conn.commit()
     conn.close()
 
+def try_create_transaction(reference, amount_kes, plan_id, phone, email, mac, ip, reseller_id=None, router_id=None, minutes=2):
+    """Atomic check-and-insert: a rapid burst of duplicate submissions for
+    the same mac/phone (double-tap, page refresh, retry) previously could
+    all pass pending_transaction_exists() before any of them committed
+    their insert, letting multiple real charges fire concurrently -- which
+    Safaricom then rejects as "Duplicated MSISDN...existing USSD Session".
+    A Postgres advisory lock serializes requests for the same mac/phone so
+    only the first one actually proceeds; the rest see the just-committed
+    pending row and are correctly blocked. Returns True if the transaction
+    was created, False if a recent pending one already exists."""
+    conn = get_db()
+    cursor = conn.cursor()
+    lock_key = mac or phone or ''
+    cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (lock_key,))
+
+    cutoff = datetime.utcnow() - timedelta(minutes=minutes)
+    cursor.execute(
+        "SELECT 1 FROM transactions WHERE status = 'pending' AND (mac_address = %s OR customer_phone = %s) AND created_at > %s LIMIT 1",
+        (mac, phone, cutoff)
+    )
+    if cursor.fetchone():
+        conn.close()
+        return False
+
+    cursor.execute('''
+        INSERT INTO transactions 
+        (paystack_reference, amount_kes, plan_id, customer_phone, customer_email, mac_address, ip_address, reseller_id, router_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ''', (reference, amount_kes, plan_id, phone, email, mac, ip, reseller_id, router_id))
+    conn.commit()
+    conn.close()
+    return True
+
 def update_transaction_status(reference, status):
     conn = get_db()
     cursor = conn.cursor()
@@ -478,6 +511,23 @@ def update_transaction_status(reference, status):
     )
     conn.commit()
     conn.close()
+
+def expire_stale_pending_transactions(minutes=10):
+    """Safety net alongside the charge.failed webhook handler: if a webhook
+    is ever missed (network blip, server asleep on a free-tier host, etc.)
+    this catches transactions stuck at 'pending' well past any realistic
+    STK/USSD timeout and marks them failed so they don't sit forever."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE transactions SET status = 'failed'
+        WHERE status = 'pending'
+        AND created_at < NOW() - %s * INTERVAL '1 minute'
+    ''', (minutes,))
+    updated = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return updated
 
 def get_transaction_by_reference(reference):
     conn = get_db()
@@ -617,6 +667,22 @@ def get_active_session_by_mac(mac, router_id=None):
     conn.close()
     return row
 
+
+def pending_transaction_exists(mac, phone, minutes=2):
+    """Return True if a still-pending payment transaction for this MAC or
+    phone number was created within the last `minutes` minutes -- used to
+    block a second STK push from firing while an earlier one for the same
+    customer is still awaiting a PIN entry / timeout on their phone."""
+    cutoff = datetime.utcnow() - timedelta(minutes=minutes)
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT 1 FROM transactions WHERE status = 'pending' AND (mac_address = %s OR customer_phone = %s) AND created_at > %s LIMIT 1",
+        (mac, phone, cutoff)
+    )
+    exists = cursor.fetchone() is not None
+    conn.close()
+    return exists
 
 def pending_recent_exists(mac, router_id=None, minutes=2):
     """Return True if a pending session for `mac` (and optional router)

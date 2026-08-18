@@ -256,7 +256,9 @@ def pay_initiate():
         if routers:
             router_id = routers[0]['id']
 
-    database.create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id)
+    if not database.try_create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id):
+        flash("You already have a payment in progress. Please check your phone and wait a moment before trying again.")
+        return redirect(url_for('portal'))
 
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
     payload = {
@@ -2144,11 +2146,18 @@ def process_subscriptions_job():
         else:
             logger.error(f"Failed to trigger STK push for router {router['id']}")
 
+def expire_stale_pending_transactions_job():
+    """Safety net for missed charge.failed webhooks -- see database.py for details."""
+    updated = database.expire_stale_pending_transactions(minutes=10)
+    if updated:
+        logger.info("Scheduler Job: Marked %s stale pending transaction(s) as failed", updated)
+
 scheduler = BackgroundScheduler()
 scheduler.add_job(expire_sessions, 'interval', minutes=5)
 scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
 scheduler.add_job(check_router_status, 'interval', minutes=2)
 scheduler.add_job(expire_vouchers_job, 'interval', minutes=15)
+scheduler.add_job(expire_stale_pending_transactions_job, 'interval', minutes=5)
 scheduler.add_job(process_subscriptions_job, 'interval', hours=12) # Check twice a day
 scheduler.add_job(cleanup_abandoned_pending_routers_job, 'cron', hour=3, minute=0) # Daily at 3am
 
