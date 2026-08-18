@@ -1535,6 +1535,12 @@ def admin():
         created_at = tx.get('created_at')
         if created_at is not None and not isinstance(created_at, str):
             tx['created_at'] = created_at.strftime("%Y-%m-%d %H:%M:%S")
+
+    # Format attempt_at for recent billing attempts
+    for ba in stats.get('recent_billing_attempts', []):
+        attempt_at = ba.get('attempt_at')
+        if attempt_at is not None and not isinstance(attempt_at, str):
+            ba['attempt_at'] = attempt_at.strftime("%Y-%m-%d %H:%M:%S")
             
     now = datetime.now()
     active_view = []
@@ -1553,8 +1559,11 @@ def admin():
             if expires_naive > now:
                 remaining = expires_naive - now
                 active_view.append({
-                    'mac': s['mac_address'],
-                    'plan': s['plan_name'],
+                    'mac': s.get('mac_address', ''),
+                    'plan': s.get('plan_name', 'Default'),
+                    'router_name': s.get('router_name') or 'Direct/Default',
+                    'router_location': s.get('router_location') or 'HQ',
+                    'reseller_name': s.get('reseller_name') or 'Direct',
                     'expires_at': expires_naive.strftime("%Y-%m-%d %H:%M:%S"),
                     'remaining': str(remaining).split('.')[0]
                 })
