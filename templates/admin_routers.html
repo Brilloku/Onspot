@@ -3,40 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Routers - Onspot Pro</title>
+    <title>Manage Routers — OnSpot Pro</title>
+    <meta name="description" content="Register and manage MikroTik routers on the OnSpot platform.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
 </head>
-<body>
-    <div class="container admin-container" style="padding-top: 2rem; padding-bottom: 4rem;">
+<body class="admin-page">
+    <div class="admin-container">
+
         <!-- Header -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
-            <div class="logo-container" style="padding: 0.5rem 1.5rem; margin: 0;">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 38px; width: auto; object-fit: contain;">
+        <div class="admin-header">
+            <div class="admin-logo">
+                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
             </div>
-            <div style="display: flex; gap: 1.5rem; align-items: center;">
-                <span style="font-size: 0.875rem; color: var(--accent);"><span class="pulse" style="display: inline-block; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; margin-right: 6px;"></span>System Online</span>
-                <a href="{{ url_for('admin_routers') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(255,255,255,0.1); color: white;">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(220,50,50,0.15); color: #fca5a5;">Logout</a>
-<button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button"><i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i></button>
+            <div class="admin-header-actions">
+                <span class="admin-system-status">
+                    <span class="status-dot status-dot--online status-dot--pulse"></span>
+                    System Online
+                </span>
+                <a href="{{ url_for('admin_routers') }}" class="btn btn-secondary">Refresh</a>
+                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
             </div>
         </div>
 
-        <!-- Admin Navigation Links -->
-        <div class="admin-nav">
+        <!-- Navigation -->
+        <nav class="admin-nav">
             <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Manage Routers</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Manage Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Manage Resellers</a>
+            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Routers</a>
+            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
+            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Resellers</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </div>
+        </nav>
 
+        <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for category, message in messages %}
@@ -47,112 +51,143 @@
           {% endif %}
         {% endwith %}
 
-        <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
-            <!-- Routers List -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Registered Routers</h2>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Name / Location</th>
-                                <th>Subscription</th>
-                                <th>Billing</th>
-                                <th>Installation</th>
-                                <th>Revenue</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for r in routers %}
-                            <tr>
-                                <td>
-                                    <div style="font-weight: 600;">{{ r.name }}</div>
-                                    <div style="font-size: 0.75rem; opacity: 0.5;">{{ r.location or 'N/A' }}</div>
-                                    <div style="font-size: 0.7rem; font-family: monospace;">{{ r.poll_key[:8] }}...</div>
-                                </td>
-                                <td>
-                                    <span class="badge {% if r.subscription_status == 'active' %}badge-success{% elif r.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
-                                        {{ r.subscription_status }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div style="font-size: 0.85rem;">{{ r.next_billing_date.strftime('%Y-%m-%d') if r.next_billing_date else 'N/A' }}</div>
-                                    <div style="font-size: 0.75rem; opacity: 0.5;">KES {{ r.monthly_fee }}</div>
-                                </td>
-                                <td>
-                                    {% if r.installation_fee_paid %}
-                                        <span class="badge badge-success">Paid</span>
-                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                            <input type="hidden" name="action" value="unmark_installation_paid">
-                                            <button type="submit" class="btn-pay" style="padding: 0.15rem 0.4rem; font-size: 0.65rem; margin:0; background: rgba(220, 38, 38, 0.15); color: #fca5a5;" onclick="return confirm('Unmark installation as paid?')">Unmark</button>
-                                        </form>
-                                    {% else %}
-                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                            <input type="hidden" name="action" value="mark_installation_paid">
-                                            <button type="submit" class="btn-pay" style="padding: 0.2rem 0.5rem; font-size: 0.7rem; margin:0;">Mark Paid</button>
-                                        </form>
-                                    {% endif %}
-                                </td>
-                                <td style="font-weight: 700; color: var(--accent);">
-                                    Ksh {{ "{:,.0f}".format(r.revenue) }}
-                                </td>
-                                <td>
-                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                            <input type="hidden" name="action" value="retry_charge">
-                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(59, 130, 246, 0.2); color: #93c5fd;">Retry Bill</button>
-                                        </form>
-                                        {% if r.subscription_status != 'suspended' %}
-                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                            <input type="hidden" name="action" value="suspend">
-                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(220, 38, 38, 0.2); color: #fca5a5;">Suspend</button>
-                                        </form>
-                                        {% else %}
-                                        <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                            <input type="hidden" name="action" value="reactivate">
-                                            <button type="submit" class="btn-pay" style="margin: 0; width: auto; padding: 0.45rem 0.8rem; background: rgba(5, 150, 105, 0.2); color: #6ee7b7;">Reactivate</button>
-                                        </form>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="6" style="text-align: center; padding: 4rem; opacity: 0.3;">No routers registered yet</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+        <!-- Page Header -->
+        <div class="section-header mb-6">
+            <h1 class="section-title" style="font-size: 20px;">Registered Routers</h1>
+            <button type="button" class="btn btn-primary" onclick="openRegisterModal()">+ Register Router</button>
+        </div>
 
-            <!-- New Router Registration Form -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Register New Router</h2>
-                <div class="glass">
-                    <form action="{{ url_for('admin_routers_new') }}" method="POST" class="admin-form">
-                        <div class="form-group">
-                            <label for="name">Router Identifier Name</label>
-                            <input type="text" id="name" name="name" placeholder="e.g., Main Mikrotik 4011" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="location">Location / Subnet Info</label>
-                            <input type="text" id="location" name="location" placeholder="e.g., Nairobi Coffee Shop" required>
-                        </div>
-                        <button type="submit" class="btn-pay" style="margin-top: 0.75rem;">Register Router</button>
-                    </form>
-                </div>
-                
-                <div class="glass" style="margin-top: 1.5rem; padding: 1.25rem; font-size: 0.8rem; opacity: 0.7; border-color: rgba(59, 130, 246, 0.2);">
-                    <h4 style="color: #60a5fa; margin-bottom: 0.5rem; font-weight: 600;">Integration Guide</h4>
-                    <p style="margin-bottom: 0.5rem; line-height: 1.3;">To link a new router, update your MikroTik poller script header parameter: </p>
-                    <code style="display: block; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 6px; font-family: monospace; font-size: 0.75rem; word-break: break-all; margin-bottom: 0.5rem;">X-Poll-Key: &lt;router_poll_key&gt;</code>
-                    <p style="line-height: 1.3;">Also configure the redirection HTML to include the query parameter:<br><code style="font-family: monospace; color: var(--accent);">?router_id=&lt;router_id&gt;</code></p>
-                </div>
+        <!-- Routers Table -->
+        <div class="card-flush mb-8">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Router / Location</th>
+                        <th>Subscription</th>
+                        <th>Billing</th>
+                        <th>Installation</th>
+                        <th>Revenue</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in routers %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ r.name }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ r.location or 'N/A' }}</div>
+                            <div class="cell-mono" style="margin-top: 2px;">{{ r.poll_key[:8] }}...</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if r.subscription_status == 'active' %}badge-success{% elif r.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ r.subscription_status }}
+                            </span>
+                        </td>
+                        <td>
+                            <div style="font-size: 13px;">{{ r.next_billing_date.strftime('%Y-%m-%d') if r.next_billing_date else 'N/A' }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted);">KES {{ r.monthly_fee }}</div>
+                        </td>
+                        <td>
+                            {% if r.installation_fee_paid %}
+                                <span class="badge badge-success" style="margin-right: 6px;">Paid</span>
+                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="action" value="unmark_installation_paid">
+                                    <button type="submit" class="btn btn-danger btn-xs" onclick="return confirm('Unmark installation as paid?')">Unmark</button>
+                                </form>
+                            {% else %}
+                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="action" value="mark_installation_paid">
+                                    <button type="submit" class="btn btn-primary btn-xs">Mark Paid</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                        <td class="cell-accent">
+                            Ksh {{ "{:,.0f}".format(r.revenue) }}
+                        </td>
+                        <td>
+                            <div class="action-group">
+                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="action" value="retry_charge">
+                                    <button type="submit" class="btn btn-secondary btn-sm">Retry Bill</button>
+                                </form>
+                                {% if r.subscription_status != 'suspended' %}
+                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="action" value="suspend">
+                                    <button type="submit" class="btn btn-danger btn-sm">Suspend</button>
+                                </form>
+                                {% else %}
+                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="action" value="reactivate">
+                                    <button type="submit" class="btn btn-primary btn-sm">Reactivate</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No routers registered yet</div>
+                                <div class="empty-state-sub">Click "Register Router" above to add your first MikroTik device.</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Integration Guide -->
+        <div class="info-card">
+            <div class="info-card-title">Integration Guide</div>
+            <p style="margin-bottom: 8px;">To link a new router, update your MikroTik poller script header parameter:</p>
+            <code>X-Poll-Key: &lt;router_poll_key&gt;</code>
+            <p>Also configure the redirection HTML to include the query parameter: <span style="color: var(--admin-accent); font-family: var(--admin-mono); font-size: 12px;">?router_id=&lt;router_id&gt;</span></p>
+        </div>
+    </div>
+
+    <!-- Register Router Modal -->
+    <div class="modal-overlay" id="registerModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 class="modal-title">Register New Router</h3>
+                <button class="modal-close" onclick="closeRegisterModal()">✕</button>
             </div>
+            <form action="{{ url_for('admin_routers_new') }}" method="POST" class="form-stack">
+                <div class="form-group">
+                    <label class="form-label" for="name">Router Identifier Name</label>
+                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Main Mikrotik 4011" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="location">Location / Subnet Info</label>
+                    <input type="text" id="location" name="location" class="form-input" placeholder="e.g., Nairobi Coffee Shop" required>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Register Router</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+                </div>
+            </form>
         </div>
     </div>
 
     <script>
+        function openRegisterModal() {
+            document.getElementById('registerModal').classList.add('open');
+        }
+
+        function closeRegisterModal() {
+            document.getElementById('registerModal').classList.remove('open');
+        }
+
+        document.getElementById('registerModal').addEventListener('click', function(e) {
+            if (e.target === this) closeRegisterModal();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeRegisterModal();
+        });
+
         function copyText(elementId) {
             const text = document.getElementById(elementId).innerText;
             navigator.clipboard.writeText(text).then(() => {
@@ -203,6 +238,5 @@
             }
         }
     </script>
-<script src="{{ url_for('static', filename='theme.js') }}"></script>
 </body>
 </html>

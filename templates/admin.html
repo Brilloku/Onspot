@@ -3,86 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onspot Pro Dashboard</title>
+    <title>OnSpot Pro Dashboard</title>
+    <meta name="description" content="OnSpot Wi-Fi network management dashboard — monitor revenue, routers, and business performance.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        .badge-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            font-size: 0.75rem;
-            padding: 0.25rem 0.65rem;
-            border-radius: 9999px;
-            font-weight: 600;
-        }
-        .badge-active { background: rgba(29, 158, 117, 0.15); color: var(--accent); }
-        .badge-warning { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
-        .badge-danger { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
-        .badge-neutral { background: rgba(255, 255, 255, 0.08); color: inherit; opacity: 0.8; }
-        .dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            display: inline-block;
-        }
-        .dot-green { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
-        .dot-red { background: #ef4444; }
-        .dot-amber { background: #f59e0b; }
-        .dot-gray { background: #6b7280; }
-        .auto-refresh-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: inherit;
-            padding: 0.45rem 0.85rem;
-            border-radius: 8px;
-            font-size: 0.8rem;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-        .auto-refresh-btn.active {
-            border-color: var(--accent);
-            color: var(--accent);
-            background: rgba(29, 158, 117, 0.12);
-        }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
 </head>
-<body>
-    <div class="container admin-container" style="padding-top: 2rem; padding-bottom: 4rem;">
+<body class="admin-page">
+    <div class="admin-container">
+
         <!-- Header -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
-            <div class="logo-container" style="padding: 0.5rem 1.5rem; margin: 0;">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 38px; width: auto; object-fit: contain;">
+        <div class="admin-header">
+            <div class="admin-logo">
+                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
             </div>
-            <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+            <div class="admin-header-actions">
+                <span class="admin-system-status">
+                    <span class="status-dot status-dot--online status-dot--pulse"></span>
+                    System Online
+                </span>
                 <button type="button" id="autoRefreshBtn" class="auto-refresh-btn" title="Toggle automatic 30-second refresh">
-                    <span class="dot dot-green" id="autoRefreshDot"></span>
+                    <span class="status-dot status-dot--online" id="autoRefreshDot"></span>
                     <span id="autoRefreshText">Auto-Refresh (30s)</span>
                 </button>
-                <a href="{{ url_for('admin') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(255,255,255,0.1); color: white;">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(220,50,50,0.15); color: #fca5a5;">Logout</a>
-                <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button"><i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i></button>
+                <a href="{{ url_for('admin') }}" class="btn btn-secondary">Refresh</a>
+                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
             </div>
         </div>
 
-        <!-- Admin Navigation Links -->
-        <div class="admin-nav">
+        <!-- Navigation -->
+        <nav class="admin-nav">
             <a href="{{ url_for('admin') }}" class="admin-nav-link active">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Manage Routers</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Manage Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Manage Resellers</a>
+            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
+            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
+            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Resellers</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </div>
+        </nav>
 
+        <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for category, message in messages %}
@@ -94,152 +56,154 @@
         {% endwith %}
 
         <!-- Platform & Network Summary Banner -->
-        <div class="glass mb-8" style="padding: 1.25rem 1.5rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                <!-- Subscription Health -->
+        <div class="summary-banner mb-6">
+            <div class="summary-banner-inner">
                 <div>
-                    <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6; margin-bottom: 0.35rem; font-weight: 600;">Platform Subscriptions (KES 500/mo)</div>
-                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                        <span class="badge-pill badge-active"><span class="dot dot-green"></span> {{ stats.active_subscriptions or 0 }} Active</span>
-                        <span class="badge-pill badge-warning"><span class="dot dot-amber"></span> {{ stats.past_due_subscriptions or 0 }} Grace Period</span>
-                        <span class="badge-pill badge-danger"><span class="dot dot-red"></span> {{ stats.suspended_subscriptions or 0 }} Suspended</span>
+                    <div class="summary-group-label">Platform Subscriptions (KES 500/mo)</div>
+                    <div class="summary-badges">
+                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.active_subscriptions or 0 }} Active</span>
+                        <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> {{ stats.past_due_subscriptions or 0 }} Grace Period</span>
+                        <span class="badge badge-danger"><span class="status-dot status-dot--danger"></span> {{ stats.suspended_subscriptions or 0 }} Suspended</span>
                     </div>
                 </div>
-
-                <!-- Session Health -->
                 <div>
-                    <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6; margin-bottom: 0.35rem; font-weight: 600;">Hotspot Client Sessions</div>
-                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                        <span class="badge-pill badge-active"><span class="dot dot-green"></span> {{ stats.session_health.active_count or 0 }} Connected</span>
-                        <span class="badge-pill badge-warning"><span class="dot dot-amber"></span> {{ stats.session_health.pending_count or 0 }} Pending</span>
-                        <span class="badge-pill badge-neutral">{{ stats.session_health.expired_count or 0 }} Expired</span>
+                    <div class="summary-group-label">Hotspot Client Sessions</div>
+                    <div class="summary-badges">
+                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.session_health.active_count or 0 }} Connected</span>
+                        <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> {{ stats.session_health.pending_count or 0 }} Pending</span>
+                        <span class="badge badge-neutral">{{ stats.session_health.expired_count or 0 }} Expired</span>
                     </div>
                 </div>
-
-                <!-- Router Status -->
                 <div>
-                    <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6; margin-bottom: 0.35rem; font-weight: 600;">Router Heartbeat</div>
-                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                        <span class="badge-pill badge-active"><span class="dot dot-green"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
+                    <div class="summary-group-label">Router Heartbeat</div>
+                    <div class="summary-badges">
+                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- KPI Stats Grid -->
-        <div class="grid grid-cols-4 mb-8">
-            <div class="glass stat-box" style="border-left: 4px solid var(--accent);">
-                <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6;">Platform MRR (SaaS)</div>
-                <div class="stat-val" style="color: var(--accent);">Ksh {{ "{:,.0f}".format(stats.platform_mrr or 0) }}</div>
-                <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.25rem;">This Month: Ksh {{ "{:,.0f}".format(stats.month_platform_revenue or 0) }}</div>
+        <!-- KPI Metric Cards -->
+        <div class="metric-grid mb-8">
+            <div class="metric-card">
+                <div class="metric-label">Platform MRR (SaaS)</div>
+                <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(stats.platform_mrr or 0) }}</div>
+                <div class="metric-sub">This Month: Ksh {{ "{:,.0f}".format(stats.month_platform_revenue or 0) }}</div>
             </div>
-            <div class="glass stat-box" style="border-left: 4px solid #8b5cf6;">
-                <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6;">Hotspot Volume (Today)</div>
-                <div class="stat-val">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
-                <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.25rem;">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
+            <div class="metric-card">
+                <div class="metric-label">Hotspot Volume (Today)</div>
+                <div class="metric-value">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
+                <div class="metric-sub">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
             </div>
-            <div class="glass stat-box" style="border-left: 4px solid #3b82f6;">
-                <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6;">Active Client Devices</div>
-                <div class="stat-val">{{ sessions|length }}</div>
-                <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.25rem;">Across {{ stats.sys_overview.online_routers or 0 }} active routers</div>
+            <div class="metric-card">
+                <div class="metric-label">Active Client Devices</div>
+                <div class="metric-value">{{ sessions|length }}</div>
+                <div class="metric-sub">Across {{ stats.sys_overview.online_routers or 0 }} active routers</div>
             </div>
-            <div class="glass stat-box" style="border-left: 4px solid #ec4899;">
-                <div style="font-size: 0.75rem; text-transform: uppercase; opacity: 0.6;">Reseller Ecosystem</div>
-                <div class="stat-val">{{ stats.sys_overview.total_resellers or 0 }} Resellers</div>
-                <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.25rem;">{{ stats.voucher_stats.active_vouchers or 0 }} active vouchers</div>
+            <div class="metric-card">
+                <div class="metric-label">Reseller Ecosystem</div>
+                <div class="metric-value">{{ stats.sys_overview.total_resellers or 0 }}</div>
+                <div class="metric-sub">{{ stats.voucher_stats.active_vouchers or 0 }} active vouchers</div>
             </div>
         </div>
 
-        <!-- Router Cards Section -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-            <h3 style="font-size: 1.125rem; font-weight: 600; margin: 0;">Router Status & Locations</h3>
-            <a href="{{ url_for('admin_routers') }}" style="font-size: 0.85rem; color: var(--accent); text-decoration: none;">Manage Routers &rarr;</a>
+        <!-- Router / Location Cards -->
+        <div class="section-header">
+            <h3 class="section-title">Location Performance</h3>
+            <a href="{{ url_for('admin_routers') }}" class="section-link">Manage Routers →</a>
         </div>
-        <div class="grid grid-cols-4 mb-8">
+        <div class="grid-4 mb-8">
             {% for rc in stats.router_cards %}
-            <div class="glass" style="border-left: 4px solid {% if rc.is_online %}var(--accent){% else %}#6b7280{% endif %}; display: flex; flex-direction: column; justify-content: space-between; padding: 1.25rem;">
-                <div>
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.25rem;">
-                        <div style="font-weight: 700; font-size: 1rem;">{{ rc.name }}</div>
-                        <span class="badge-pill {% if rc.is_online %}badge-active{% else %}badge-neutral{% endif %}" style="padding: 0.15rem 0.45rem; font-size: 0.7rem;">
-                            <span class="dot {% if rc.is_online %}dot-green{% else %}dot-gray{% endif %}"></span>
-                            {{ 'ONLINE' if rc.is_online else 'OFFLINE' }}
-                        </span>
-                    </div>
-                    <div style="font-size: 0.75rem; opacity: 0.6; text-transform: uppercase;">{{ rc.location or 'Unassigned Location' }}</div>
-                    {% if rc.reseller_name %}
-                    <div style="font-size: 0.75rem; opacity: 0.5; margin-top: 0.15rem;">Reseller: {{ rc.reseller_name }}</div>
-                    {% endif %}
+            <div class="location-card">
+                <div class="location-card-header">
+                    <div class="location-card-name">{{ rc.name }}</div>
+                    <span class="badge {% if rc.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                        <span class="status-dot {% if rc.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                        {{ 'Online' if rc.is_online else 'Offline' }}
+                    </span>
                 </div>
-                <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; align-items: flex-end;">
+                <div class="location-card-sub">{{ rc.location or 'Unassigned Location' }}</div>
+                {% if rc.reseller_name %}
+                <div class="location-card-sub" style="margin-top: 2px;">Reseller: {{ rc.reseller_name }}</div>
+                {% endif %}
+                <div class="location-card-stats">
                     <div>
-                        <div style="font-size: 0.7rem; opacity: 0.5;">ACTIVE USERS</div>
-                        <div style="font-size: 1.1rem; font-weight: 700; color: #3b82f6;">{{ rc.active_sessions }}</div>
+                        <div class="location-stat-label">Active Users</div>
+                        <div class="location-stat-value" style="color: var(--admin-info);">{{ rc.active_sessions }}</div>
                     </div>
                     <div style="text-align: right;">
-                        <div style="font-size: 0.7rem; opacity: 0.5;">TODAY'S SALES</div>
-                        <div style="font-size: 1.1rem; font-weight: 700; color: var(--accent);">Ksh {{ rc.today_revenue }}</div>
+                        <div class="location-stat-label">Today's Sales</div>
+                        <div class="location-stat-value" style="color: {% if rc.today_revenue > 0 %}var(--admin-accent){% else %}var(--admin-text-muted){% endif %};">Ksh {{ rc.today_revenue }}</div>
                     </div>
                 </div>
             </div>
             {% else %}
-            <div class="glass" style="grid-column: span 4; text-align: center; padding: 2rem; opacity: 0.6;">
-                No routers registered yet. <a href="{{ url_for('admin_routers') }}" style="color: var(--accent); text-decoration: underline;">Add your first router</a>.
+            <div class="card" style="grid-column: 1 / -1;">
+                <div class="empty-state">
+                    <div class="empty-state-title">No routers registered yet</div>
+                    <div class="empty-state-sub"><a href="{{ url_for('admin_routers') }}">Add your first router</a> to start monitoring locations.</div>
+                </div>
             </div>
             {% endfor %}
         </div>
 
         <!-- Charts & System Health -->
-        <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <!-- Real 7-Day Revenue Trend Chart -->
-            <div class="glass" style="padding: 1.75rem; height: 380px; display: flex; flex-direction: column;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h3 style="font-size: 1.125rem; font-weight: 600; margin: 0;">7-Day Revenue Trends</h3>
-                    <div style="display: flex; gap: 1rem; font-size: 0.75rem;">
-                        <span style="display: inline-flex; align-items: center; gap: 0.35rem;"><span class="dot" style="background: #1D9E75;"></span> Hotspot Network Volume</span>
-                        <span style="display: inline-flex; align-items: center; gap: 0.35rem;"><span class="dot" style="background: #8B5CF6;"></span> Platform Subscriptions</span>
+        <div class="grid-2-1 mb-8">
+            <!-- Revenue Chart -->
+            <div class="card" style="padding: var(--sp-5); height: 380px; display: flex; flex-direction: column;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-4);">
+                    <h3 class="section-title" style="margin: 0;">7-Day Revenue Trends</h3>
+                    <div class="chart-legend">
+                        <span class="chart-legend-item"><span class="status-dot" style="background: #1D9E75;"></span> Hotspot Volume</span>
+                        <span class="chart-legend-item"><span class="status-dot" style="background: #8B5CF6;"></span> Subscriptions</span>
                     </div>
                 </div>
-                <div style="flex: 1; position: relative;">
+                <div class="chart-container">
                     <canvas id="revenueChart"></canvas>
                 </div>
             </div>
 
-            <!-- Platform & Voucher Overview -->
-            <div class="glass" style="padding: 1.75rem;">
-                <h3 style="margin-bottom: 1.25rem; font-size: 1.125rem; font-weight: 600;">Voucher & System Health</h3>
-                <div style="display: flex; flex-direction: column; gap: 1rem;">
-                    <div style="display: flex; justify-content: space-between; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
-                        <span style="opacity: 0.6; font-size: 0.85rem;">Active Voucher Batches</span>
-                        <span style="font-weight: 600; font-size: 0.85rem;">{{ stats.voucher_stats.total_batches or 0 }} batches</span>
+            <!-- System Health -->
+            <div class="card">
+                <h3 class="section-title" style="margin-bottom: var(--sp-4);">System Health</h3>
+                <div class="health-list">
+                    <div class="health-row">
+                        <span class="health-label">Active Voucher Batches</span>
+                        <span class="health-value">{{ stats.voucher_stats.total_batches or 0 }}</span>
                     </div>
-                    <div style="display: flex; justify-content: space-between; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
-                        <span style="opacity: 0.6; font-size: 0.85rem;">Active Unredeemed Vouchers</span>
-                        <span style="font-weight: 600; font-size: 0.85rem; color: var(--accent);">{{ stats.voucher_stats.active_vouchers or 0 }}</span>
+                    <div class="health-row">
+                        <span class="health-label">Unredeemed Vouchers</span>
+                        <span class="health-value health-value--accent">{{ stats.voucher_stats.active_vouchers or 0 }}</span>
                     </div>
-                    <div style="display: flex; justify-content: space-between; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
-                        <span style="opacity: 0.6; font-size: 0.85rem;">Total Vouchers Redeemed</span>
-                        <span style="font-weight: 600; font-size: 0.85rem;">{{ stats.voucher_stats.redeemed_vouchers or 0 }}</span>
+                    <div class="health-row">
+                        <span class="health-label">Vouchers Redeemed</span>
+                        <span class="health-value">{{ stats.voucher_stats.redeemed_vouchers or 0 }}</span>
                     </div>
-                    <div style="display: flex; justify-content: space-between; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(255,255,255,0.06);">
-                        <span style="opacity: 0.6; font-size: 0.85rem;">MikroTik Polling Engine</span>
-                        <span style="font-size: 0.85rem; color: var(--accent); font-weight: 600;">Healthy (10s)</span>
+                    <div class="health-row">
+                        <span class="health-label">MikroTik Polling</span>
+                        <span class="health-value health-value--accent">
+                            <span class="status-dot status-dot--online"></span> Healthy (10s)
+                        </span>
                     </div>
-                    <div style="display: flex; justify-content: space-between;">
-                        <span style="opacity: 0.6; font-size: 0.85rem;">Database Connectivity</span>
-                        <span style="font-size: 0.85rem; color: var(--accent); font-weight: 600;">PostgreSQL SSL</span>
+                    <div class="health-row">
+                        <span class="health-label">Database</span>
+                        <span class="health-value health-value--accent">
+                            <span class="status-dot status-dot--online"></span> PostgreSQL SSL
+                        </span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Tables: Live Connections & Recent Sales -->
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
+        <!-- Live Connections & Recent Sales -->
+        <div class="grid-2 mb-8">
             <!-- Live Connections -->
             <div>
-                <h2 style="margin-bottom: 1rem; font-size: 1.2rem;">Live Device Connections</h2>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
+                <div class="section-header">
+                    <h3 class="section-title">Live Device Connections</h3>
+                </div>
+                <div class="card-flush">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Device (MAC)</th>
@@ -251,16 +215,23 @@
                         <tbody>
                             {% for s in sessions %}
                             <tr>
-                                <td style="font-family: monospace; font-size: 0.75rem; font-weight: 600;">{{ s.mac }}</td>
+                                <td class="cell-mono">{{ s.mac }}</td>
                                 <td>
-                                    <div style="font-size: 0.8rem; font-weight: 500;">{{ s.router_name }}</div>
-                                    <div style="font-size: 0.7rem; opacity: 0.5;">{{ s.reseller_name }}</div>
+                                    <div class="cell-primary" style="font-size: 13px;">{{ s.router_name }}</div>
+                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.reseller_name }}</div>
                                 </td>
-                                <td><span style="font-size: 0.75rem; padding: 0.2rem 0.5rem; background: rgba(255,255,255,0.08); border-radius: 4px;">{{ s.plan }}</span></td>
-                                <td class="countdown-timer" style="font-weight: 600; color: var(--accent); font-size: 0.85rem;">{{ s.remaining }}</td>
+                                <td><span class="plan-pill">{{ s.plan }}</span></td>
+                                <td class="countdown-timer">{{ s.remaining }}</td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 3rem; opacity: 0.4;">No active clients connected right now.</td></tr>
+                            <tr>
+                                <td colspan="4">
+                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                        <div class="empty-state-title">No active clients connected</div>
+                                        <div class="empty-state-sub">Devices will appear here when users connect through your routers.</div>
+                                    </div>
+                                </td>
+                            </tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -269,9 +240,11 @@
 
             <!-- Recent Sales -->
             <div>
-                <h2 style="margin-bottom: 1rem; font-size: 1.2rem;">Recent Hotspot Sales</h2>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
+                <div class="section-header">
+                    <h3 class="section-title">Recent Hotspot Sales</h3>
+                </div>
+                <div class="card-flush">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Amount</th>
@@ -283,23 +256,30 @@
                         <tbody>
                             {% for tx in stats.recent_transactions[:10] %}
                             <tr>
-                                <td style="font-weight: 700;">Ksh {{ tx.amount_kes }}</td>
+                                <td class="cell-accent">Ksh {{ tx.amount_kes }}</td>
                                 <td>
-                                    <div style="font-size: 0.8rem; font-weight: 500;">{{ tx.plan_name or 'Direct' }}</div>
-                                    <div style="font-size: 0.7rem; opacity: 0.5;">{{ tx.router_name or 'Default' }}</div>
+                                    <div class="cell-primary" style="font-size: 13px;">{{ tx.plan_name or 'Direct' }}</div>
+                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ tx.router_name or 'Default' }}</div>
                                 </td>
                                 <td>
-                                    <div style="font-size: 0.75rem; opacity: 0.8; font-weight: 500;">{{ tx.created_at.split(' ')[1][:5] if ' ' in tx.created_at else tx.created_at }}</div>
-                                    <div style="font-size: 0.7rem; opacity: 0.4;">{{ tx.created_at.split(' ')[0] if ' ' in tx.created_at else '' }}</div>
+                                    <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ tx.created_at.split(' ')[1][:5] if ' ' in tx.created_at else tx.created_at }}</div>
+                                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ tx.created_at.split(' ')[0] if ' ' in tx.created_at else '' }}</div>
                                 </td>
                                 <td>
-                                    <span class="badge-pill {% if tx.status == 'success' %}badge-active{% else %}badge-neutral{% endif %}" style="padding: 0.15rem 0.45rem; font-size: 0.7rem;">
+                                    <span class="badge {% if tx.status == 'success' %}badge-success{% else %}badge-neutral{% endif %}">
                                         {{ tx.status | upper }}
                                     </span>
                                 </td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 3rem; opacity: 0.4;">No transactions recorded.</td></tr>
+                            <tr>
+                                <td colspan="4">
+                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                        <div class="empty-state-title">No transactions recorded</div>
+                                        <div class="empty-state-sub">Sales will appear here as users purchase Wi-Fi access.</div>
+                                    </div>
+                                </td>
+                            </tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -307,16 +287,16 @@
             </div>
         </div>
 
-        <!-- Tables: Recent Subscription Billing Audit & Top Resellers -->
-        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem;">
-            <!-- Subscription Billing Attempts Audit Log -->
+        <!-- Billing Audit & Top Resellers -->
+        <div class="grid-2">
+            <!-- Billing Audit -->
             <div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h2 style="font-size: 1.2rem; margin: 0;">Subscription Billing Audit</h2>
-                    <span style="font-size: 0.75rem; opacity: 0.6;">Paystack Recurring / STK</span>
+                <div class="section-header">
+                    <h3 class="section-title">Subscription Billing Audit</h3>
+                    <span style="font-size: 12px; color: var(--admin-text-muted);">Paystack Recurring / STK</span>
                 </div>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
+                <div class="card-flush">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Router</th>
@@ -329,33 +309,40 @@
                             {% for ba in stats.recent_billing_attempts %}
                             <tr>
                                 <td>
-                                    <div style="font-weight: 600; font-size: 0.8rem;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
-                                    <div style="font-size: 0.7rem; opacity: 0.5;">{{ ba.attempt_at }}</div>
+                                    <div class="cell-primary" style="font-size: 13px;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
+                                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ ba.attempt_at }}</div>
                                 </td>
-                                <td style="font-size: 0.75rem; opacity: 0.8;">{{ ba.method }}</td>
-                                <td style="font-weight: 600; font-size: 0.85rem;">Ksh {{ ba.amount }}</td>
+                                <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ ba.method }}</td>
+                                <td class="cell-accent">Ksh {{ ba.amount }}</td>
                                 <td>
-                                    <span class="badge-pill {% if ba.status == 'success' %}badge-active{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}" style="padding: 0.15rem 0.45rem; font-size: 0.7rem;">
+                                    <span class="badge {% if ba.status == 'success' %}badge-success{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
                                         {{ ba.status | upper }}
                                     </span>
                                 </td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 3rem; opacity: 0.4;">No billing attempts recorded yet.</td></tr>
+                            <tr>
+                                <td colspan="4">
+                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                        <div class="empty-state-title">No billing activity yet</div>
+                                        <div class="empty-state-sub">Billing attempts will appear here once subscriptions begin processing.</div>
+                                    </div>
+                                </td>
+                            </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <!-- Top Resellers Section -->
+            <!-- Top Resellers -->
             <div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-                    <h2 style="font-size: 1.2rem; margin: 0;">Top Resellers (This Month)</h2>
-                    <a href="{{ url_for('admin_resellers') }}" style="font-size: 0.85rem; color: var(--accent); text-decoration: none;">Manage Resellers &rarr;</a>
+                <div class="section-header">
+                    <h3 class="section-title">Top Resellers (This Month)</h3>
+                    <a href="{{ url_for('admin_resellers') }}" class="section-link">Manage Resellers →</a>
                 </div>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
+                <div class="card-flush">
+                    <table class="data-table">
                         <thead>
                             <tr>
                                 <th>Reseller Name</th>
@@ -367,26 +354,33 @@
                         <tbody>
                             {% for res in stats.top_resellers %}
                             <tr>
-                                <td style="font-weight: 600;">{{ res.name }}</td>
-                                <td><span style="font-size: 0.75rem; padding: 0.2rem 0.5rem; background: rgba(255,255,255,0.08); border-radius: 4px;">{{ res.router_count }} routers</span></td>
-                                <td><span style="font-size: 0.8rem; padding: 0.2rem 0.5rem; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-radius: 4px;">{{ res.sales_count }} sales</span></td>
-                                <td style="font-weight: 700; color: var(--accent);">Ksh {{ "{:,.0f}".format(res.total_sales_amount) }}</td>
+                                <td class="cell-primary">{{ res.name }}</td>
+                                <td><span class="plan-pill">{{ res.router_count }} routers</span></td>
+                                <td><span class="badge badge-info">{{ res.sales_count }} sales</span></td>
+                                <td class="cell-accent">Ksh {{ "{:,.0f}".format(res.total_sales_amount) }}</td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 3rem; opacity: 0.4;">No reseller sales recorded this month.</td></tr>
+                            <tr>
+                                <td colspan="4">
+                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                        <div class="empty-state-title">No reseller sales this month</div>
+                                        <div class="empty-state-sub">Reseller performance data will appear as sales are processed.</div>
+                                    </div>
+                                </td>
+                            </tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
             </div>
         </div>
+
     </div>
 
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // Real Dynamic Chart Logic
         const ctx = document.getElementById('revenueChart').getContext('2d');
         const labels = {{ stats.chart_labels | tojson }};
         const hotspotData = {{ stats.chart_hotspot_data | tojson }};
@@ -401,18 +395,18 @@
                         label: 'Hotspot Volume (KES)',
                         data: hotspotData,
                         borderColor: '#1D9E75',
-                        backgroundColor: 'rgba(29, 158, 117, 0.12)',
-                        borderWidth: 3,
+                        backgroundColor: 'rgba(29, 158, 117, 0.08)',
+                        borderWidth: 2,
                         tension: 0.35,
                         fill: true,
-                        pointRadius: 4,
+                        pointRadius: 3,
                         pointBackgroundColor: '#1D9E75'
                     },
                     {
                         label: 'Platform Subscriptions (KES)',
                         data: subData,
                         borderColor: '#8B5CF6',
-                        backgroundColor: 'rgba(139, 92, 246, 0.08)',
+                        backgroundColor: 'rgba(139, 92, 246, 0.05)',
                         borderWidth: 2,
                         borderDash: [4, 4],
                         tension: 0.35,
@@ -430,6 +424,13 @@
                     tooltip: {
                         mode: 'index',
                         intersect: false,
+                        backgroundColor: '#1C2127',
+                        borderColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        titleColor: '#F1F5F4',
+                        bodyColor: '#9AA5A2',
+                        padding: 12,
+                        cornerRadius: 8,
                         callbacks: {
                             label: function(context) {
                                 return context.dataset.label + ': Ksh ' + Number(context.parsed.y).toLocaleString();
@@ -440,16 +441,16 @@
                 scales: {
                     y: {
                         beginAtZero: true,
-                        grid: { color: 'rgba(255,255,255,0.06)' },
+                        grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
                         ticks: {
-                            color: 'rgba(255,255,255,0.5)',
-                            font: { size: 10 },
+                            color: '#68736F',
+                            font: { size: 11, family: 'Inter' },
                             callback: function(value) { return 'Ksh ' + value; }
                         }
                     },
                     x: {
                         grid: { display: false },
-                        ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 10 } }
+                        ticks: { color: '#68736F', font: { size: 11, family: 'Inter' } }
                     }
                 }
             }
@@ -469,7 +470,7 @@
                     let s = total%60;
                     timer.innerText = `${h}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
                 } else {
-                    timer.innerHTML = '<span style="color: #fca5a5;">Expired</span>';
+                    timer.innerHTML = '<span style="color: var(--admin-danger);">Expired</span>';
                 }
             });
         }
@@ -485,14 +486,14 @@
         function applyAutoRefreshState() {
             if (isAutoRefresh) {
                 autoRefreshBtn.classList.add('active');
-                autoRefreshDot.className = 'dot dot-green';
+                autoRefreshDot.className = 'status-dot status-dot--online';
                 autoRefreshText.innerText = 'Auto-Refresh: ON (30s)';
                 if (!refreshInterval) {
                     refreshInterval = setInterval(() => { window.location.reload(); }, 30000);
                 }
             } else {
                 autoRefreshBtn.classList.remove('active');
-                autoRefreshDot.className = 'dot dot-gray';
+                autoRefreshDot.className = 'status-dot status-dot--offline';
                 autoRefreshText.innerText = 'Auto-Refresh: OFF';
                 if (refreshInterval) {
                     clearInterval(refreshInterval);
@@ -510,6 +511,5 @@
         applyAutoRefreshState();
     });
     </script>
-    <script src="{{ url_for('static', filename='theme.js') }}"></script>
 </body>
 </html>
