@@ -174,7 +174,7 @@
 
 <!-- Code grid -->
 {% if vouchers %}
-<div class="code-grid">
+<div class="code-grid" style="max-height: 500px; overflow-y: auto; padding: 4px;">
     {% for v in vouchers %}
     <div class="code-card {{ v.status }}" id="card-{{ v.id }}">
         <div class="code-text">{{ v.code }}</div>

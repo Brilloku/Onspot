@@ -127,13 +127,13 @@ input::placeholder {
     font-weight: 700;
     cursor: pointer;
     margin-top: 0.5rem;
-    box-shadow: 0 10px 20px rgba(29, 158, 117, 0.3);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
     transition: transform 0.2s, box-shadow 0.2s;
 }
 
 .btn-pay:hover {
     transform: translateY(-2px);
-    box-shadow: 0 15px 30px rgba(29, 158, 117, 0.4);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
 .btn-pay:active {
@@ -198,7 +198,7 @@ tr:hover td { background: rgba(29, 158, 117, 0.04); }
     background: rgba(6, 43, 36, 0.45);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(29, 158, 117, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 20px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     padding: 1.75rem;
@@ -206,8 +206,8 @@ tr:hover td { background: rgba(29, 158, 117, 0.04); }
 }
 
 .glass:hover {
-    border-color: rgba(29, 158, 117, 0.45);
-    box-shadow: 0 15px 40px rgba(29, 158, 117, 0.1);
+    border-color: rgba(29, 158, 117, 0.3);
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
 }
 
 /* Stat box updates */

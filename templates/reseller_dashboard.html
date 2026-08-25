@@ -81,7 +81,7 @@
     <article class="panel">
         <div class="panel-head"><h2 class="panel-title">Recent transactions</h2><a class="panel-link" href="{{ url_for('reseller_vouchers') }}">Manage vouchers</a></div>
         <div class="{% if transactions %}transactions-scroll{% endif %}"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
-            {% for tx in transactions %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at|nairobi }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
+            {% for tx in transactions[:15] %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at|nairobi }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
             {% else %}<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
         </tbody></table></div>
     </article>

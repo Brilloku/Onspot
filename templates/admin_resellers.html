@@ -3,40 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Resellers - Onspot Pro</title>
+    <title>Manage Resellers — OnSpot Pro</title>
+    <meta name="description" content="Manage reseller accounts, balances, and payouts on OnSpot.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
 </head>
-<body>
-    <div class="container admin-container" style="padding-top: 2rem; padding-bottom: 4rem;">
+<body class="admin-page">
+    <div class="admin-container">
+
         <!-- Header -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
-            <div class="logo-container" style="padding: 0.5rem 1.5rem; margin: 0;">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 38px; width: auto; object-fit: contain;">
+        <div class="admin-header">
+            <div class="admin-logo">
+                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
             </div>
-            <div style="display: flex; gap: 1.5rem; align-items: center;">
-                <span style="font-size: 0.875rem; color: var(--accent);"><span class="pulse" style="display: inline-block; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; margin-right: 6px;"></span>System Online</span>
-                <a href="{{ url_for('admin_resellers') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(255,255,255,0.1); color: white;">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn-pay" style="width: auto; padding: 0.5rem 1rem; margin: 0; background: rgba(220,50,50,0.15); color: #fca5a5;">Logout</a>
-<button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" type="button"><i class="ti ti-moon icon-moon"></i><i class="ti ti-sun icon-sun"></i></button>
+            <div class="admin-header-actions">
+                <span class="admin-system-status">
+                    <span class="status-dot status-dot--online status-dot--pulse"></span>
+                    System Online
+                </span>
+                <a href="{{ url_for('admin_resellers') }}" class="btn btn-secondary">Refresh</a>
+                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
             </div>
         </div>
 
-        <!-- Admin Navigation Links -->
-        <div class="admin-nav">
+        <!-- Navigation -->
+        <nav class="admin-nav">
             <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Manage Routers</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Manage Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link active">Manage Resellers</a>
+            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
+            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
+            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link active">Resellers</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </div>
+        </nav>
 
+        <!-- Flash Messages -->
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% if messages %}
             {% for category, message in messages %}
@@ -47,103 +51,134 @@
           {% endif %}
         {% endwith %}
 
-        <div class="grid" style="grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
-            <!-- Resellers List -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Active Resellers</h2>
-                <div class="glass" style="overflow: hidden; padding: 0;">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Reseller / Info</th>
-                                <th>Revenue</th>
-                                <th>Balance</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for r in resellers %}
-                            <tr>
-                                <td>
-                                    <div style="font-weight: 600;">{{ r.name }}</div>
-                                    <div style="font-size: 0.75rem; opacity: 0.6; margin-top: 0.1rem;">📞 {{ r.phone or 'No Phone' }}</div>
-                                    <div style="font-size: 0.75rem; opacity: 0.4;">✉️ {{ r.email or 'No Email' }}</div>
-                                </td>
-                                <td>
-                                    <div style="font-size: 0.75rem; opacity: 0.5;">Sales: {{ r.sales_count }}</div>
-                                    <div style="font-size: 0.8rem; font-weight: 700; color: var(--accent); margin-top: 0.15rem;">Earned: Ksh {{ "{:,.0f}".format(r.total_commission_earned) }}</div>
-                                </td>
-                                <td>
-                                    <div style="font-size: 1.1rem; font-weight: 700; color: var(--white); margin-bottom: 0.4rem;">Ksh {{ "{:,.0f}".format(r.balance_kes) }}</div>
-                                    {% if r.mpesa_number %}
-                                    <div style="font-size: 0.7rem; opacity: 0.6; margin-bottom: 0.35rem; line-height: 1.3;">
-                                        M-Pesa: {{ r.mpesa_number }}
-                                    </div>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {% if r.balance_kes > 0 %}
-                                    <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?');">
-                                        <input type="hidden" name="reseller_id" value="{{ r.id }}">
-                                        <button type="submit" class="btn-small btn-small-danger" style="padding: 0.25rem 0.6rem; font-size: 0.7rem;">Request Payout</button>
-                                    </form>
-                                    {% else %}
-                                    <span class="badge" style="background: rgba(255,255,255,0.05); color: #777; font-size: 0.65rem;">Settled</span>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr><td colspan="4" style="text-align: center; padding: 4rem; opacity: 0.3;">No reseller accounts found</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+        <!-- Page Header -->
+        <div class="section-header mb-6">
+            <h1 class="section-title" style="font-size: 20px;">Active Resellers</h1>
+            <button type="button" class="btn btn-primary" onclick="openAddResellerModal()">+ Add Reseller</button>
+        </div>
+
+        <!-- Resellers List -->
+        <div class="grid-2-1r mb-8">
+            <div class="card-flush" style="max-height: 600px; overflow-y: auto;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Reseller / Info</th>
+                            <th>Revenue</th>
+                            <th>Balance</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in resellers %}
+                        <tr>
+                            <td>
+                                <div class="cell-primary">{{ r.name }}</div>
+                                <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📞 {{ r.phone or 'No Phone' }}</div>
+                                <div style="font-size: 11px; color: var(--admin-text-muted);">✉️ {{ r.email or 'No Email' }}</div>
+                            </td>
+                            <td>
+                                <div style="font-size: 12px; color: var(--admin-text-secondary);">Sales: {{ r.sales_count }}</div>
+                                <div class="cell-accent" style="margin-top: 2px;">Earned: Ksh {{ "{:,.0f}".format(r.total_commission_earned) }}</div>
+                            </td>
+                            <td>
+                                <div class="cell-primary" style="font-size: 14px;">Ksh {{ "{:,.0f}".format(r.balance_kes) }}</div>
+                                {% if r.mpesa_number %}
+                                <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 2px;">
+                                    M-Pesa: {{ r.mpesa_number }}
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.balance_kes > 0 %}
+                                <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?');">
+                                    <input type="hidden" name="reseller_id" value="{{ r.id }}">
+                                    <button type="submit" class="btn btn-danger btn-sm">Request Payout</button>
+                                </form>
+                                {% else %}
+                                <span class="badge badge-neutral">Settled</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4">
+                                <div class="empty-state">
+                                    <div class="empty-state-title">No reseller accounts found</div>
+                                    <div class="empty-state-sub">Click "Add Reseller" to create a new reseller account.</div>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
 
-            <!-- New Reseller Registration Form -->
-            <div>
-                <h2 style="margin-bottom: 1.5rem; font-size: 1.25rem;">Add New Reseller</h2>
-                <div class="glass">
-                    <form action="{{ url_for('admin_resellers_new') }}" method="POST" class="admin-form">
-                        <div class="form-group">
-                            <label for="name">Reseller Name</label>
-                            <input type="text" id="name" name="name" placeholder="e.g., Jane Doe" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="phone">Phone Number</label>
-                            <input type="tel" id="phone" name="phone" placeholder="e.g., 0712345678" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="bank_name">Bank Name</label>
-                            <input type="text" id="bank_name" name="bank_name" placeholder="e.g., Equity Bank">
-                        </div>
-                        <div class="form-group">
-                            <label for="account_name">Bank Account Name</label>
-                            <input type="text" id="account_name" name="account_name" placeholder="e.g., Jane Doe">
-                        </div>
-                        <div class="form-group">
-                            <label for="account_number">Bank Account Number</label>
-                            <input type="text" id="account_number" name="account_number" placeholder="e.g., 1234567890">
-                        </div>
-                        <div class="form-group">
-                            <label for="email">Email Address</label>
-                            <input type="email" id="email" name="email" placeholder="e.g., jane@gmail.com">
-                        </div>
-                        <button type="submit" class="btn-pay" style="margin-top: 0.75rem;">Create Account</button>
-                    </form>
-                </div>
-                
-                <div class="glass" style="margin-top: 1.5rem; padding: 1.25rem; font-size: 0.8rem; opacity: 0.7; border-color: rgba(139, 92, 246, 0.2);">
-                    <h4 style="color: #a78bfa; margin-bottom: 0.5rem; font-weight: 600;">Reseller System</h4>
-                    <p style="margin-bottom: 0.5rem; line-height: 1.35;">Resellers keep 100% of revenue from transactions processed through their routers, and pay a flat KES 500/router/month subscription.</p>
-                    <p style="line-height: 1.35;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
-                </div>
+            <!-- Reseller System Information -->
+            <div class="info-card" style="border-color: rgba(139, 92, 246, 0.2);">
+                <div class="info-card-title" style="color: #a78bfa;">Reseller System</div>
+                <p style="margin-bottom: 8px; line-height: 1.45;">Resellers keep 100% of revenue from transactions processed through their routers, and pay a flat KES 500/router/month subscription.</p>
+                <p style="line-height: 1.45;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
             </div>
         </div>
     </div>
 
+    <!-- Add Reseller Modal -->
+    <div class="modal-overlay" id="addResellerModal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 class="modal-title">Add New Reseller</h3>
+                <button class="modal-close" onclick="closeAddResellerModal()">✕</button>
+            </div>
+            <form action="{{ url_for('admin_resellers_new') }}" method="POST" class="form-stack">
+                <div class="form-group">
+                    <label class="form-label" for="name">Reseller Name</label>
+                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Jane Doe" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="phone">Phone Number</label>
+                    <input type="tel" id="phone" name="phone" class="form-input" placeholder="e.g., 0712345678" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="bank_name">Bank Name</label>
+                    <input type="text" id="bank_name" name="bank_name" class="form-input" placeholder="e.g., Equity Bank">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="account_name">Bank Account Name</label>
+                    <input type="text" id="account_name" name="account_name" class="form-input" placeholder="e.g., Jane Doe">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="account_number">Bank Account Number</label>
+                    <input type="text" id="account_number" name="account_number" class="form-input" placeholder="e.g., 1234567890">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="email">Email Address</label>
+                    <input type="email" id="email" name="email" class="form-input" placeholder="e.g., jane@gmail.com">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Create Account</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeAddResellerModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
+        function openAddResellerModal() {
+            document.getElementById('addResellerModal').classList.add('open');
+        }
+
+        function closeAddResellerModal() {
+            document.getElementById('addResellerModal').classList.remove('open');
+        }
+
+        document.getElementById('addResellerModal').addEventListener('click', function(e) {
+            if (e.target === this) closeAddResellerModal();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeAddResellerModal();
+        });
     </script>
-<script src="{{ url_for('static', filename='theme.js') }}"></script>
 </body>
 </html>

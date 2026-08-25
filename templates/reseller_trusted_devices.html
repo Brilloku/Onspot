@@ -166,6 +166,7 @@
 <div class="table-card">
     <div class="table-header">Your Trusted Devices ({{ devices | length }})</div>
     {% if devices %}
+    <div style="max-height: 400px; overflow-y: auto; overflow-x: auto;">
     <table class="td-table">
         <thead>
             <tr>
@@ -176,7 +177,7 @@
             </tr>
         </thead>
         <tbody>
-            {% for d in devices %}
+            {% for d in devices[:25] %}
             <tr>
                 <td><span class="mac-code">{{ d.mac_address }}</span></td>
                 <td>{{ d.label }}</td>
@@ -194,6 +195,7 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <div class="empty-state">
         <i class="ti ti-device-laptop" style="font-size: 48px; display: block; margin-bottom: 1rem; opacity: 0.4;"></i>

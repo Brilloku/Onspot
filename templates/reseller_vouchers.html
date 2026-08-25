@@ -229,6 +229,7 @@
 <div class="table-wrapper">
     <div class="section-header">Batch History</div>
     {% if batches %}
+    <div style="max-height: 400px; overflow-y: auto; overflow-x: auto;">
     <table class="data-table">
         <thead>
             <tr>
@@ -244,7 +245,7 @@
             </tr>
         </thead>
         <tbody>
-            {% for b in batches %}
+            {% for b in batches[:25] %}
             <tr>
                 <td style="white-space: nowrap;">
                     <div style="font-weight: 500;">{{ b.created_at.strftime('%b %d, %Y') }}</div>
@@ -271,6 +272,7 @@
             {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <div class="empty-state">
         <div class="empty-icon"><i class="ti ti-ticket-off"></i></div>

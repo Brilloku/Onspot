@@ -9,7 +9,7 @@
 </div>
 
 <div class="card p-0" style="overflow: hidden;">
-    <div style="overflow-x: auto;">
+    <div style="overflow-x: auto; max-height: 500px; overflow-y: auto;">
         <table class="table">
             <thead>
                 <tr>
@@ -22,7 +22,7 @@
                 </tr>
             </thead>
             <tbody>
-                {% for s in sessions %}
+                {% for s in sessions[:30] %}
                 <tr>
                     <td>
                         <div style="font-weight: 500; color: var(--text); font-family: monospace;">{{ s.mac_address }}</div>
