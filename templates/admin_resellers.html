@@ -90,6 +90,7 @@
                                 {% endif %}
                             </td>
                             <td>
+                                <div style="display:flex; flex-direction:column; gap:0.4rem;">
                                 {% if r.balance_kes > 0 %}
                                 <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?');">
                                     <input type="hidden" name="reseller_id" value="{{ r.id }}">
@@ -98,6 +99,11 @@
                                 {% else %}
                                 <span class="badge badge-neutral">Settled</span>
                                 {% endif %}
+                                <button type="button" class="btn btn-secondary btn-sm"
+                                    onclick="openResetPasswordModal({{ r.id }}, '{{ r.name | e }}')">
+                                    Reset Password
+                                </button>
+                                </div>
                             </td>
                         </tr>
                         {% else %}
@@ -163,6 +169,37 @@
         </div>
     </div>
 
+    <!-- Reset Password Modal -->
+    <div class="modal-overlay" id="resetPasswordModal">
+        <div class="modal-box" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Reset Password</h3>
+                <button class="modal-close" onclick="closeResetPasswordModal()">✕</button>
+            </div>
+            <p style="margin: 0 0 1.2rem; color: var(--admin-text-secondary); font-size: 0.875rem;">
+                Set a new password for <strong id="resetResellerName"></strong>.
+                The reseller will need to use this password the next time they log in.
+            </p>
+            <form id="resetPasswordForm" method="POST" class="form-stack">
+                <input type="hidden" name="reseller_id" id="resetResellerId">
+                <div class="form-group">
+                    <label class="form-label" for="new_password">New Password</label>
+                    <input type="password" id="new_password" name="new_password" class="form-input"
+                           placeholder="Min. 8 characters" minlength="8" required autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="confirm_password">Confirm Password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" class="form-input"
+                           placeholder="Repeat new password" minlength="8" required autocomplete="new-password">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Set Password</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeResetPasswordModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script>
         function openAddResellerModal() {
             document.getElementById('addResellerModal').classList.add('open');
@@ -176,8 +213,29 @@
             if (e.target === this) closeAddResellerModal();
         });
 
+        function openResetPasswordModal(resellerId, resellerName) {
+            document.getElementById('resetResellerName').textContent = resellerName;
+            document.getElementById('resetResellerId').value = resellerId;
+            document.getElementById('resetPasswordForm').action =
+                '/admin/resellers/' + resellerId + '/reset-password';
+            document.getElementById('new_password').value = '';
+            document.getElementById('confirm_password').value = '';
+            document.getElementById('resetPasswordModal').classList.add('open');
+        }
+
+        function closeResetPasswordModal() {
+            document.getElementById('resetPasswordModal').classList.remove('open');
+        }
+
+        document.getElementById('resetPasswordModal').addEventListener('click', function(e) {
+            if (e.target === this) closeResetPasswordModal();
+        });
+
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeAddResellerModal();
+            if (e.key === 'Escape') {
+                closeAddResellerModal();
+                closeResetPasswordModal();
+            }
         });
     </script>
 </body>

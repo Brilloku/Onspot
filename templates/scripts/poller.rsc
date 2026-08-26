@@ -1,6 +1,8 @@
-# Onspot Poller Script (raw)
-# This file is the poller script body. The router installer's stub
-# fetches and /imports it fresh each scheduled run.
+# Onspot Full Poller v2 — slow-path update script (runs every 7 minutes via onspot-updater scheduler)
+# Responsibilities: heavy config/logic that does not fit the 4 KB stub, self-update hooks.
+# Routine session polling (session-updates, session-activated, session-cleaned) is handled
+# entirely by the onspot-poller stub running on the 10-second scheduler.
+# Version: 2.0.0
 
 :local appUrl "{{ base_url }}"
 :local pollKey "{{ poll_key }}"
@@ -119,7 +121,7 @@
                             :if ($activated) do={
                                 :local postData ("{\"session_id\": " . $sid . "}")
                                 :do {
-                                    /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) mode=https http-method=post http-header-field="Content-Type: application/json" http-data=$postData keep-result=no
+                                    /tool fetch url=($appUrl . "/api/session-activated?key=" . $pollKey) mode=https http-method=post http-data=$postData keep-result=no
                                 } on-error={
                                     :log error ("Onspot: Failed to confirm activation for " . $mac)
                                 }

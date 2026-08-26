@@ -62,30 +62,45 @@
 :delay 1
 :put "Login page installed"
 
-# Install a tiny stub script (well under RouterOS v6's ~4KB script size
-# limit). The stub itself does almost nothing -- each scheduled run it
-# fetches the current full poller script as a file and /imports it, which
-# executes it directly without ever storing the full ~7-8KB poller body as
-# a /system script source (which v6 truncates/rejects).
-:put "Installing Onspot poller stub..."
+# Install the fast poller stub as a /system script.
+# The stub is fetched fresh from the server so its full ~4 KB body does not need
+# to be embedded (and escaped) inside this setup script.
+# The stub contains all routine session-polling logic inline (no re-fetch each run).
+:put "Fetching Onspot poller stub..."
+/tool fetch url="{{ base_url }}/setup/poller-stub/{{ poll_key }}.rsc" mode=https dst-path=onspot-stub.rsc
+:delay 1
+:local stubSrc [/file get onspot-stub.rsc contents]
+:do { /file remove onspot-stub.rsc } on-error={}
 
-:local stub (":do {\n" \
+:do { /system script remove [find name="onspot-poller"] } on-error={}
+:do {
+    /system script add name=onspot-poller source=$stubSrc
+} on-error={ :put "ERROR: Failed to create onspot-poller script"; :error "stub-add-failed" }
+:put "Onspot poller stub installed"
+
+# Install the slow updater script.
+# Fetches the full poller.rsc from the server every 7 minutes and /imports it.
+# Used for config/logic updates that are too large to fit in the stub (>4 KB).
+:local updaterSrc (":do {\n" \
     . "    /tool fetch url=\"{{ base_url }}/setup/poller/{{ poll_key }}.rsc\" mode=https dst-path=onspot-full.rsc\n" \
     . "    /import file-name=onspot-full.rsc\n" \
     . "    :do { /file remove onspot-full.rsc } on-error={}\n" \
     . "} on-error={\n" \
-    . "    :log error \"Onspot: Failed to fetch or import poller script\"\n" \
+    . "    :log error \"Onspot: Failed to fetch or import full poller\"\n" \
     . "}\n")
 
-:do { /system script remove [find name="onspot-poller"] } on-error={}
+:do { /system script remove [find name="onspot-updater"] } on-error={}
 :do {
-    /system script add name=onspot-poller source=$stub
-} on-error={ :put "ERROR: Failed to create onspot-poller stub script"; :error "stub-add-failed" }
+    /system script add name=onspot-updater source=$updaterSrc
+} on-error={ :put "ERROR: Failed to create onspot-updater script"; :error "updater-add-failed" }
+:put "Onspot updater script installed"
 
-:put "Onspot poller stub installed"
-
-# Add scheduler to run the stub
+# Scheduler 1 — fast poller: runs every 10 seconds, executes the inline stub.
 :do { /system scheduler remove [find name="onspot-poller"] } on-error={}
 /system scheduler add name=onspot-poller interval=10s on-event="/system script run onspot-poller"
+
+# Scheduler 2 — slow updater: runs every 7 minutes, fetches+imports the full poller.rsc.
+:do { /system scheduler remove [find name="onspot-updater"] } on-error={}
+/system scheduler add name=onspot-updater interval=7m on-event="/system script run onspot-updater"
 
 :put "Onspot setup complete! Connect a device to test."

@@ -1808,6 +1808,27 @@ def admin_resellers_payout():
     return redirect(url_for('admin_resellers'))
 
 
+@app.route('/admin/resellers/<int:reseller_id>/reset-password', methods=['POST'])
+@require_admin_session
+def admin_reseller_reset_password(reseller_id):
+    new_password = request.form.get('new_password', '')
+    confirm_password = request.form.get('confirm_password', '')
+    if len(new_password) < 8:
+        flash('Password must be at least 8 characters.', 'error')
+        return redirect(url_for('admin_resellers'))
+    if new_password != confirm_password:
+        flash('Passwords do not match.', 'error')
+        return redirect(url_for('admin_resellers'))
+    reseller = database.get_reseller_by_id(reseller_id)
+    if not reseller:
+        flash('Reseller not found.', 'error')
+        return redirect(url_for('admin_resellers'))
+    database.update_reseller_password(reseller_id, generate_password_hash(new_password))
+    logger.info('Admin reset password for reseller id=%s (%s)', reseller_id, _sanitize_log(reseller.get('name', '')))
+    flash(f"Password for {reseller['name']} has been reset.", 'success')
+    return redirect(url_for('admin_resellers'))
+
+
 @app.route('/admin/payouts/<int:payout_id>/mark-processed', methods=['POST'])
 @require_admin_session
 def admin_mark_payout_processed(payout_id):
@@ -1843,6 +1864,18 @@ def setup_poller(poll_key=None):
     base_url = request.url_root.rstrip('/')
     script = render_template(
         'scripts/poller.rsc',
+        base_url=base_url,
+        poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
+    )
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/poller-stub.rsc')
+@app.route('/setup/poller-stub/<poll_key>.rsc')
+def setup_poller_stub(poll_key=None):
+    base_url = request.url_root.rstrip('/')
+    script = render_template(
+        'scripts/poller-stub.rsc',
         base_url=base_url,
         poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
     )

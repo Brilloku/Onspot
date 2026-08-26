@@ -884,6 +884,16 @@ def get_reseller_by_id(reseller_id):
     conn.close()
     return reseller
 
+def update_reseller_password(reseller_id, password_hash):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE resellers SET password_hash = %s WHERE id = %s',
+        (password_hash, reseller_id)
+    )
+    conn.commit()
+    conn.close()
+
 def clean_reseller_phone(phone):
     if not phone:
         return ""
