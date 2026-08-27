@@ -300,6 +300,10 @@ def init_db():
     cursor.execute('ALTER TABLE resellers ALTER COLUMN balance_kes TYPE NUMERIC(10, 2)')
     cursor.execute('ALTER TABLE reseller_payouts ALTER COLUMN amount TYPE NUMERIC(10, 2)')
     cursor.execute('ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS mpesa_number TEXT')
+    cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending'")
+    cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+    cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS processed_at TIMESTAMP")
+    cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS reference TEXT")
 
     conn.commit()
     conn.close()
@@ -1079,9 +1083,20 @@ def get_reseller_payout_requests(reseller_id=None):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     if reseller_id is None:
-        cursor.execute('SELECT * FROM reseller_payouts ORDER BY requested_at DESC')
+        cursor.execute('''
+            SELECT rp.*, r.name as reseller_name, r.phone as reseller_phone, r.email as reseller_email
+            FROM reseller_payouts rp
+            LEFT JOIN resellers r ON rp.reseller_id = r.id
+            ORDER BY rp.requested_at DESC
+        ''')
     else:
-        cursor.execute('SELECT * FROM reseller_payouts WHERE reseller_id = %s ORDER BY requested_at DESC', (reseller_id,))
+        cursor.execute('''
+            SELECT rp.*, r.name as reseller_name, r.phone as reseller_phone, r.email as reseller_email
+            FROM reseller_payouts rp
+            LEFT JOIN resellers r ON rp.reseller_id = r.id
+            WHERE rp.reseller_id = %s
+            ORDER BY rp.requested_at DESC
+        ''', (reseller_id,))
     payouts = cursor.fetchall()
     conn.close()
     return payouts
@@ -1336,6 +1351,11 @@ def get_dashboard_stats():
     ''')
     sys_overview = cursor.fetchone() or {'total_routers': 0, 'online_routers': 0, 'total_resellers': 0}
 
+    # 10. Reseller Payouts Overview
+    cursor.execute("SELECT COUNT(*) FROM reseller_payouts WHERE status = 'pending'")
+    pending_payouts_res = cursor.fetchone()
+    pending_payouts_count = pending_payouts_res['count'] if pending_payouts_res else 0
+
     conn.close()
     return {
         'today_revenue': today,
@@ -1357,7 +1377,8 @@ def get_dashboard_stats():
         'session_health': health,
         'voucher_stats': voucher_stats,
         'recent_billing_attempts': recent_billing_attempts,
-        'sys_overview': sys_overview
+        'sys_overview': sys_overview,
+        'pending_payouts_count': pending_payouts_count
     }
 
 def get_reseller_by_phone(phone):

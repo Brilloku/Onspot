@@ -80,6 +80,16 @@
                         <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
                     </div>
                 </div>
+                <div>
+                    <div class="summary-group-label">Reseller Payouts</div>
+                    <div class="summary-badges">
+                        {% if stats.pending_payouts_count and stats.pending_payouts_count > 0 %}
+                        <a href="{{ url_for('admin_resellers') }}" class="badge badge-danger" style="text-decoration: none;"><span class="status-dot status-dot--danger status-dot--pulse"></span> {{ stats.pending_payouts_count }} Pending Payout{{ 's' if stats.pending_payouts_count > 1 else '' }}</a>
+                        {% else %}
+                        <a href="{{ url_for('admin_resellers') }}" class="badge badge-success" style="text-decoration: none;"><span class="status-dot status-dot--online"></span> All Settled</a>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
         </div>
 

@@ -127,6 +127,72 @@
                 <p style="line-height: 1.45;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
             </div>
         </div>
+
+        <!-- Payout Requests Section -->
+        <div class="section-header mb-4" style="margin-top: var(--sp-8);">
+            <div>
+                <h2 class="section-title" style="font-size: 18px; margin: 0;">Payout Requests</h2>
+                <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">Review and process pending M-Pesa payouts requested by resellers</div>
+            </div>
+        </div>
+
+        <div class="card-flush mb-8">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Reseller</th>
+                        <th>Amount</th>
+                        <th>M-Pesa Number</th>
+                        <th>Requested</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payout_requests %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ p.reseller_name or 'Reseller #' ~ p.reseller_id }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">Ref: {{ p.reference or 'N/A' }}</div>
+                        </td>
+                        <td class="cell-accent" style="font-size: 14px; font-weight: 600;">Ksh {{ "{:,.0f}".format(p.amount) }}</td>
+                        <td>
+                            <div class="cell-primary" style="font-size: 13px;">📞 {{ p.mpesa_number }}</div>
+                        </td>
+                        <td>
+                            <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ p.requested_at.strftime('%Y-%m-%d %H:%M') if p.requested_at and p.requested_at.strftime else p.requested_at }}</div>
+                            {% if p.processed_at %}
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">Paid: {{ p.processed_at.strftime('%Y-%m-%d %H:%M') if p.processed_at.strftime else p.processed_at }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge {% if p.status == 'processed' %}badge-success{% elif p.status == 'pending' %}badge-warning{% else %}badge-neutral{% endif %}">
+                                {{ (p.status or 'pending') | upper }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if p.status == 'pending' %}
+                            <form action="{{ url_for('admin_mark_payout_processed', payout_id=p.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Confirm that Ksh {{ p.amount }} has been paid to {{ p.mpesa_number }} ({{ p.reseller_name }})?');">
+                                <button type="submit" class="btn btn-primary btn-sm">Mark as Paid</button>
+                            </form>
+                            {% else %}
+                            <span style="font-size: 12px; color: var(--admin-text-muted);">Settled</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No payout requests found</div>
+                                <div class="empty-state-sub">Reseller payout requests will appear here when submitted.</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <!-- Add Reseller Modal -->

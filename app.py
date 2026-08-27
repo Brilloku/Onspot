@@ -1760,7 +1760,8 @@ def admin_routers_new():
 @require_admin_session
 def admin_resellers():
     resellers = database.get_all_resellers()
-    return render_template('admin_resellers.html', resellers=resellers)
+    payout_requests = database.get_reseller_payout_requests()
+    return render_template('admin_resellers.html', resellers=resellers, payout_requests=payout_requests)
 
 @app.route('/admin/resellers/new', methods=['POST'])
 @require_admin_session
@@ -1834,8 +1835,8 @@ def admin_reseller_reset_password(reseller_id):
 @require_admin_session
 def admin_mark_payout_processed(payout_id):
     database.mark_reseller_payout_processed(payout_id)
-    flash('Payout marked as processed.')
-    return redirect(url_for('admin'))
+    flash('Payout marked as processed.', 'success')
+    return redirect(request.referrer or url_for('admin_resellers'))
 
 # --- Setup / Auto-config Routes ---
 
