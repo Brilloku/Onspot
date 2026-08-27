@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onspot — Launch Your WiFi Hotspot Business in Kenya</title>
-    <meta name="description" content="Onspot lets you sell internet access at any location — cafés, estates, schools, markets. Your customers pay via M-Pesa, internet starts automatically. No technical skills needed.">
+    <title>Onspot — Fast WiFi, Pay As You Go</title>
+    <meta name="description" content="Get online instantly at Onspot hotspot locations. Pay via M-Pesa, connect in seconds. No contracts, no accounts needed.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
@@ -513,24 +513,22 @@ html {
       <a href="#how-it-works">How it works</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
-      <a href="{{ url_for('reseller_dashboard') }}">Dashboard</a>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
         <i class="ti ti-sun icon-sun"></i>
         <i class="ti ti-moon icon-moon"></i>
       </button>
-      <a class="nav-cta" href="{{ url_for('reseller_signup') }}">Get started ↗</a>
+      <a class="nav-cta" href="#how-it-works">Get connected ↗</a>
     </div>
   </nav>
 
   <!-- Hero -->
   <section class="hero" id="hero">
     <div class="hero-badge"><span class="badge-dot"></span>Now live in Kenya</div>
-    <h1>Launch your <em>WiFi hotspot</em> business today</h1>
-    <p>Onspot lets you sell internet access at any location — cafés, estates, schools, markets. Your customers pay via M-Pesa, internet starts automatically. No technical skills needed.</p>
+    <h1>Fast <em>WiFi</em>, pay as you go</h1>
+    <p>Connect to Onspot WiFi, pay via M-Pesa, and get online in seconds. No accounts, no contracts, no waiting.</p>
     <div class="hero-btns">
-      <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Get started ↗</a>
       <a class="btn-secondary" href="#how-it-works">See how it works</a>
     </div>
   </section>
@@ -539,50 +537,43 @@ html {
   <div class="stats-bar">
     <div class="stat-item">
       <div class="stat-num">Ksh 500</div>
-      <div class="stat-label">Per router / month</div>
+      <div class="stat-label">Day pass</div>
     </div>
     <div class="stat-item">
       <div class="stat-num">30s</div>
-      <div class="stat-label">Router setup time</div>
+      <div class="stat-label">To get online</div>
     </div>
     <div class="stat-item">
       <div class="stat-num">M-Pesa</div>
-      <div class="stat-label">Payments built in</div>
+      <div class="stat-label">Pay instantly</div>
     </div>
   </div>
 
   <!-- How It Works -->
   <section class="section" id="how-it-works">
     <div class="section-label">HOW IT WORKS</div>
-    <h2>Up and running in four steps</h2>
-    <p>No networking experience needed. If you can plug in a router, you can run a hotspot business.</p>
+    <h2>Online in three steps</h2>
+    <p>No app to download, no account to create. Just connect and pay.</p>
     <div class="steps">
       <div class="step">
         <div class="step-num">1</div>
         <div class="step-body">
-          <h3>Sign up</h3>
-          <p>Create your Onspot account with your name and M-Pesa number. No contracts, no hidden charges.</p>
+          <h3>Connect to Onspot WiFi</h3>
+          <p>Join the "Onspot" network from your phone or laptop's WiFi list — no password needed.</p>
         </div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
         <div class="step-body">
-          <h3>Add your router</h3>
-          <p>Buy a MikroTik router (from Ksh 3,500 at any computer shop). Paste one command in the terminal and it configures itself.</p>
+          <h3>Choose a plan and pay</h3>
+          <p>Pick a time bundle and pay instantly with M-Pesa STK Push — enter your PIN and you're done.</p>
         </div>
       </div>
       <div class="step">
         <div class="step-num">3</div>
         <div class="step-body">
-          <h3>Set your prices</h3>
-          <p>Choose what to charge — Ksh 10 for an hour, Ksh 50 for a day. You keep 100% of every sale.</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">4</div>
-        <div class="step-body">
-          <h3>Customers connect and pay</h3>
-          <p>They join your WiFi, see your portal, pay via M-Pesa, and get internet instantly. You get paid daily.</p>
+          <h3>You're online</h3>
+          <p>Internet access starts automatically the moment payment confirms. No waiting, no vouchers to type in.</p>
         </div>
       </div>
     </div>
@@ -593,37 +584,30 @@ html {
   <!-- Pricing -->
   <section class="section" id="pricing">
     <div class="section-label">PRICING</div>
-    <h2>Simple, flat pricing</h2>
-    <p>One flat fee per router per month. No hidden charges, no per-transaction fees, no free trial needed.</p>
+    <h2>Simple, pay-as-you-go plans</h2>
+    <p>No subscriptions, no accounts. Pay only for the time you need.</p>
     <div class="plans-grid">
       <div class="pricing-plan featured">
-        <div class="plan-badge-tag">Starter</div>
+        <div class="plan-badge-tag">Day Pass</div>
         <h3>KES 500</h3>
-        <div class="plan-price">/router/mo</div>
-        <div class="plan-fee">Flat, no hidden charges</div>
+        <div class="plan-price">/ 24 hours</div>
+        <div class="plan-fee">Unlimited access for the day</div>
         <ul class="plan-features">
-          <li><span class="check"><i class="ti ti-check"></i></span>M-Pesa STK Push</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Branded captive portal</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Voucher generation & bulk import</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Bandwidth control</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Real-time analytics</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Anti-bypass firewall</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Multi-tenant agent support</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>WhatsApp support & updates</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>Pay via M-Pesa STK Push</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>Instant connection</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>No account needed</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>Works on any device</li>
         </ul>
       </div>
       <div class="pricing-plan">
-        <div class="plan-badge-tag">One-Time Installation</div>
-        <h3>KES 1,000</h3>
-        <div class="plan-price">optional</div>
-        <div class="plan-fee">One-time, done-for-you setup</div>
+        <div class="plan-badge-tag">Hourly</div>
+        <h3>KES 10–50</h3>
+        <div class="plan-price">by the hour</div>
+        <div class="plan-fee">Just browsing? Pay for what you use</div>
         <ul class="plan-features">
-          <li><span class="check"><i class="ti ti-check"></i></span>Device configuration</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Hotspot setup</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>M-Pesa integration</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Customer login portal</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Basic testing & optimisation</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Skip and self-install instead</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>Pay via M-Pesa STK Push</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>Instant connection</li>
+          <li><span class="check"><i class="ti ti-check"></i></span>No account needed</li>
         </ul>
       </div>
     </div>
@@ -632,38 +616,38 @@ html {
   <!-- FAQ -->
   <section class="section" id="faq">
     <div class="section-label">FAQ</div>
-    <h2>Helpful answers for new hotspot owners</h2>
-    <p>Everything you need to get started, troubleshoot your setup, and understand payouts.</p>
+    <h2>Common questions</h2>
+    <p>Everything you need to know before you connect.</p>
     <div class="faq-list">
       <details class="faq-item">
-        <summary>How do I troubleshoot the router onboarding?<span class="faq-icon">+</span></summary>
-        <p>Make sure the router has internet access, the MikroTik terminal can reach the internet, and the onboarding command is pasted once. If the splash page does not appear, restart the router and confirm the hotspot profile is enabled.</p>
+        <summary>Do I need to create an account?<span class="faq-icon">+</span></summary>
+        <p>No. Just connect to the "Onspot" WiFi network, choose a plan, and pay with M-Pesa. No sign-up required.</p>
       </details>
       <details class="faq-item">
-        <summary>How do payouts work?<span class="faq-icon">+</span></summary>
-        <p>Once a customer pays, 100% of the revenue is added to your internal balance. You can request a payout from your dashboard and the admin will send it to your M-Pesa number manually.</p>
+        <summary>How do I pay?<span class="faq-icon">+</span></summary>
+        <p>Once connected, you'll see a payment prompt. Enter your M-Pesa number, confirm the STK push on your phone, and you're online instantly.</p>
       </details>
       <details class="faq-item">
-        <summary>Can I set my own prices and speeds?<span class="faq-icon">+</span></summary>
-        <p>Yes. Resellers can create their own packages, set custom prices, durations, and speeds, and those options remain visible only in the reseller dashboard.</p>
+        <summary>What if I can't connect?<span class="faq-icon">+</span></summary>
+        <p>Make sure you're joined to the "Onspot" WiFi network and that your payment went through. If you're still having trouble, reach out via WhatsApp support and we'll sort it out.</p>
       </details>
       <details class="faq-item">
-        <summary>What if my customers cannot connect?<span class="faq-icon">+</span></summary>
-        <p>Ask them to reconnect to the hotspot, confirm they are on the correct WiFi name, and verify that the payment was completed. If the issue persists, restart the router and check the portal URL.</p>
+        <summary>Is there a time limit?<span class="faq-icon">+</span></summary>
+        <p>Your access lasts for the plan you choose — for example, a Day Pass gives you 24 hours of unlimited access. You can always buy more time when it runs out.</p>
       </details>
     </div>
   </section>
 
   <!-- CTA -->
   <div class="cta-section">
-    <h2>Ready to start earning?</h2>
-    <p>Join other Kenyan entrepreneurs already running hotspot businesses with Onspot. KES 500 per router per month, no technical skills needed.</p>
-    <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Create your account ↗</a>
+    <h2>Fast, affordable WiFi, whenever you need it</h2>
+    <p>Connect to Onspot WiFi at participating locations and get online in seconds — no contracts, no accounts.</p>
+    <a class="btn-secondary" href="#how-it-works">See how it works ↗</a>
   </div>
 
   <!-- Footer -->
   <footer class="landing-footer">
-    © 2026 Onspot · onspot.co.ke · support@onspot.co.ke
+    © 2026 Onspot is operated by Onspot Nexalink · onspot.co.ke · support@onspot.co.ke
   </footer>
 
   <script>
