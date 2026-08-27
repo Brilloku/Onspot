@@ -299,6 +299,7 @@ def init_db():
 
     cursor.execute('ALTER TABLE resellers ALTER COLUMN balance_kes TYPE NUMERIC(10, 2)')
     cursor.execute('ALTER TABLE reseller_payouts ALTER COLUMN amount TYPE NUMERIC(10, 2)')
+    cursor.execute('ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS mpesa_number TEXT')
 
     conn.commit()
     conn.close()
