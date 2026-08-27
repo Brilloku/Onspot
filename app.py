@@ -325,9 +325,10 @@ def process_successful_payment(reference):
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
                     revenue = tx['amount_kes']
-                    database.add_reseller_balance(reseller_id, revenue)
-                    logger.info("Revenue of %s KES added to reseller %s (ID: %s) balance",
-                    _sanitize_log(revenue), _sanitize_log(reseller['name']), _sanitize_log(reseller['id']))
+                    net_revenue = revenue * 0.985
+                    database.add_reseller_balance(reseller_id, net_revenue)
+                    logger.info("Revenue of %s KES (net %s after Paystack fee) added to reseller %s (ID: %s) balance",
+                    _sanitize_log(revenue), _sanitize_log(net_revenue), _sanitize_log(reseller['name']), _sanitize_log(reseller['id']))
             except Exception as e:
                 logger.error(f"Error processing reseller revenue: {e}")
                 

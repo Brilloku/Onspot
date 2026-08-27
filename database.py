@@ -74,7 +74,7 @@ def init_db():
             phone TEXT,
             email TEXT,
             commission_percent INTEGER DEFAULT 10,
-            balance_kes INTEGER DEFAULT 0,
+            balance_kes NUMERIC(10, 2) DEFAULT 0.00,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
@@ -84,7 +84,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS reseller_payouts (
             id SERIAL PRIMARY KEY,
             reseller_id INTEGER REFERENCES resellers(id) ON DELETE CASCADE,
-            amount INTEGER NOT NULL,
+            amount NUMERIC(10, 2) NOT NULL,
             mpesa_number TEXT NOT NULL,
             status TEXT DEFAULT 'pending',
             requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -296,6 +296,9 @@ def init_db():
         )
     ''')
     cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_trusted_devices_scope\n        ON trusted_devices (mac_address, owner_type, COALESCE(owner_id, 0))\n    ')
+
+    cursor.execute('ALTER TABLE resellers ALTER COLUMN balance_kes TYPE NUMERIC(10, 2)')
+    cursor.execute('ALTER TABLE reseller_payouts ALTER COLUMN amount TYPE NUMERIC(10, 2)')
 
     conn.commit()
     conn.close()
@@ -1031,7 +1034,12 @@ def get_all_resellers():
         SELECT 
             r.*,
             (SELECT COUNT(*) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as sales_count,
-            (SELECT COALESCE(SUM(t.amount_kes * r.commission_percent / 100), 0) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as total_commission_earned
+            (SELECT COALESCE(SUM(
+                CASE 
+                    WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN (t.amount_kes * r.commission_percent / 100) * 0.985
+                    ELSE (t.amount_kes * r.commission_percent / 100)
+                END
+            ), 0) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as total_commission_earned
         FROM resellers r
         ORDER BY r.created_at DESC
     ''')
@@ -1369,8 +1377,18 @@ def get_reseller_routers(reseller_id):
         SELECT 
             r.*,
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
-            (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue,
-            (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE) as today_revenue
+            (SELECT COALESCE(SUM(
+                CASE 
+                    WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN t.amount_kes * 0.985
+                    ELSE t.amount_kes
+                END
+            ), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue,
+            (SELECT COALESCE(SUM(
+                CASE 
+                    WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN t.amount_kes * 0.985
+                    ELSE t.amount_kes
+                END
+            ), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE) as today_revenue
         FROM routers r
         WHERE r.reseller_id = %s
         ORDER BY r.created_at DESC
@@ -1388,7 +1406,12 @@ def get_reseller_stats(reseller_id):
         SELECT 
             r.*,
             (SELECT COUNT(*) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as sales_count,
-            (SELECT COALESCE(SUM(t.amount_kes * r.commission_percent / 100), 0) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as total_commission_earned
+            (SELECT COALESCE(SUM(
+                CASE 
+                    WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN (t.amount_kes * r.commission_percent / 100) * 0.985
+                    ELSE (t.amount_kes * r.commission_percent / 100)
+                END
+            ), 0) FROM transactions t WHERE t.reseller_id = r.id AND t.status = 'success') as total_commission_earned
         FROM resellers r
         WHERE r.id = %s
     ''', (reseller_id,))
@@ -1400,7 +1423,12 @@ def get_reseller_stats(reseller_id):
     # Get stats filtered to this reseller's routers
     # Today revenue from success transactions on this reseller's routers
     cursor.execute('''
-        SELECT COALESCE(SUM(t.amount_kes), 0) as today_revenue
+        SELECT COALESCE(SUM(
+            CASE 
+                WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN t.amount_kes * 0.985
+                ELSE t.amount_kes
+            END
+        ), 0) as today_revenue
         FROM transactions t
         JOIN routers r ON t.router_id = r.id
         WHERE r.reseller_id = %s AND t.status = 'success' AND DATE(t.created_at) = CURRENT_DATE
@@ -1409,7 +1437,12 @@ def get_reseller_stats(reseller_id):
 
     # Week revenue
     cursor.execute('''
-        SELECT COALESCE(SUM(t.amount_kes), 0) as week_revenue
+        SELECT COALESCE(SUM(
+            CASE 
+                WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN t.amount_kes * 0.985
+                ELSE t.amount_kes
+            END
+        ), 0) as week_revenue
         FROM transactions t
         JOIN routers r ON t.router_id = r.id
         WHERE r.reseller_id = %s AND t.status = 'success' AND t.created_at >= NOW() - INTERVAL '7 days'
@@ -1418,7 +1451,12 @@ def get_reseller_stats(reseller_id):
 
     # Total revenue
     cursor.execute('''
-        SELECT COALESCE(SUM(t.amount_kes), 0) as total_revenue
+        SELECT COALESCE(SUM(
+            CASE 
+                WHEN (t.checkout_request_id IS NULL OR t.checkout_request_id = '') THEN t.amount_kes * 0.985
+                ELSE t.amount_kes
+            END
+        ), 0) as total_revenue
         FROM transactions t
         JOIN routers r ON t.router_id = r.id
         WHERE r.reseller_id = %s AND t.status = 'success'

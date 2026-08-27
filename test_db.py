@@ -83,8 +83,37 @@ try:
     
     reseller_updated = database.get_reseller_by_id(res_id)
     print(f"Updated balance: {reseller_updated['balance_kes']} KES")
-    assert reseller_updated['balance_kes'] == commission, f"Expected {commission}, got {reseller_updated['balance_kes']}"
+    # Cast to Decimal for comparison since database.py column is now NUMERIC
+    import decimal
+    assert reseller_updated['balance_kes'] == decimal.Decimal(str(commission)), f"Expected {commission}, got {reseller_updated['balance_kes']}"
     print("[SUCCESS] Reseller balance updated successfully!")
+
+    # Test Paystack 1.5% fee deduction via process_successful_payment
+    print("Testing Paystack 1.5% transaction fee deduction...")
+    import app
+    tx_ref_paystack = str(uuid.uuid4())
+    database.create_transaction(
+        reference=tx_ref_paystack,
+        amount_kes=100,
+        plan_id=plan_id,
+        phone="0711223344",
+        email="test@onspot.com",
+        mac="aa:bb:cc:dd:ee:ff",
+        ip="192.168.1.100",
+        reseller_id=res_id,
+        router_id=rid
+    )
+    # Payout to clear balance first
+    database.record_reseller_payout(res_id)
+    
+    # Run the success payment processing which deducts the 1.5% fee
+    app.process_successful_payment(tx_ref_paystack)
+    
+    reseller_after_paystack = database.get_reseller_by_id(res_id)
+    expected_net = decimal.Decimal('98.50')
+    print(f"Reseller balance after Paystack success: {reseller_after_paystack['balance_kes']} KES")
+    assert reseller_after_paystack['balance_kes'] == expected_net, f"Expected {expected_net}, got {reseller_after_paystack['balance_kes']}"
+    print("[SUCCESS] Paystack transaction fee deduction verified!")
     
     # 4. Test Reseller payout recording
     print("Testing reseller payout...")
