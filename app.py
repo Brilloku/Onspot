@@ -1210,7 +1210,29 @@ def reseller_payout_request():
 
     database.record_reseller_payout(session['reseller_id'], amount=amount, mpesa_number=mpesa_number)
     flash('Payout request submitted successfully. We will process it shortly.')
-    return redirect(url_for('reseller_dashboard'))
+    return redirect(url_for('reseller_payouts'))
+
+
+@app.route('/reseller/payouts')
+@reseller_login_required
+def reseller_payouts():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        session.pop('reseller_id', None)
+        return redirect(url_for('reseller_login'))
+    if not reseller.get('onboarded'):
+        return redirect(url_for('reseller_onboarding'))
+
+    payouts = database.get_reseller_payout_requests(reseller['id'])
+    for p in payouts:
+        if p.get('status') == 'processed':
+            p['status_label'] = 'Complete'
+            p['status_class'] = 'status-success'
+        else:
+            p['status_label'] = 'Pending'
+            p['status_class'] = 'status-pending'
+
+    return render_template('reseller_payouts.html', reseller=reseller, payouts=payouts)
 
 
 @app.route('/reseller/packages')

@@ -1,64 +1,139 @@
 ## Project Overview
-This project is a Python Flask hotspot management web application that interacts with PostgreSQL and MikroTik routers. It provides administrative and reseller interfaces for managing users, packages, routers, offline voucher codes, and bypass whitelists.
+This project is a Python Flask hotspot management web application that interacts with PostgreSQL and MikroTik routers. It provides administrative and reseller interfaces for managing users, packages, routers, offline voucher codes, and bypass whitelists. The app is a SaaS WiFi-billing platform sold to resellers on a flat per-router subscription, with customer-facing captive-portal payment (M-Pesa via Paystack and Safaricom Daraja) and voucher redemption.
 
 ## Monetization Model (Flat Subscription — Updated Aug 2026)
-Onspot charges a **flat KES 500 per router per month** (Starter plan) with an **optional one-time KES 1,000 installation fee** ("done for you" setup). There are **no per-transaction fees, no free trial, and no custom/enterprise tier**. Resellers keep **100% of customer revenue**.
+Onspot charges a **flat KES 500 per router per month** (Starter plan) with an **optional one-time KES 500 installation fee** ("done for you" setup). There are **no per-transaction fees, no free trial, and no custom/enterprise tier**. Resellers keep **100% of customer revenue**, minus a **1.5% Paystack processing fee** on Paystack-mediated payments (M-Pesa STK Push via Safaricom Daraja / C2B passes through at full revenue).
 
 - **Starter** — KES 500/router/month flat. Includes M-Pesa STK Push, branded captive portal, voucher generation & bulk import, bandwidth control, real-time analytics, anti-bypass firewall, multi-tenant agent support, WhatsApp support & system updates.
-- **One-Time Installation** — KES 1,000 optional. Covers device configuration, hotspot setup, M-Pesa integration, customer login portal, basic testing & optimisation. Customers can skip and self-install.
+- **One-Time Installation** — KES 500 optional. Covers device configuration, hotspot setup, M-Pesa integration, customer login portal, basic testing & optimisation. Customers can skip and self-install.
 
 ### Billing & Recurring Charges
-- Recurring monthly charge of KES 500 per active router via **Paystack**.
-- `initiate_subscription_charge()` first tries a **Paystack recurring authorization charge** (reusing a saved `authorization_code` stored on the `subscriptions` registry). If no saved auth exists, it falls back to a fresh **STK Push** via Paystack charge.
+- Monthly subscription charge of KES 500 per active router, mediated by **Paystack** (recurring authorization charge or STK Push) or **Safaricom Daraja** (C2B/STK).
+- `initiate_subscription_charge()` (app.py) first tries a **Paystack recurring authorization charge** (`/transaction/charge_authorization`), reusing a saved `authorization_code` stored on the `subscriptions` registry. If no saved auth exists (or it fails), it falls back to a fresh **STK Push** via the Paystack `/charge` endpoint with `mobile_money.provider=mpesa`.
 - Every billing attempt is logged to the `billing_attempts` table (method, amount, status, response code/message).
-- **Grace period**: 3 days after `next_billing_date`. After that, the router's `subscription_status` is set to `suspended`, which blocks the MikroTik polling endpoints (`/api/pending-sessions`, `/api/session-updates`, `/api/next-session`).
+- **Grace period**: 3 days after `next_billing_date` (`subscriptions.grace_period_days`). After that the router's `subscription_status` is set to `suspended`, which blocks the MikroTik polling endpoints (`/api/pending-sessions`, `/api/session-updates`, `/api/next-session`).
 - `process_subscription_success()` captures the Paystack `authorization_code` + `customer_code` after a successful payment and stores them on the `subscriptions` registry for future recurring charges.
+- Subscription charges can be retried from the **admin panel** (`/admin/routers/<id>/subscription` with action `retry_charge`) or from the **reseller routers page** (`/reseller/routers/<id>/retry-payment`).
+- Admin can toggle router `subscription_status` and `installation_fee_paid` (suspend/reactivate/mark-installation-paid/unmark-installation-paid).
 
 ## Key Directories & File Purposes
-- `hotspot/`: Hotspot-specific files, primarily `login.html` for client authentication.
-- `static/`: Stores static assets like CSS (`style.css`), logos, and favicons.
-- `templates/`: Contains Jinja2 HTML templates for staff, reseller, admin, and portal views.
-- `app.py`: The main entry point for the Flask application, defining routes, in-memory rate limiting, and background scheduler jobs.
-- `database.py`: Handles database connections, tables schema migrations (`init_db()`), offline voucher generation logic, and trusted device queries.
-- `mikrotik.py`: Contains logic for interacting with MikroTik routers.
-- `migrate_to_subscriptions.py`: One-off migration script to move existing routers/customers from the old per-transaction fee system onto the flat subscription model.
-
+- `hotspot/`: Hotspot-specific files, primarily `login.html` for client authentication (generated by `make_login_file.py`).
+- `static/`: Static assets — CSS (`theme.css` for design tokens, `style.css` for public/admin token mapping, `admin.css` for admin pages), `theme.js` (public/admin theme toggle), logos, favicons, fonts.
+- `templates/`: Jinja2 templates for staff/reseller/admin/portal views. `templates/scripts/` holds RouterOS scripts (`poller.rsc`, `poller-stub.rsc`, `router-config.rsc`) pushed to routers.
+- `app.py`: Main Flask app (2219 lines). All routes, in-memory rate limiting, CSRF, input validation/sanitization, signature-verified webhooks, and 7 APScheduler jobs.
+- `database.py`: Short-lived SSL Postgres connections via `get_db()`, schema migrations via `init_db()` (runs at import), voucher generation, trusted devices, subscription registry sync, reseller analytics, admin dashboard stats.
+- `daraja.py`: Safaricom M-Pesa Daraja STK push + access token + phone formatting.
+- `mikrotik.py`: Thin RouterOS API wrapper (`activate_user`, `remove_user`, `get_active_users`).
+- `routeros_scripts.py`: RouterOS script builder (poller updater now disabled — returns no-op `:log warning` scripts).
+- `migrate_to_subscriptions.py`: One-off script moving routers/customers from the old per-transaction fee model onto the flat subscription model.
+- `setup_router.py`, `upload_login.py`, `make_login_file.py`: Dev/ops scripts for initial MikroTik setup (require `routeros-api`).
+- `test_db.py`: Hand-rolled integration smoke test (not pytest). **Hardcodes `sys.path.append(r'c:\Users\Home\Documents\Onspot')` at line 3** — won't run on other machines unless edited/`cd` into repo. Exercises DB init, router creation, reseller creation, transaction/commission (incl. 1.5% Paystack fee), payouts, scheduler functions, dashboard stats.
+ 
 ## Common Patterns & Conventions
-- **Web Framework**: Flask is used for routing, request handling, and templating.
-- **Templating**: Jinja2 for rendering dynamic HTML pages (`.html` files in `templates/`).
-- **Authentication**: User sessions (`flask.session`) are used for authenticated access, with password hashing via `werkzeug.security`.
-- **Error Handling**: Custom error pages and `flash` messages for user feedback.
+- **Web Framework**: Flask for routing, request handling, and templating.
+- **Templating**: Jinja2. Includes a `nairobi` timezone filter (UTC+3) for datetime display.
+- **Auth decorators**: `@require_admin_session`, `@reseller_login_required` (Flask session), `@require_poll_key` (checks `X-Poll-Key` against `Config.POLL_SECRET_KEY`).
+- **Admin auth**: **plaintext password comparison** (`password == Config.ADMIN_PASSWORD` at app.py:152). NOT hashed. Reseller passwords use `werkzeug.security` — don't conflate the two.
+- **Reseller sessions** persist 7 days (`PERMANENT_SESSION_LIFETIME`).
+- **Rate limiter**: in-memory sliding window (`_rl_store` dict, app.py:40-52, default 5/60s). Applied to voucher redemption (per IP + per MAC), admin login (10/10min/IP), reseller login (10/10min/IP), reseller signup (5/10min/IP, 3/10min/phone). Does NOT survive restarts and NOT shared across gunicorn workers.
+- **Input validation/sanitization**: `_valid_mac()` (XX:XX:XX:XX:XX:XX or XX-XX-...), `_validate_reference()` (optional `sub_`/`inst_` prefix + alnum/hyphen/underscore, raises `ValueError`), `_sanitize_log()` (CRLF + HTML escape, prevents CWE-117 log injection).
+- **CSRF**: per-session token (`_csrf_token()`/`_csrf_required()`, constant-time compare) injected via `app.jinja_env.globals`. Required on admin login, reseller login, reseller signup.
+- **External webhooks (Paystack/Daraja)**: verify signatures before handling, then call a `database.update_*` helper — never mutate DB directly in the route handler.
 
-## Database Schema (Subscription Model)
-- **`subscriptions`** — registry per router: `router_id` (unique), `plan_type` (default 'starter'), `monthly_fee` (default 500), `billing_cycle_start`, `next_billing_date`, `status` (active/past_due/suspended), `installation_fee_paid` (bool), `paystack_auth_code`, `paystack_customer_code`, `paystack_subscription_code`, `grace_period_days` (default 3).
-- **`subscription_payments`** — payment history per router: `router_id`, `amount`, `payment_type` ('subscription' or 'installation'), `status`, `paystack_reference`, `paid_at`.
-- **`billing_attempts`** — audit log of each charge attempt: `router_id`, `payment_id`, `method` ('paystack_charge' or 'paystack_subscription'), `amount`, `status`, `response_code`, `response_message`.
-- **`routers`** — carries subscription columns (`plan_type`, `monthly_fee`, `billing_cycle_start`, `next_billing_date`, `subscription_status`, `installation_fee_paid`) that are mirrored into `subscriptions` via `sync_subscription_registry()`.
+## Database Schema (Subscription + Voucher + Payment Model)
 
-## New Features & Database Schema (Added July 2026)
-- **Voucher System**: Allows resellers to generate prepaid access code batches (8-character codes like `XXXX-XXXX` using a Base32-style alphabet). 
-  - *Business Rules*: Generation cost is deducted from reseller balance instantly at **full plan price** (reseller keeps 100% of revenue). Reseller voucher outstanding limit is a flat quota (default 50, no tier-based quotas). Vouchers expire in 7 to 180 days (default 30).
-  - *Tables*: `voucher_batches` and `vouchers` (indexed on batch and status).
-  - *Redemption*: accepts `code` and `mac` via `/portal/redeem`. Handled using `SELECT ... FOR UPDATE` row-level locks and protected by an in-memory sliding window rate limiter (max 5 attempts per minute per IP/MAC).
-  - *Gotcha*: `create_voucher_batch()` uses a `RealDictCursor`, so aggregate rows must be read by name (`fetchone()['count']`). Indexing by `[0]` (tuple-style) raises `KeyError(0)`, which surfaced as the confusing "Unexpected error: 0" flash message on voucher generation; fixed Aug 2026.
-- **Trusted Device Whitelist**: Allows bypassing payment screens entirely on specific client devices.
-  - *Business Rules*: Platform admin devices bypass payment globally on all routers. Reseller devices bypass payment only on routers owned by that reseller. Checked before captive portal UI initialization.
-  - *Tables*: `trusted_devices` (unique index on MAC, owner type, and reseller ID scope).
-- **Database Connection Pooling**: `database.py` uses `psycopg2.pool.ThreadedConnectionPool` (1-20 connections) wrapped in `PooledConnection` to manage connections efficiently across worker threads without incurring per-query connection setup latency.
-- **Reseller Theme & UI System**: Templates (`reseller_base.html`, `reseller_dashboard.html`) adhere strictly to theme CSS custom variables (`var(--card)`, `var(--surface)`, `var(--text)`, `var(--border)`, `var(--primary)`), ensuring accessible contrast ratios in both light and dark modes.
-  - Theme tokens are defined in `static/theme.css` with light values on `:root` and dark overrides under `[data-theme="dark"]`. `reseller_base.html` maps `--background`/`--surface`/`--card`/`--primary` etc. onto those tokens and persists the choice in `localStorage['onspot-theme']`.
-  - The theme is applied by inline JS in `reseller_base.html` (not `static/theme.js`, which is only used by `base.html` for public/admin pages). The saved-theme lookup runs **unconditionally** before the `if (themeToggle)` block so that auth pages (`reseller_login`, `reseller_signup`) — which deliberately omit the sidebar that hosts `#themeToggle` — still render in the user's saved theme. Previously the lookup was nested inside `if (themeToggle)`, so auth pages always fell back to the light/white default; fixed Aug 2026.
-  - The theme toggle icon logic (`updateThemeIcons()`) and the click handler live inside `if (themeToggle)` since the toggle button only exists on non-auth pages.
+### Core Tables
+- **`plans`** — WiFi packages (id, name, price_kes, duration_minutes, download_speed_kbps, upload_speed_kbps, description, is_active, reseller_id). Seeded: 1 Hour (KES 10), Full Day (KES 50), 1 Week (KES 200), 1 Month (KES 500).
+- **`routers`** — `id`, `name`, `location`, `poll_key` (UUID unique), `reseller_id` FK, `status` (online/offline), `last_seen`, subscription cols: `plan_type`, `monthly_fee` (500), `billing_cycle_start`, `next_billing_date`, `subscription_status` (active/past_due/suspended), `installation_fee_paid`. `last_seen` updated by `/api/next-session` and `/setup/router-config/<poll_key>.rsc`.
+- **`resellers`** — `commission_percent` (default 100), `password_hash`, `business_name`, `status`, `tier` (deprecated), `onboarded` (bool), `voucher_quota` (50), `subaccount_code`, `payout_method` ('mpesa'), `mpesa_number`, `settlement_bank`/`settlement_account_name`/`settlement_account_number`, `balance_kes` (`NUMERIC(10,2)`).
+- **`transactions`** — `paystack_reference` (unique), `amount_kes`, `plan_id`, `customer_phone`, `customer_email`, `mac_address`, `ip_address`, `status` (pending/success/failed), `reseller_id`, `router_id`, `checkout_request_id`, `merchant_request_id`, `mpesa_receipt_number`.
+- **`sessions`** — `transaction_id` (nullable), `mac_address`, `ip_address`, `plan_name`, `duration_minutes`, `status` (pending/active/expired), `mikrotik_username`, `router_id`, `reseller_id`, `download_speed_kbps`, `upload_speed_kbps`, `activated_at`, `expires_at`, `router_cleanup_confirmed_at`.
+  - **Gotcha**: `router_cleanup_confirmed_at` is referenced by `get_recently_expired_sessions`/`mark_session_router_cleaned` but is **NOT created by `init_db()`** — may need a manual migration.
+
+### Subscription / Billing Tables
+- **`subscriptions`** — registry per router (mirrors router cols): `router_id` (unique), `plan_type`, `monthly_fee`, `billing_cycle_start`, `next_billing_date`, `status`, `installation_fee_paid`, `paystack_auth_code`, `paystack_customer_code`, `paystack_subscription_code`, `grace_period_days` (3). Indexes on `next_billing_date`, `status`. Synced via `sync_subscription_registry()` / `migrate_to_subscriptions()`.
+- **`subscription_payments`** — `router_id`, `amount` (INTEGER), `payment_type` ('subscription'/'installation'), `status`, `paystack_reference` (unique), `created_at`, `paid_at`.
+- **`billing_attempts`** — `router_id`, `payment_id` FK (ON DELETE SET NULL), `attempt_at`, `method` ('paystack_charge'/'paystack_subscription'), `amount`, `status`, `response_code`, `response_message`.
+
+### Voucher & Device Tables
+- **`voucher_batches`** — `reseller_id`, `quantity`, `plan_id`, `unit_cost`/`total_cost` (`NUMERIC(10,2)`), `expires_in_days` (CHECK 7–180), `created_at`.
+- **`vouchers`** — `batch_id` FK, `code` (9-char `XXXX-XXXX`, unique), `status` (unused/redeemed/expired/voided), `expires_at`, `redeemed_at`, `redeemed_mac`, `router_id`. Index `(batch_id, status)`.
+- **`trusted_devices`** — `mac_address` (17), `owner_type` ('platform_admin'/'reseller'), `owner_id`, `label`, `created_at`, `created_by`. Unique index `(mac_address, owner_type, COALESCE(owner_id,0))`.
+- **`reseller_upgrades`** — DEPRECATED (tiers eliminated); all CRUD funcs are no-ops.
+
+### Connection Handling (NOT pooling)
+`get_db()` opens a fresh `psycopg2.connect(dsn=Config.DATABASE_URL, sslmode='require', connect_timeout=10)` per call. `init_pool()` is a no-op (short-lived connections avoid TLS "bad record mac" reuse errors across worker threads). `init_db()` runs at app.py:37-38 inside `with app.app_context():`.
+
+## Key Features & Changes (Aug 2026)
+- **Voucher System**: Resellers generate prepaid access code batches. `create_voucher_batch()` locks the reseller row (SELECT ... FOR UPDATE), checks `voucher_quota` (default 50) and balance, generates cryptographically random `XXXX-XXXX` codes (Base32 alphabet: no 0/O/1/I/L) via secrets, deducts `unit_cost * quantity` from balance. Quantity 1–500, expiry 7–180 days. Redeemed via `/portal/redeem` (rate-limited 5/min per IP+MAC, accepts hyphenless 8-char codes which auto-format).
+  - **Gotcha**: uses `RealDictCursor` — read aggregate rows by name (`fetchone()['count']`); indexing `[0]` raises `KeyError(0)` (seen as "Unexpected error: 0" flash).
+- **Trusted Device Whitelist**: Platform-admin devices bypass payment globally; reseller devices bypass only on their own routers. Checked at `/portal` (app.py:209) before payment UI. MAC matching normalized via `REPLACE(REPLACE(LOWER(mac),':',''),'-','')`. Unique index on `(mac_address, owner_type, COALESCE(owner_id,0))`.
+- **Reseller Onboarding Flow**: Multi-step wizard. `step=1` (info) → `step=2` (router name/location) → `installation` (self-install vs "done for you"; triggers Paystack STK Push for KES 500 subscription + optional KES 500 installation) → `payment_wait` (polls `subscription_payments` status) → `step=2_command` (MikroTik `/tool fetch` setup command) → `step=3` (bank payout details). Pending routers auto-resumed at step 1; abandoned ones (>24h, never paid) deleted by scheduler.
+- **Router Status Monitoring**: `check_router_status()` (every 2 min) → `set_inactive_routers_offline()` sets `status='offline'` when `last_seen < NOW() - 3 min`.
+- **Combined Session Feed**: `/api/session-updates` returns pending (`P|`) and expired (`E|`) sessions in one HTTP request (line-oriented format), reducing router CPU load vs. separate polling.
+- **Session Cleanup Confirmation**: `/api/session-cleaned?mac=...` confirms router-side MAC removal; `mark_session_router_cleaned()` sets `router_cleanup_confirmed_at` so stale sessions aren't re-reported.
+- **Stale Transaction Cleanup**: `expire_stale_pending_transactions_job` (every 5 min) marks pending transactions >10 min old as failed — webhook safety net for free-tier hosts.
+- **Duplicate Submission Prevention**: `try_create_transaction()` uses a Postgres advisory lock (`pg_advisory_xact_lock(hashtext(mac_or_phone))`) to atomically check-and-insert, preventing concurrent duplicate Paystack charges ("Duplicated MSISDN" USSD errors).
+- **Paystack 1.5% Fee Deduction**: `process_successful_payment()` credits reseller at `revenue * 0.985` (app.py:328). `get_all_resellers()`/`get_reseller_stats()` apply the `0.985` multiplier for transactions without `checkout_request_id` (Paystack); Daraja/C2B at full revenue. Verified by `test_db.py` (98.50 net on 100 KES).
+- **Admin Reseller Management**: `/admin/resellers`, `/admin/resellers/new`, `/admin/resellers/<id>/reset-password`, `/admin/resellers/payout`, `/admin/payouts/<id>/mark-processed`.
+- **Admin Router Subscription Mgmt**: `/admin/routers/<id>/subscription` actions: `mark_installation_paid`, `unmark_installation_paid`, `suspend`, `reactivate`, `retry_charge`.
+- **Landing Page**: `templates/landing.html` with animated Onspot WiFi branding (green blobs, logo ring). Served at `/` when no `ip`/`mac` params.
+- **Reseller Tiers**: DEPRECATED. `get_reseller_tier_limit()` returns 1000, `get_next_tier()` returns None, `can_reseller_add_router()` returns True; `reseller_upgrades` is a no-op table.
+- **Theme System**: Layered. `static/theme.css` defines base tokens (light on `:root`, dark under `[data-theme="dark"]`); `reseller_base.html` (sidebar, inline JS) and `base.html` (uses `static/theme.js`) map semantic vars. Onspot green `#1D9E75`. Theme persists in `localStorage['onspot-theme']`. Reseller saved-theme lookup runs **unconditionally** (outside `if(themeToggle)`) so auth pages render in saved theme — fixed Aug 2026.
+- **mpesa_number on reseller_payouts**: added via `ALTER TABLE ... ADD COLUMN IF NOT EXISTS mpesa_number TEXT` (database.py:302).
+- **NUMERIC Precision**: `resellers.balance_kes` and `reseller_payouts.amount` are `NUMERIC(10,2)` (database.py:300-301).
 
 ## Dependencies & Config
-- **Key Dependencies**: `flask`, `requests`, `gunicorn`, `psycopg2-binary` (PostgreSQL driver), `apscheduler`.
-- **Configuration**: 
-  - `config.py`: Defines application-wide settings, loaded from environment variables (e.g., `DATABASE_URL`, `PAYSTACK_SECRET_KEY`, `POLL_SECRET_KEY`).
-  - `render.yaml`: Deployment configuration for the Render platform, mounting persistent data and configuring PostgreSQL variables.
-  - `requirements.txt`: Lists all Python dependencies.
+- **Key Dependencies**: `flask`, `requests`, `gunicorn`, `psycopg2-binary`, `apscheduler`, `routeros-api` (in requirements.txt).
+- **config.py**: reads env vars; checks `SUPABASE_DB_URL` first, falls back to `DATABASE_URL`; raises `RuntimeError` if neither set. `PAYSTACK_SECRET_KEY` falls back to `sk_test_placeholder` in dev. Daraja defaults: shortcode `174379`, sandbox, callback URL `https://onspot-3hq4.onrender.com/pay/daraja/callback`.
+- **render.yaml**: Render deployment, `gunicorn app:app`, `DATABASE_URL` defaults to `onspot.db` (SQLite path — override in env to real Postgres), persistent disk on `/data`.
+- **requirements.txt**: flask, requests, gunicorn, psycopg2-binary, apscheduler, routeros-api.
+
+| Var | Required | Notes |
+|---|---|---|
+| `SUPABASE_DB_URL` / `DATABASE_URL` | yes | Postgres DSN. `render.yaml` ships `onspot.db` default. |
+| `SECRET_KEY` | yes (prod) | Flask signing; dev `'dev-secret'`. |
+| `ADMIN_PASSWORD` | yes (prod) | Plaintext-compared (`app.py:152`); default `'admin123'`. |
+| `POLL_SECRET_KEY` | yes | `X-Poll-Key` header; default `'poll-secret'`. |
+| `PAYSTACK_SECRET_KEY` | soft | Placeholder disables real calls in dev. |
+| `DARAJA_*` | yes (M-Pesa) | Consumer key/secret, shortcode, passkey, callback URL. |
+| `MIKROTIK_*` | setup scripts only | Defaults `192.168.88.1`/`admin`/`content0`. |
+
+## Scheduler Jobs (7, registered at app.py:2200-2206)
+1. `expire_sessions` — every 5 min — marks sessions `expired` when past `expires_at`.
+2. `cleanup_old_records` — daily 02:00 — deletes sessions/transactions older than 30 days.
+3. `check_router_status` — every 2 min — sets offline routers when `last_seen < NOW()-3min`.
+4. `expire_vouchers_job` — every 15 min — flips unused expired vouchers to `expired`.
+5. `expire_stale_pending_transactions_job` — every 5 min — fails pending txns older than 10 min.
+6. `process_subscriptions_job` — every 12h — charges due routers, suspends after 3-day grace.
+7. `cleanup_abandoned_pending_routers_job` — daily 03:00 — deletes onboarding routers stuck pending >24h.
+
+Double-start guard at app.py:2208-2214 uses `WERKZEUG_RUN_MAIN`; scheduler starts on import when `app.debug` is False.
+
+## Route / Endpoint Overview
+- **Public/portal**: `/` (landing), `/portal` (payment/voucher UI), `/pay/initiate` (Paystack STK), `/pay/callback`, `/pay/webhook` (HMAC-SHA512), `/pay/daraja/callback` (STK), `/pay/daraja/c2b/validation`, `/pay/daraja/c2b/confirmation`, `/portal/redeem` (vouchers), `/success`, `/error`, `/api/payment-status`.
+- **Admin**: `/admin/login`, `/admin` (dashboard stats), `/admin/routers`, `/admin/routers/<id>/subscription`, `/admin/packages`, `/admin/resellers`, `/admin/trusted-devices`.
+- **Reseller**: `/reseller/signup`, `/reseller/login`, `/reseller/onboarding`, `/reseller/dashboard`, `/reseller/sessions`, `/reseller/routers`, `/reseller/vouchers`, `/reseller/payouts` (payout history + request), `/reseller/trusted-devices`, `/reseller/payout-request`.
+- **MikroTik polling APIs**: `/api/pending-sessions`, `/api/expired-sessions`, `/api/session-updates` (combined pending+expired), `/api/next-session`, `/api/session-activated`, `/api/session-cleaned` — guarded by `X-Poll-Key` (per-router `poll_key` or shared `Config.POLL_SECRET_KEY`); **blocked for suspended routers**.
+- **Setup**: `/setup/router-config/<poll_key>.rsc`, `/setup/poller/<poll_key>.rsc`, `/setup/poller-stub/<poll_key>.rsc`, `/setup/login.html` / `/setup/login/<poll_key>.html`. Update/rollback poller endpoints return 410 (disabled).
 
 ## Workflow Examples
-- **Voucher Redemption**: User enters voucher code at `/portal` -> `/portal/redeem` validates code and status -> creates a transaction-less session with status `pending` -> MikroTik router polls `/api/pending-sessions` -> grants internet access.
-- **Trusted Device Connection**: User connects through router -> `/portal` check runs first -> matches MAC address in `trusted_devices` table -> automatically grants direct bypass session -> client skips payment UI.
-- **Voucher Generation**: Reseller logs in -> navigates to Vouchers -> selects plan and quantity -> system locks reseller balance, checks flat quota, generates cryptographically random codes, and decrements wallet balance at full plan price.
-- **Subscription Billing**: Scheduler runs `process_subscriptions_job()` every 12h -> finds routers past `next_billing_date` -> `initiate_subscription_charge()` attempts Paystack recurring charge (saved auth) or STK Push -> logs to `billing_attempts` -> after 3-day grace period, suspends router (blocks MikroTik polling).
+- **Portal/Paystack (M-Pesa)**: `/portal` → select plan → `/pay/initiate` calls `try_create_transaction()` (advisory lock) then Paystack `/charge` (mobile_money mpesa) → `/pay/callback` or `/pay/webhook` (HMAC-SHA512 verified) → `process_successful_payment()` marks success, creates pending session, credits reseller at `amount*0.985` → `/success`.
+- **Daraja (M-Pesa)**: `daraja.initiate_stk_push()` → `/pay/daraja/callback` (by `CheckoutRequestID`, `ResultCode==0`) → creates pending session, credits reseller at **full** amount. C2B validation/confirmation endpoints accept/reject.
+- **Voucher**: `/portal/redeem` → `redeem_voucher()` (SELECT...FOR UPDATE, checks status/expiry) → transaction-less pending session → router grants internet.
+- **Trusted device**: `/portal` checks `is_trusted_device()` first → `create_trusted_bypass_session()` → skips payment.
+- **Subscription billing**: `process_subscriptions_job` → `get_routers_due_for_billing()` → `initiate_subscription_charge()` (Paystack auth charge or STK) → log to `billing_attempts` → success extends `next_billing_date` +1 month & captures Paystack codes; >3-day grace → suspend.
+- **Router sync**: polls `/api/session-updates` (P/E lines) → activate pending on MikroTik → after expiry remove hotspot user → `/api/session-cleaned?mac=..` confirms.
+
+## Gotchas (easy to miss)
+- `test_db.py` line 3 hardcodes `c:\Users\Home\Documents\Onspot` — won't run elsewhere without edit/`cd`.
+- Admin password plaintext-compared (app.py:152), reseller passwords hashed — don't conflate.
+- `database.init_db()` runs on import (app.py:37-38) — every gunicorn worker hits DB at boot.
+- Rate limiter is in-memory (`_rl_store`) — doesn't survive restarts, not shared across workers.
+- Postgres-only schema (SERIAL, ON CONFLICT, RETURNING id). `onspot.db` is stale SQLite-era leftover.
+- `router_cleanup_confirmed_at` column lacks a CREATE in init_db — may need manual migration.
+- Poller update/rollback endpoints and `routeros_scripts.py` are **disabled** (return 410/no-op).
+- `hotspot/login.html` regenerated by `make_login_file.py`; embeds LAN IP at generation time.
+- `DARAJA_CALLBACK_URL` / callback is hardcoded in config.py defaults.
+- `# pyrefly: ignore [missing-import]` comments are orphans (no pyrefly config) — don't add more.
+- RouterOS setup scripts (`setup_router.py` etc.) require `routeros-api`.

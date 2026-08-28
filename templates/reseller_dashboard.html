@@ -92,6 +92,7 @@
             <a class="quick-action" href="{{ url_for('reseller_packages') }}"><i class="ti ti-package"></i><div><strong>WiFi packages</strong><span>Create packages for your portal</span></div></a>
             <a class="quick-action" href="{{ url_for('reseller_vouchers') }}"><i class="ti ti-ticket"></i><div><strong>Generate vouchers</strong><span>Create a prepaid voucher batch</span></div></a>
             <a class="quick-action" href="{{ url_for('reseller_trusted_devices') }}"><i class="ti ti-shield-check"></i><div><strong>Trusted devices</strong><span>Manage payment bypass devices</span></div></a>
+            <a class="quick-action" href="{{ url_for('reseller_payouts') }}"><i class="ti ti-wallet"></i><div><strong>Payouts</strong><span>View and request withdrawals</span></div></a>
         </div>
         <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><button type="button" class="btn btn-brand" id="payoutBtn">Request payout</button></div>
     </aside>

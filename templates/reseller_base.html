@@ -675,6 +675,12 @@
             <i class="ti ti-shield-check"></i>
             <span>Trusted Devices</span>
         </a>
+        <a href="{{ url_for('reseller_payouts') }}"
+           class="nav-item {% if request.endpoint == 'reseller_payouts' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_payouts' %}aria-current="page"{% endif %}>
+            <i class="ti ti-wallet"></i>
+            <span>Payouts</span>
+        </a>
     </nav>
 
     <div class="sidebar-footer">

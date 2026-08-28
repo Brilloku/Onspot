@@ -1,0 +1,158 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Payouts — Onspot{% endblock %}
+
+{% block extra_css %}
+<style>
+    .payouts-page-header { margin-bottom: 1.75rem; }
+    .payouts-page-header h1 { font-size: 1.75rem; font-weight: 700; color: var(--text); margin-bottom: 0.35rem; }
+    .payouts-page-header p { color: var(--text-secondary); font-size: 0.95rem; }
+
+    .payout-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.75rem; }
+    .payout-summary .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.4rem; box-shadow: var(--shadow-sm); }
+    .payout-summary .card small { display: block; color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 0.6rem; }
+    .payout-summary .card b { color: var(--text); font-size: 1.35rem; letter-spacing: -.03em; }
+    .payout-summary .card.pending b { color: var(--warning); }
+    .payout-summary .card.complete b { color: var(--success); }
+
+    .payouts-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .payouts-toolbar h2 { font-size: 1.05rem; font-weight: 700; color: var(--text); }
+
+    .payout-panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
+    .payout-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .payout-table th { text-align: left; padding: 0.85rem 1.25rem; color: var(--text-secondary); background: var(--surface); font-size: 0.7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    .payout-table td { padding: 0.95rem 1.25rem; border-top: 1px solid var(--border); color: var(--text-secondary); }
+    .payout-table td:first-child { color: var(--text); font-weight: 600; }
+    .payout-amount { color: var(--text); font-weight: 700; white-space: nowrap; }
+    .payout-ref { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78rem; }
+
+    .status { display: inline-flex; align-items: center; padding: 0.22rem 0.55rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+    .status-success { background: rgba(34,197,94,.12); color: var(--success); border: 1px solid rgba(34,197,94,.3); }
+    .status-pending { background: rgba(250,204,21,.15); color: var(--warning); border: 1px solid rgba(250,204,21,.3); }
+
+    .payouts-empty { text-align: center; padding: 3.25rem 1.5rem; color: var(--muted); }
+    .payouts-empty i { font-size: 2.25rem; color: var(--text-muted); display: block; margin-bottom: 0.75rem; }
+
+    .payouts-scroll { max-height: 30rem; overflow-y: auto; overflow-x: auto; }
+    .payouts-scroll thead th { position: sticky; top: 0; z-index: 1; }
+
+    .btn-brand { display: inline-flex; align-items: center; gap: .45rem; background: var(--primary); color: #fff; border: none; border-radius: 10px; padding: .7rem 1.2rem; font-weight: 700; font-size: .85rem; cursor: pointer; text-decoration: none; }
+    .btn-brand:hover { background: var(--primary-hover); }
+    .btn-brand:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="payouts-page-header">
+    <h1>Payouts</h1>
+    <p>Track your withdrawal requests and payment history.</p>
+</div>
+{% set ns = namespace(pending=0, completed=0) %}
+{% for p in payouts %}
+    {% if p.status == 'processed' %}
+        {% set ns.completed = ns.completed + (p.amount or 0) %}
+    {% else %}
+        {% set ns.pending = ns.pending + (p.amount or 0) %}
+    {% endif %}
+{% endfor %}
+
+<section class="payout-summary">
+    <div class="card">
+        <small>Available for payout</small>
+        <b>Ksh {{ '{:,.2f}'.format(reseller.balance_kes or 0) }}</b>
+    </div>
+    <div class="card pending">
+        <small>Pending</small>
+        <b>Ksh {{ '{:,.2f}'.format(ns.pending) }}</b>
+    </div>
+    <div class="card complete">
+        <small>Completed</small>
+        <b>Ksh {{ '{:,.2f}'.format(ns.completed) }}</b>
+    </div>
+</section>
+
+<div class="payouts-toolbar">
+    <h2>Payout history</h2>
+    <button type="button" class="btn-brand" id="payoutBtn"><i class="ti ti-cash"></i> Request payout</button>
+</div>
+
+<div class="payout-panel">
+    <div class="{% if payouts %}payouts-scroll{% endif %}">
+        <table class="payout-table">
+            <thead>
+                <tr>
+                    <th>Destination</th>
+                    <th>Amount</th>
+                    <th>Requested</th>
+                    <th>Completed</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in payouts %}
+                <tr>
+                    <td>
+                        <div class="payout-ref">{{ p.mpesa_number or '—' }}</div>
+                    </td>
+                    <td><span class="payout-amount">Ksh {{ '{:,.2f}'.format(p.amount or 0) }}</span></td>
+                    <td>{{ p.requested_at|nairobi if p.requested_at else '—' }}</td>
+                    <td>{{ p.processed_at|nairobi if p.processed_at else '—' }}</td>
+                    <td><span class="status {{ p.status_class }}">{{ p.status_label }}</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5"><div class="payouts-empty"><i class="ti ti-receipt-2"></i>No payouts yet. Your withdrawal requests will appear here.</div></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal-overlay" id="payoutModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="payoutModalTitle">
+        <div class="modal-head">
+            <h2 class="modal-title" id="payoutModalTitle">Request M-Pesa payout</h2>
+            <button type="button" class="modal-close" id="payoutModalClose" aria-label="Close"><i class="ti ti-x"></i></button>
+        </div>
+        <form action="{{ url_for('reseller_payout_request') }}" method="POST">
+            <div class="form-group"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div>
+            <div class="form-group"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div>
+            <button class="btn btn-brand" type="submit">Request payout</button>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    const modal = document.getElementById('payoutModal');
+    const openBtn = document.getElementById('payoutBtn');
+    const closeBtn = document.getElementById('payoutModalClose');
+
+    function openModal() {
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        const amount = document.getElementById('amount');
+        if (amount) amount.focus();
+    }
+
+    function closeModal() {
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+    }
+
+    if (openBtn) openBtn.addEventListener('click', openModal);
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+    });
+})();
+</script>
+{% endblock %}
