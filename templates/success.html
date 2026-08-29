@@ -10,11 +10,14 @@
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
     <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
 </head>
 <body>
+
     <div class="container status-page" style="text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh;">
         <span class="status-icon" style="font-size: 4rem; margin-bottom: 1.5rem; display: block; animation: pulse 2s infinite ease-in-out;">🚀</span>
-        <h1 style="font-size: 2.25rem; font-weight: 700; color: var(--white); margin-bottom: 0.5rem;">You're connected!</h1>
+        <h1 style="font-size: 2.25rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem;">You're connected!</h1>
         <p style="color: var(--text-light); opacity: 0.8; font-size: 1.1rem; margin-bottom: 2rem;">Your internet will activate within 30 seconds.</p>
         
         <div style="background: var(--card-bg); padding: 1.5rem 2rem; border-radius: 20px; margin: 0.5rem 0 2.5rem 0; border: 1px solid rgba(29, 158, 117, 0.25); box-shadow: 0 15px 35px rgba(0,0,0,0.3); width: 100%; max-width: 380px; text-align: left;">
@@ -24,7 +27,7 @@
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-size: 0.9rem; opacity: 0.6; color: var(--text-light);">Duration Available</span>
-                <strong style="color: var(--white); font-size: 1.1rem; font-weight: 700;">{{ duration }} minutes</strong>
+                <strong style="color: var(--text-primary); font-size: 1.1rem; font-weight: 700;">{{ duration }} minutes</strong>
             </div>
         </div>
 
