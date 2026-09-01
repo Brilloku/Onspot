@@ -82,7 +82,7 @@
 
 :do { /system script remove [find name="onspot-poller"] } on-error={}
 :do {
-    /system script add name=onspot-poller source=$pollerSource policy=read,write,test,ftp,reboot,policy,password,sensitive,api
+    /system script add name=onspot-poller source=$pollerSource policy=read,write,test,policy,password,sensitive
 } on-error={ :put "ERROR: Failed to store onspot-poller script"; :error "poller-store-failed" }
 
 :put "Onspot poller stored"
@@ -106,7 +106,7 @@
 
 :do { /system script remove [find name="onspot-poller-updater"] } on-error={}
 :do {
-    /system script add name=onspot-poller-updater source=$updaterSource policy=read,write,test,ftp,reboot,policy,password,sensitive,api
+    /system script add name=onspot-poller-updater source=$updaterSource policy=read,write,test,policy,password,sensitive
 } on-error={ :put "ERROR: Failed to store onspot-poller-updater script"; :error "updater-store-failed" }
 
 :put "Onspot poller updater stored"
