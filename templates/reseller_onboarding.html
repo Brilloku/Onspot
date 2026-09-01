@@ -74,14 +74,86 @@
         background: #070e0c;
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-md);
-        padding: 1.25rem;
+        padding: 1.15rem;
         font-family: monospace;
         font-size: 13px;
         color: var(--brand-accent);
         word-break: break-all;
         user-select: all;
-        margin: 1.5rem 0;
+        margin: 1rem 0;
         position: relative;
+        line-height: 1.5;
+    }
+
+    .version-selector-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        margin: 1rem 0 1.25rem;
+    }
+
+    .version-card {
+        background: #0c1613;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 0.85rem 1rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-align: left;
+    }
+
+    .version-card:hover {
+        border-color: var(--border-strong);
+        background: #10211b;
+    }
+
+    .version-card.active {
+        border-color: var(--brand);
+        background: rgba(29, 158, 117, 0.1);
+        box-shadow: 0 0 0 1px var(--brand);
+    }
+
+    .version-card__header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.35rem;
+    }
+
+    .version-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .version-badge {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 100px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .version-badge.recommended {
+        background: rgba(29, 158, 117, 0.2);
+        color: var(--brand-accent);
+        border: 1px solid rgba(29, 158, 117, 0.4);
+    }
+
+    .version-badge.legacy {
+        background: rgba(148, 163, 184, 0.15);
+        color: #94a3b8;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .version-desc {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        line-height: 1.35;
     }
 
     .copy-success {
@@ -90,6 +162,12 @@
         font-size: 12px;
         margin-top: 5px;
         text-align: right;
+    }
+
+    @media (max-width: 720px) {
+        .version-selector-grid {
+            grid-template-columns: 1fr;
+        }
     }
 </style>
 {% endblock %}
@@ -245,19 +323,39 @@
 
         <!-- STEP 2 Command: Setup script instructions -->
         {% elif step == '2_command' %}
-            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Configure your router: {{ router_info.name }}</h2>
-            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 1.5rem;">
-                Copy and run this command inside your router terminal to auto-configure it with Onspot.
+            <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 0.5rem; color: #fff;">Configure your router: {{ router_info.name }}</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 1.25rem;">
+                Choose your MikroTik RouterOS version, then copy and run the command inside your router terminal.
             </p>
 
+            <label style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 0.45rem;">
+                Select RouterOS Version
+            </label>
+            <div class="version-selector-grid">
+                <div class="version-card active" id="onboardingV7Card" onclick="selectOnboardingVersion('7')">
+                    <div class="version-card__header">
+                        <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v7</span>
+                        <span class="version-badge recommended">Recommended</span>
+                    </div>
+                    <div class="version-desc">For MikroTik 7.x — fast stored poller with auto-updater</div>
+                </div>
+                <div class="version-card" id="onboardingV6Card" onclick="selectOnboardingVersion('6')">
+                    <div class="version-card__header">
+                        <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v6</span>
+                        <span class="version-badge legacy">Legacy</span>
+                    </div>
+                    <div class="version-desc">For MikroTik 6.x — poller stub (4KB limit workaround)</div>
+                </div>
+            </div>
+
             <div style="margin-bottom: 2rem;">
-                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.5rem;">Configuration Command</h4>
-                <div class="setup-command-box" id="cmdBox">{{ router_info.setup_command }}</div>
-                <div style="display: flex; justify-content: flex-end; margin-top: -0.75rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h4 id="onboardingCmdLabel" style="font-size: 13px; font-weight: 600; color: var(--brand-accent); margin-bottom: 0.5rem;">RouterOS v7 Setup Command</h4>
                     <button class="btn btn-outline" onclick="copyCmd()" style="padding: 5px 12px; font-size: 12px;">
                         <i class="ti ti-copy"></i> Copy Command
                     </button>
                 </div>
+                <div class="setup-command-box" id="cmdBox">{{ router_info.setup_command_v7 or router_info.setup_command }}</div>
                 <div id="cmdCopySuccess" class="copy-success"><i class="ti ti-check"></i> Command copied!</div>
             </div>
 
@@ -298,6 +396,24 @@
 </div>
 
 <script>
+    var onboardingCommands = {
+        '7': {{ (router_info.setup_command_v7 or router_info.setup_command or '')|tojson if router_info is defined else '""' }},
+        '6': {{ (router_info.setup_command_v6 or router_info.setup_command or '')|tojson if router_info is defined else '""' }}
+    };
+
+    function selectOnboardingVersion(version) {
+        var v7Card = document.getElementById('onboardingV7Card');
+        var v6Card = document.getElementById('onboardingV6Card');
+        if (v7Card) v7Card.classList.toggle('active', version === '7');
+        if (v6Card) v6Card.classList.toggle('active', version === '6');
+        var labelEl = document.getElementById('onboardingCmdLabel');
+        if (labelEl) labelEl.innerText = 'RouterOS v' + version + ' Setup Command';
+        var cmdBox = document.getElementById('cmdBox');
+        if (cmdBox && onboardingCommands[version]) {
+            cmdBox.innerText = onboardingCommands[version];
+        }
+    }
+
     function copyCmd() {
         var cmdText = document.getElementById("cmdBox").innerText;
         navigator.clipboard.writeText(cmdText);

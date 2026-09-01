@@ -326,16 +326,102 @@
         background: #070e0c;
         border: 1px solid var(--border-strong);
         border-radius: var(--radius-md);
-        padding: 1.25rem;
+        padding: 1rem 1.15rem;
         font-family: monospace;
         font-size: 13px;
         color: var(--brand-accent);
         word-break: break-all;
         user-select: all;
-        margin-bottom: 1.25rem;
+        margin-bottom: 1rem;
+        line-height: 1.5;
+    }
+
+    .version-selector-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        margin-bottom: 1.15rem;
+    }
+
+    .version-card {
+        background: #0c1613;
+        border: 1.5px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 0.85rem 1rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-align: left;
+    }
+
+    .version-card:hover {
+        border-color: var(--border-strong);
+        background: #10211b;
+    }
+
+    .version-card.active {
+        border-color: var(--brand);
+        background: rgba(29, 158, 117, 0.1);
+        box-shadow: 0 0 0 1px var(--brand);
+    }
+
+    .version-card__header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.35rem;
+    }
+
+    .version-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .version-badge {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 100px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .version-badge.recommended {
+        background: rgba(29, 158, 117, 0.2);
+        color: var(--brand-accent);
+        border: 1px solid rgba(29, 158, 117, 0.4);
+    }
+
+    .version-badge.legacy {
+        background: rgba(148, 163, 184, 0.15);
+        color: #94a3b8;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .version-desc {
+        font-size: 11.5px;
+        color: var(--text-secondary);
+        line-height: 1.35;
+    }
+
+    .setup-steps-list {
+        margin: 0;
+        padding-left: 1.25rem;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
     }
 
     @media (max-width: 720px) {
+        .version-selector-grid {
+            grid-template-columns: 1fr;
+        }
+
         .router-stats-row {
             grid-template-columns: 1fr;
         }
@@ -453,25 +539,67 @@
 
 <!-- Modal: Setup Command -->
 <div class="modal" id="setupCmdModal">
-    <div class="modal-card" style="max-width: 600px;">
+    <div class="modal-card" style="max-width: 620px;">
         <button type="button" class="close-btn" onclick="closeSetupCmdModal()" aria-label="Close">&times;</button>
-        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.75rem;" id="setupModalTitle">Router Setup Command</h3>
-        <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin-bottom: 1rem;">
-            Copy and paste this command into the Terminal panel of your MikroTik router Winbox console.
+        <h3 style="font-size: 18px; font-weight: 600; color: #fff; margin-bottom: 0.35rem;" id="setupModalTitle">Configure Router</h3>
+        <p style="color: var(--text-secondary); font-size: 13px; line-height: 1.5; margin-bottom: 1rem;">
+            Choose your MikroTik RouterOS version, then copy and paste the command into your Winbox Terminal.
         </p>
-        <div class="setup-cmd-box" id="setupCmdBox">Loading command...</div>
-        <div style="display:flex; justify-content: flex-end; gap:10px;">
-            <button type="button" class="btn btn-outline" onclick="copySetupCmd()"><i class="ti ti-copy"></i> Copy</button>
-            <button type="button" class="btn btn-brand" onclick="closeSetupCmdModal()">Done</button>
+
+        <label style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 0.45rem;">
+            Select RouterOS Version
+        </label>
+        <div class="version-selector-grid">
+            <div class="version-card active" id="v7Card" onclick="selectRouterVersion('7')">
+                <div class="version-card__header">
+                    <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v7</span>
+                    <span class="version-badge recommended">Recommended</span>
+                </div>
+                <div class="version-desc">For MikroTik 7.x — fast stored poller with auto-updater</div>
+            </div>
+            <div class="version-card" id="v6Card" onclick="selectRouterVersion('6')">
+                <div class="version-card__header">
+                    <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v6</span>
+                    <span class="version-badge legacy">Legacy</span>
+                </div>
+                <div class="version-desc">For MikroTik 6.x — poller stub (4KB limit workaround)</div>
+            </div>
         </div>
-        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-top: 10px; text-align: right;">
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+            <span id="setupCmdLabel" style="font-size: 12px; font-weight: 600; color: var(--brand-accent);">RouterOS v7 Setup Command:</span>
+            <button type="button" class="btn btn-outline" onclick="copySetupCmd()" style="padding: 4px 10px; font-size: 12px;">
+                <i class="ti ti-copy"></i> Copy
+            </button>
+        </div>
+        <div class="setup-cmd-box" id="setupCmdBox">Loading command...</div>
+        
+        <div id="cmdAlert" style="display:none; color: var(--brand-accent); font-size: 12px; margin-bottom: 0.75rem; text-align: right;">
             <i class="ti ti-check"></i> Setup command copied to clipboard!
+        </div>
+
+        <div style="background: rgba(29, 158, 117, 0.04); border: 1px solid var(--border); padding: 0.75rem 1rem; border-radius: var(--radius-md); margin-bottom: 1.25rem;">
+            <div style="font-size: 12.5px; font-weight: 600; color: #fff; margin-bottom: 0.35rem;">
+                <i class="ti ti-terminal-2"></i> Quick Winbox Steps:
+            </div>
+            <ol class="setup-steps-list">
+                <li>Open <strong>Winbox</strong> and connect to your MikroTik router.</li>
+                <li>Click <strong>New Terminal</strong> in the left sidebar menu.</li>
+                <li>Paste the command above and press <strong>Enter</strong>.</li>
+                <li>Wait for the "Onspot setup complete!" confirmation.</li>
+            </ol>
+        </div>
+
+        <div style="display:flex; justify-content: flex-end; gap:10px;">
+            <button type="button" class="btn btn-brand" onclick="closeSetupCmdModal()">Done</button>
         </div>
     </div>
 </div>
 
 <script>
     let reloadAfterSetupClose = false;
+    let currentSelectedVersion = '7';
+    let currentSetupCommands = { '7': '', '6': '' };
 
     function setInlineAlert(el, message, type) {
         if (!el) return;
@@ -529,15 +657,31 @@
             });
     });
 
+    function selectRouterVersion(version) {
+        currentSelectedVersion = version;
+        var v7Card = document.getElementById('v7Card');
+        var v6Card = document.getElementById('v6Card');
+        if (v7Card) v7Card.classList.toggle('active', version === '7');
+        if (v6Card) v6Card.classList.toggle('active', version === '6');
+        var labelEl = document.getElementById('setupCmdLabel');
+        if (labelEl) labelEl.innerText = 'RouterOS v' + version + ' Setup Command:';
+        var cmdBox = document.getElementById('setupCmdBox');
+        if (cmdBox) cmdBox.innerText = currentSetupCommands[version] || 'Loading command...';
+    }
+
     function showSetupCommand(routerId, name, reloadOnClose) {
         reloadAfterSetupClose = !!reloadOnClose;
         document.getElementById('setupModalTitle').innerText = 'Configure Router: ' + name;
         document.getElementById('setupCmdBox').innerText = 'Retrieving command...';
+        currentSetupCommands = { '7': '', '6': '' };
+        selectRouterVersion('7');
         document.getElementById('setupCmdModal').classList.add('active');
         fetch('/reseller/setup-command/' + routerId)
             .then(function (res) { return res.json(); })
             .then(function (data) {
-                document.getElementById('setupCmdBox').innerText = data.setup_command || 'Error fetching command.';
+                currentSetupCommands['7'] = data.setup_command_v7 || data.setup_command || 'Error fetching command.';
+                currentSetupCommands['6'] = data.setup_command_v6 || data.setup_command || 'Error fetching command.';
+                document.getElementById('setupCmdBox').innerText = currentSetupCommands[currentSelectedVersion];
             })
             .catch(function (err) {
                 document.getElementById('setupCmdBox').innerText = 'Error: ' + err.message;

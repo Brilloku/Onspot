@@ -1071,12 +1071,26 @@ def reseller_onboarding():
         # Guard: ensure router_info is populated (redirect to step 1 if session is stale)
         router_name = session.get('onboarding_router_name')
         setup_cmd = session.get('onboarding_setup_command')
+        poll_key = session.get('onboarding_poll_key')
         if not router_name or not setup_cmd:
             flash('Your session expired. Please start again.')
             return redirect(url_for('reseller_onboarding', step='1'))
+        base_url = request.url_root.rstrip('/')
+        cmd_v6 = (
+            f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
+            f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+            f'/file remove [find name=onspot-setup.rsc]'
+        ) if poll_key else setup_cmd
+        cmd_v7 = (
+            f'/tool fetch url="{base_url}/setup/router-config-v7/{poll_key}.rsc" '
+            f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+            f'/file remove [find name=onspot-setup.rsc]'
+        ) if poll_key else setup_cmd
         router_info = {
             'name': router_name,
-            'setup_command': setup_cmd
+            'setup_command': cmd_v7,
+            'setup_command_v6': cmd_v6,
+            'setup_command_v7': cmd_v7,
         }
 
     elif step == 'payment_wait':
@@ -1350,8 +1364,13 @@ def reseller_routers_add():
     conn.close()
     
     base_url = request.url_root.rstrip('/')
-    setup_command = (
+    setup_command_v6 = (
         f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
+        f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+        f'/file remove [find name=onspot-setup.rsc]'
+    )
+    setup_command_v7 = (
+        f'/tool fetch url="{base_url}/setup/router-config-v7/{poll_key}.rsc" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
@@ -1362,7 +1381,9 @@ def reseller_routers_add():
         'location': location,
         'status': 'offline',
         'poll_key': poll_key,
-        'setup_command': setup_command
+        'setup_command': setup_command_v7,
+        'setup_command_v6': setup_command_v6,
+        'setup_command_v7': setup_command_v7
     })
 
 
@@ -1421,12 +1442,22 @@ def reseller_setup_command(router_id):
         
     poll_key = router['poll_key']
     base_url = request.url_root.rstrip('/')
-    setup_command = (
+    setup_command_v6 = (
         f'/tool fetch url="{base_url}/setup/router-config/{poll_key}.rsc" '
         f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
         f'/file remove [find name=onspot-setup.rsc]'
     )
-    return jsonify({'setup_command': setup_command})
+    setup_command_v7 = (
+        f'/tool fetch url="{base_url}/setup/router-config-v7/{poll_key}.rsc" '
+        f'dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; '
+        f'/file remove [find name=onspot-setup.rsc]'
+    )
+    return jsonify({
+        'setup_command': setup_command_v7,
+        'setup_command_v6': setup_command_v6,
+        'setup_command_v7': setup_command_v7,
+        'poll_key': poll_key
+    })
 
 
 # --- Reseller Vouchers ---
@@ -1864,18 +1895,23 @@ def admin_mark_payout_processed(payout_id):
 
 @app.route('/setup/router-config.rsc')
 @app.route('/setup/router-config/<poll_key>.rsc')
+@app.route('/setup/router-config-v7.rsc')
+@app.route('/setup/router-config-v7/<poll_key>.rsc')
 def setup_router_config(poll_key=None):
     if not poll_key:
         poll_key = request.args.get('key', Config.POLL_SECRET_KEY)
     
+    is_v7 = request.path.startswith('/setup/router-config-v7') or request.args.get('v') == '7' or request.args.get('version') in ['7', 'v7']
+
     # Update router status and last_seen
     router = database.get_router_by_poll_key(poll_key)
     if router:
         database.update_router_last_seen(router['id'])
         
     base_url = request.url_root.rstrip('/')
+    template_name = 'scripts/router-config-v7.rsc' if is_v7 else 'scripts/router-config.rsc'
     script = render_template(
-        'scripts/router-config.rsc',
+        template_name,
         base_url=base_url,
         poll_key=poll_key,
     )
@@ -1884,10 +1920,28 @@ def setup_router_config(poll_key=None):
 
 @app.route('/setup/poller.rsc')
 @app.route('/setup/poller/<poll_key>.rsc')
+@app.route('/setup/poller-v7.rsc')
+@app.route('/setup/poller-v7/<poll_key>.rsc')
 def setup_poller(poll_key=None):
+    is_v7 = request.path.startswith('/setup/poller-v7') or request.args.get('v') == '7' or request.args.get('version') in ['7', 'v7']
+    base_url = request.url_root.rstrip('/')
+    template_name = 'scripts/poller-v7.rsc' if is_v7 else 'scripts/poller.rsc'
+    script = render_template(
+        template_name,
+        base_url=base_url,
+        poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
+    )
+    return Response(script, mimetype='text/plain')
+
+
+@app.route('/setup/poller-updater.rsc')
+@app.route('/setup/poller-updater/<poll_key>.rsc')
+@app.route('/setup/poller-updater-v7.rsc')
+@app.route('/setup/poller-updater-v7/<poll_key>.rsc')
+def setup_poller_updater(poll_key=None):
     base_url = request.url_root.rstrip('/')
     script = render_template(
-        'scripts/poller.rsc',
+        'scripts/poller-updater-v7.rsc',
         base_url=base_url,
         poll_key=poll_key or request.args.get('key', Config.POLL_SECRET_KEY),
     )
