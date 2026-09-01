@@ -94,43 +94,19 @@
 # comment actually changed (see poller-updater-v7.rsc for full logic).
 :put "Installing Onspot poller updater..."
 
-:local updaterStub (
-    ":local appUrl \"{{ base_url }}\"\n" \
-    . ":local pollKey \"{{ poll_key }}\"\n" \
-    . ":do {\n" \
-    . "    /tool fetch url=(\$appUrl . \"/setup/poller-v7/\" . \$pollKey . \".rsc\") mode=https dst-path=onspot-poller-check.rsc\n" \
-    . "    :local newSource [/file get onspot-poller-check.rsc contents]\n" \
-    . "    :do { /file remove onspot-poller-check.rsc } on-error={}\n" \
-    . "    :if ([:len \$newSource] = 0) do={\n" \
-    . "        :log warning \"Onspot: Poller update check returned empty response, skipping\"\n" \
-    . "    } else={\n" \
-    . "        :local existing [/system script find name=\"onspot-poller\"]\n" \
-    . "        :if ([:len \$existing] = 0) do={\n" \
-    . "            :log error \"Onspot: onspot-poller script not found on router, cannot compare version\"\n" \
-    . "        } else={\n" \
-    . "            :local currentSource [/system script get \$existing source]\n" \
-    . "            :local newNl [:find \$newSource \"\\n\"]\n" \
-    . "            :local curNl [:find \$currentSource \"\\n\"]\n" \
-    . "            :local newVersion \$newSource\n" \
-    . "            :if ([:typeof \$newNl] != \"nil\") do={ :set newVersion [:pick \$newSource 0 \$newNl] }\n" \
-    . "            :local curVersion \$currentSource\n" \
-    . "            :if ([:typeof \$curNl] != \"nil\") do={ :set curVersion [:pick \$currentSource 0 \$curNl] }\n" \
-    . "            :if (\$newVersion != \$curVersion) do={\n" \
-    . "                /system script set \$existing source=\$newSource\n" \
-    . "                :log info (\"Onspot: Poller updated -> \" . \$newVersion)\n" \
-    . "            } else={\n" \
-    . "                :log info \"Onspot: Poller up to date, no changes\"\n" \
-    . "            }\n" \
-    . "        }\n" \
-    . "    }\n" \
-    . "} on-error={\n" \
-    . "    :log error \"Onspot: Poller update check failed (network, server, or certificate error)\"\n" \
-    . "}\n"
-)
+/tool fetch url="{{ base_url }}/setup/poller-updater-v7/{{ poll_key }}.rsc" mode=https dst-path=onspot-updater-initial.rsc
+:delay 1
+:local updaterSource [/file get onspot-updater-initial.rsc contents]
+:do { /file remove onspot-updater-initial.rsc } on-error={}
+
+:if ([:len $updaterSource] = 0) do={
+    :put "ERROR: Failed to fetch initial updater script content"
+    :error "updater-fetch-failed"
+}
 
 :do { /system script remove [find name="onspot-poller-updater"] } on-error={}
 :do {
-    /system script add name=onspot-poller-updater source=$updaterStub
+    /system script add name=onspot-poller-updater source=$updaterSource policy=read,write,test,ftp,reboot,policy,password,sensitive,api
 } on-error={ :put "ERROR: Failed to store onspot-poller-updater script"; :error "updater-store-failed" }
 
 :put "Onspot poller updater stored"
