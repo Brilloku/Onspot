@@ -16,7 +16,50 @@
 <body>
 
     <div class="container status-page" style="text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh;">
-        <span class="status-icon" style="font-size: 4rem; margin-bottom: 1.5rem; display: block; animation: pulse 2s infinite ease-in-out;">🚀</span>
+        <div class="status-icon" style="display: flex; justify-content: center; margin-bottom: 1.5rem;">
+            <style>
+                .wifi-wrap {
+                    width: 90px;
+                    height: 90px;
+                    border-radius: 50%;
+                    background: linear-gradient(135deg, rgba(29,158,117,0.15), rgba(29,158,117,0.05));
+                    border: 2px solid rgba(29,158,117,0.3);
+                    box-shadow: 0 0 30px rgba(29,158,117,0.25);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                }
+                .wifi-bars {
+                    display: flex;
+                    align-items: flex-end;
+                    gap: 5px;
+                    height: 38px;
+                }
+                .wifi-bar {
+                    width: 9px;
+                    background: rgba(29,158,117,0.2);
+                    border-radius: 3px;
+                    animation: fillBar 2s ease-in-out infinite;
+                }
+                .wifi-bar:nth-child(1) { height: 12px; animation-delay: 0s; }
+                .wifi-bar:nth-child(2) { height: 20px; animation-delay: 0.18s; }
+                .wifi-bar:nth-child(3) { height: 29px; animation-delay: 0.36s; }
+                .wifi-bar:nth-child(4) { height: 38px; animation-delay: 0.54s; }
+                @keyframes fillBar {
+                    0%, 30%   { background: rgba(29,158,117,0.2); }
+                    55%, 85%  { background: #1D9E75; box-shadow: 0 0 8px rgba(29,158,117,0.7); }
+                    100%      { background: rgba(29,158,117,0.2); }
+                }
+            </style>
+            <div class="wifi-wrap">
+                <div class="wifi-bars">
+                    <div class="wifi-bar"></div>
+                    <div class="wifi-bar"></div>
+                    <div class="wifi-bar"></div>
+                    <div class="wifi-bar"></div>
+                </div>
+            </div>
+        </div>
         <h1 style="font-size: 2.25rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem;">You're connected!</h1>
         <p style="color: var(--text-light); opacity: 0.8; font-size: 1.1rem; margin-bottom: 2rem;">Your internet will activate within 30 seconds.</p>
         
