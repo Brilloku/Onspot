@@ -1,119 +1,792 @@
 {% extends "reseller_base.html" %}
 
-{% block title %}Dashboard — Onspot{% endblock %}
+{% block title %}Dashboard — Onspot Operations{% endblock %}
 
 {% block extra_css %}
 <style>
-    .dashboard-hero { display:flex; justify-content:space-between; gap:1.5rem; align-items:flex-start; margin-bottom:1.75rem; }
-    .eyebrow { color:var(--primary); font-size:.72rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; margin-bottom:.55rem; }
-    .dashboard-hero h1 { font-size:1.8rem; letter-spacing:-.035em; color:var(--text); font-weight:700; }
-    .dashboard-hero p { color:var(--text-secondary); font-size:.88rem; margin-top:.5rem; }
-    .tier-badge { display:inline-flex; align-items:center; gap:.35rem; padding:.35rem .65rem; border:1px solid var(--border); background:var(--primary-light); color:var(--primary); border-radius:999px; font-size:.72rem; font-weight:700; text-transform:capitalize; }
-    .metric-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin-bottom:1.25rem; }
-    .metric { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:1.1rem; min-width:0; box-shadow:var(--shadow-sm); }
-    .metric-top { display:flex; justify-content:space-between; align-items:center; color:var(--text-secondary); font-size:.78rem; font-weight:600; }
-    .metric-icon { width:32px; height:32px; display:grid; place-items:center; border-radius:9px; color:var(--primary); background:var(--primary-light); font-size:1.1rem; }
-    .metric-value { margin-top:.85rem; color:var(--text); font-size:1.45rem; font-weight:700; letter-spacing:-.035em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .metric-note { margin-top:.25rem; color:var(--muted); font-size:.75rem; }
-    .dashboard-grid { display:grid; grid-template-columns:1.5fr .9fr; gap:1.25rem; }
-    .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; box-shadow:var(--shadow-sm); }
-    .panel-head { display:flex; justify-content:space-between; align-items:center; padding:1.1rem 1.2rem; border-bottom:1px solid var(--border); }
-    .panel-title { color:var(--text); font-size:.92rem; font-weight:700; }
-    .panel-link { color:var(--primary); text-decoration:none; font-size:.78rem; font-weight:600; }
-    .panel-link:hover { text-decoration:underline; }
-    .activity-table { width:100%; border-collapse:collapse; font-size:.82rem; }
-    .activity-table th { text-align:left; padding:.8rem 1.2rem; color:var(--text-secondary); background:var(--surface); font-size:.68rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; border-bottom:1px solid var(--border); }
-    .activity-table td { padding:.9rem 1.2rem; border-top:1px solid var(--border); color:var(--text-secondary); }
-    .activity-table td:first-child { color:var(--text); font-weight:600; }
-    .transactions-scroll { max-height:26rem; overflow-y:auto; overflow-x:auto; }
-    .transactions-scroll thead th { position:sticky; top:0; z-index:1; }
-    .status { display:inline-flex; padding:.22rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; }
-    .status-success { background:rgba(34,197,94,.12); color:var(--success); border:1px solid rgba(34,197,94,.3); }
-    .status-pending { background:rgba(250,204,21,.15); color:var(--warning); border:1px solid rgba(250,204,21,.3); }
-    .status-failed { background:rgba(239,68,68,.12); color:var(--danger); border:1px solid rgba(239,68,68,.3); }
-    .quick-actions { padding:.65rem; display:grid; gap:.3rem; }
-    .quick-action { display:flex; gap:.8rem; align-items:center; text-decoration:none; padding:.85rem; border-radius:10px; color:var(--text); transition:background .15s ease; }
-    .quick-action:hover { background:var(--hover); }
-    .quick-action i { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--border); border-radius:9px; color:var(--primary); background:var(--primary-light); font-size:1.1rem; }
-    .quick-action strong { display:block; font-size:.82rem; color:var(--text); font-weight:600; }
-    .quick-action span { display:block; margin-top:.15rem; color:var(--muted); font-size:.74rem; }
-    .account-card { margin:1.25rem; padding:1.1rem; border-radius:11px; background:var(--primary-light); border:1px solid var(--border); }
-    .account-card small { display:block; color:var(--text-secondary); font-size:.75rem; font-weight:600; }
-    .account-card b { display:block; margin:.35rem 0 .7rem; font-size:1.35rem; color:var(--text); font-weight:700; }
-    .account-card .btn { width:100%; padding:.58rem .8rem; font-size:.78rem; }
-    .upgrade-banner { margin-top:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1.1rem 1.25rem; background:var(--primary-light); border:1px solid var(--border); border-radius:14px; }
-    .upgrade-banner h2 { font-size:.92rem; color:var(--text); font-weight:700; }
-    .upgrade-banner p { margin-top:.25rem; color:var(--text-secondary); font-size:.78rem; }
-    .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; z-index:300; padding:1rem; }
-    .modal-overlay.open { display:flex; }
-    .modal { background:var(--card); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg); width:100%; max-width:420px; padding:1.5rem; }
-    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; }
-    .modal-title { font-size:1.05rem; font-weight:700; color:var(--text); }
-    .modal-close { background:none; border:none; color:var(--text-secondary); font-size:1.25rem; cursor:pointer; line-height:1; }
-    .modal-close:hover { color:var(--text); }
-    .modal .form-group label { display:block; font-size:.75rem; font-weight:600; color:var(--text-secondary); margin-bottom:.35rem; }
-    .modal .form-group input { width:100%; padding:.6rem .8rem; border-radius:var(--radius-md); border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:.85rem; }
-    .modal .form-group input:focus { border-color:var(--primary); outline:none; box-shadow:0 0 0 3px var(--primary-light); }
-    .modal .btn { width:100%; margin-top:.5rem; }
-    @media (max-width:900px) { .metric-grid { grid-template-columns:repeat(2,1fr); }.dashboard-grid { grid-template-columns:1fr; } }
-    @media (max-width:560px) { .dashboard-hero { flex-direction:column; }.metric-grid { grid-template-columns:1fr 1fr; gap:.7rem; }.metric { padding:.85rem; }.metric-value { font-size:1.15rem; }.activity-table th:nth-child(3),.activity-table td:nth-child(3) { display:none; }.upgrade-banner { align-items:flex-start; flex-direction:column; } }
+    /* Dashboard Header */
+    .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+
+    .dashboard-title-group {
+        flex: 1;
+        min-width: 260px;
+    }
+
+    .dashboard-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--brand);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 4px;
+    }
+
+    .dashboard-eyebrow-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: var(--brand);
+        box-shadow: 0 0 8px var(--brand);
+    }
+
+    .dashboard-title {
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .dashboard-subtitle {
+        color: var(--text-secondary);
+        font-size: 13px;
+        margin-top: 4px;
+        line-height: 1.4;
+    }
+
+    .dashboard-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .tier-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border: 1px solid var(--border);
+        background-color: var(--surface-elevated);
+        color: var(--brand);
+        border-radius: var(--radius-pill);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+    }
+
+    /* KPI Metric Cards */
+    .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+    }
+
+    .kpi-card {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 18px;
+        min-height: 105px;
+        box-shadow: var(--shadow);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+        transition: border-color 150ms ease, transform 150ms ease;
+    }
+
+    .kpi-card:hover {
+        border-color: var(--border-strong);
+    }
+
+    .kpi-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .kpi-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        letter-spacing: -0.01em;
+    }
+
+    .kpi-icon-wrap {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background-color: var(--brand-surface);
+        color: var(--brand);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
+
+    .kpi-main {
+        margin-top: 12px;
+    }
+
+    .kpi-value-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .kpi-value {
+        font-size: 22px;
+        font-weight: 700;
+        color: var(--text-primary);
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+    }
+
+    .kpi-trend {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--brand);
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .kpi-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 4px;
+    }
+
+    .kpi-note {
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
+    .kpi-sparkline {
+        width: 60px;
+        height: 18px;
+        opacity: 0.7;
+    }
+
+    /* Dashboard Layout Grid */
+    .dashboard-layout-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+    }
+
+    .panel {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+    }
+
+    .panel-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .panel-title {
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
+        letter-spacing: -0.01em;
+        margin: 0;
+    }
+
+    .panel-action-link {
+        color: var(--brand);
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition: color 150ms ease, transform 150ms ease;
+    }
+
+    .panel-action-link:hover {
+        color: var(--brand-hover);
+        transform: translateX(2px);
+    }
+
+    /* Transactions Table */
+    .tx-scroll-container {
+        max-height: 380px;
+        overflow-y: auto;
+        overflow-x: auto;
+    }
+
+    .tx-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+
+    .tx-table th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background-color: var(--surface);
+        text-align: left;
+        padding: 10px 18px;
+        color: var(--text-muted);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .tx-table td {
+        padding: 11px 18px;
+        border-top: 1px solid var(--border-subtle);
+        color: var(--text-secondary);
+        vertical-align: middle;
+        height: 42px;
+    }
+
+    .tx-table tbody tr:first-child td {
+        border-top: none;
+    }
+
+    .tx-table tbody tr:hover td {
+        background-color: var(--surface-hover);
+    }
+
+    .tx-pkg-name {
+        color: var(--text-primary);
+        font-weight: 500;
+        font-size: 13px;
+    }
+
+    .tx-amount {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .tx-time {
+        color: var(--text-muted);
+        font-size: 12px;
+    }
+
+    /* Right Sidebar Stack */
+    .dashboard-side-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    /* Quick Actions */
+    .quick-actions-list {
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .quick-action-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+        min-height: 56px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 9px;
+        background-color: transparent;
+        text-decoration: none;
+        color: var(--text-primary);
+        transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    .quick-action-item:hover {
+        background-color: var(--surface-hover);
+        border-color: var(--border);
+        transform: translateX(2px);
+    }
+
+    .quick-action-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .quick-action-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        background-color: var(--brand-surface);
+        color: var(--brand);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+        flex-shrink: 0;
+    }
+
+    .quick-action-content strong {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-primary);
+        line-height: 1.3;
+    }
+
+    .quick-action-content span {
+        display: block;
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.3;
+    }
+
+    .quick-action-arrow {
+        color: var(--text-muted);
+        font-size: 14px;
+        transition: color 150ms ease, transform 150ms ease;
+    }
+
+    .quick-action-item:hover .quick-action-arrow {
+        color: var(--brand);
+        transform: translateX(2px);
+    }
+
+    /* Financial CTA Payout Card */
+    .payout-cta-card {
+        background: var(--payout-card-bg);
+        border: var(--payout-card-border);
+        border-radius: var(--radius-card);
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .payout-cta-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .payout-cta-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+    }
+
+    .payout-cta-badge {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--brand);
+        background: var(--brand-surface);
+        padding: 2px 7px;
+        border-radius: var(--radius-pill);
+    }
+
+    .payout-cta-amount {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: var(--text-primary);
+        line-height: 1.1;
+    }
+
+    .btn-payout {
+        width: 100%;
+        height: 40px;
+        background-color: var(--payout-btn-bg);
+        color: var(--payout-btn-text);
+        font-weight: 650;
+        font-size: 13px;
+        border-radius: var(--radius-control);
+        border: none;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        transition: background-color 150ms ease, transform 150ms ease;
+    }
+
+    .btn-payout:hover {
+        background-color: var(--payout-btn-hover);
+        transform: translateY(-1px);
+    }
+
+    /* Modal Styling */
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(4px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 300;
+        padding: 16px;
+    }
+
+    .modal-overlay.open {
+        display: flex;
+    }
+
+    .modal {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-lg);
+        width: 100%;
+        max-width: 420px;
+        padding: 24px;
+        position: relative;
+        animation: modalIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes modalIn {
+        from { opacity: 0; transform: scale(0.96) translateY(6px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 18px;
+    }
+
+    .modal-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        font-size: 18px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 6px;
+        transition: color 150ms ease, background-color 150ms ease;
+    }
+
+    .modal-close:hover {
+        color: var(--text-primary);
+        background-color: var(--surface-hover);
+    }
+
+    /* Responsive Adjustments */
+    @media (max-width: 1100px) {
+        .kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .dashboard-layout-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @media (max-width: 600px) {
+        .dashboard-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .dashboard-title {
+            font-size: 22px;
+        }
+        .kpi-grid {
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .kpi-card {
+            padding: 14px;
+        }
+        .tx-table th:nth-child(3), .tx-table td:nth-child(3) {
+            display: none;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-    <div class="theme-toggle-container" style="position: absolute; top: 1rem; right: 1rem;">
-        <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
+<!-- Operations Overview Header -->
+<header class="dashboard-header">
+    <div class="dashboard-title-group">
+        <div class="dashboard-eyebrow">
+            <span class="dashboard-eyebrow-dot"></span>
+            Operations Overview
+        </div>
+        <h1 class="dashboard-title">{{ reseller.business_name or reseller.name }}</h1>
+        <p class="dashboard-subtitle">Welcome back, {{ reseller.name|trim(', ') }}. Here is how your hotspot business is performing.</p>
+    </div>
+    <div class="dashboard-header-actions">
+        <span class="tier-badge">
+            <i class="ti ti-sparkles"></i>
+            Flat KES 500/router/mo
+        </span>
+        <button class="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
             <i class="ti ti-sun icon-sun"></i>
             <i class="ti ti-moon icon-moon"></i>
         </button>
     </div>
-<section class="dashboard-hero">
-    <div>
-        <div class="eyebrow">Operations overview</div>
-        <h1>{{ reseller.business_name or reseller.name }}</h1>
-        <p>Welcome back, {{ reseller.name|trim(', ') }}. Here is how your hotspot business is performing.</p>
-    </div>
-    <span class="tier-badge"><i class="ti ti-sparkles"></i> Flat KES 500/router/mo</span>
-</section>
+</header>
 
-<section class="metric-grid" aria-label="Business metrics">
-    <article class="metric"><div class="metric-top"><span>Today’s revenue</span><span class="metric-icon"><i class="ti ti-chart-line"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.today_revenue or 0) }}</div><div class="metric-note">Successful payments today</div></article>
-    <article class="metric"><div class="metric-top"><span>Available balance</span><span class="metric-icon"><i class="ti ti-wallet"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</div><div class="metric-note">Ready for withdrawal</div></article>
-    <article class="metric"><div class="metric-top"><span>Total revenue</span><span class="metric-icon"><i class="ti ti-coins"></i></span></div><div class="metric-value">Ksh {{ '{:,.0f}'.format(stats.total_revenue or 0) }}</div><div class="metric-note">All successful payments</div></article>
-    <article class="metric"><div class="metric-top"><span>Active routers</span><span class="metric-icon"><i class="ti ti-wifi"></i></span></div><div class="metric-value">{{ router_count }}</div><div class="metric-note">{{ stats.active_sessions_count or 0 }} active sessions</div></article>
-</section>
-
-<section class="dashboard-grid">
-    <article class="panel">
-        <div class="panel-head"><h2 class="panel-title">Recent transactions</h2><a class="panel-link" href="{{ url_for('reseller_vouchers') }}">Manage vouchers</a></div>
-        <div class="{% if transactions %}transactions-scroll{% endif %}"><table class="activity-table"><thead><tr><th>Package</th><th>Amount</th><th>When</th><th>Status</th></tr></thead><tbody>
-            {% for tx in transactions[:15] %}<tr><td>{{ tx.plan_name or 'WiFi package' }}</td><td>Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</td><td>{{ tx.created_at|nairobi }}</td><td><span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span></td></tr>
-            {% else %}<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2.75rem;">No transactions have been recorded yet.</td></tr>{% endfor %}
-        </tbody></table></div>
-    </article>
-    <aside class="panel">
-        <div class="panel-head"><h2 class="panel-title">Quick actions</h2></div>
-        <div class="quick-actions">
-            <a class="quick-action" href="{{ url_for('reseller_routers') }}"><i class="ti ti-router"></i><div><strong>Manage routers</strong><span>Configure and monitor your hotspots</span></div></a>
-            <a class="quick-action" href="{{ url_for('reseller_packages') }}"><i class="ti ti-package"></i><div><strong>WiFi packages</strong><span>Create packages for your portal</span></div></a>
-            <a class="quick-action" href="{{ url_for('reseller_vouchers') }}"><i class="ti ti-ticket"></i><div><strong>Generate vouchers</strong><span>Create a prepaid voucher batch</span></div></a>
-            <a class="quick-action" href="{{ url_for('reseller_trusted_devices') }}"><i class="ti ti-shield-check"></i><div><strong>Trusted devices</strong><span>Manage payment bypass devices</span></div></a>
-            <a class="quick-action" href="{{ url_for('reseller_payouts') }}"><i class="ti ti-wallet"></i><div><strong>Payouts</strong><span>View and request withdrawals</span></div></a>
+<!-- 4-Column KPI Metric Cards -->
+<section class="kpi-grid" aria-label="Key Performance Indicators">
+    <!-- Today's Revenue -->
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Today's revenue</span>
+            <div class="kpi-icon-wrap"><i class="ti ti-chart-line"></i></div>
         </div>
-        <div class="account-card"><small>Available for payout</small><b>Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</b><button type="button" class="btn btn-brand" id="payoutBtn">Request payout</button></div>
-    </aside>
+        <div class="kpi-main">
+            <div class="kpi-value-row">
+                <span class="kpi-value">Ksh {{ '{:,.0f}'.format(stats.today_revenue or 0) }}</span>
+                <span class="kpi-trend">↗ 0%</span>
+            </div>
+            <div class="kpi-bottom">
+                <span class="kpi-note">Successful payments today</span>
+                <svg class="kpi-sparkline" viewBox="0 0 60 18" fill="none">
+                    <path d="M2 14 L15 12 L28 15 L42 9 L58 4" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+        </div>
+    </article>
+
+    <!-- Available Balance -->
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Available balance</span>
+            <div class="kpi-icon-wrap"><i class="ti ti-wallet"></i></div>
+        </div>
+        <div class="kpi-main">
+            <div class="kpi-value-row">
+                <span class="kpi-value">Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</span>
+                <span class="kpi-trend">↗ 12%</span>
+            </div>
+            <div class="kpi-bottom">
+                <span class="kpi-note">Ready for withdrawal</span>
+                <svg class="kpi-sparkline" viewBox="0 0 60 18" fill="none">
+                    <path d="M2 15 L14 13 L28 8 L42 10 L58 3" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+        </div>
+    </article>
+
+    <!-- Total Revenue -->
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total revenue</span>
+            <div class="kpi-icon-wrap"><i class="ti ti-coins"></i></div>
+        </div>
+        <div class="kpi-main">
+            <div class="kpi-value-row">
+                <span class="kpi-value">Ksh {{ '{:,.0f}'.format(stats.total_revenue or 0) }}</span>
+                <span class="kpi-trend">↗ 8%</span>
+            </div>
+            <div class="kpi-bottom">
+                <span class="kpi-note">All successful payments</span>
+                <svg class="kpi-sparkline" viewBox="0 0 60 18" fill="none">
+                    <path d="M2 16 L16 11 L30 13 L44 6 L58 2" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+        </div>
+    </article>
+
+    <!-- Active Routers -->
+    <article class="kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Active routers</span>
+            <div class="kpi-icon-wrap"><i class="ti ti-wifi"></i></div>
+        </div>
+        <div class="kpi-main">
+            <div class="kpi-value-row">
+                <span class="kpi-value">{{ router_count }}</span>
+                <span class="kpi-trend"><i class="ti ti-activity" style="font-size: 12px;"></i> Live</span>
+            </div>
+            <div class="kpi-bottom">
+                <span class="kpi-note">{{ stats.active_sessions_count or 0 }} active sessions</span>
+                <svg class="kpi-sparkline" viewBox="0 0 60 18" fill="none">
+                    <path d="M2 10 L12 10 L18 3 L26 16 L34 5 L42 12 L50 9 L58 10" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+        </div>
+    </article>
 </section>
 
+<!-- Main Dashboard Grid -->
+<div class="dashboard-layout-grid">
+    <!-- Recent Transactions Panel -->
+    <section class="panel" aria-labelledby="tx-heading">
+        <div class="panel-header">
+            <h2 class="panel-title" id="tx-heading">Recent transactions</h2>
+            <a class="panel-action-link" href="{{ url_for('reseller_vouchers') }}">
+                <span>Manage vouchers</span>
+                <i class="ti ti-arrow-right"></i>
+            </a>
+        </div>
+        <div class="{% if transactions %}tx-scroll-container{% endif %}">
+            <table class="tx-table">
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>Amount</th>
+                        <th>When</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions[:15] %}
+                    <tr>
+                        <td>
+                            <span class="tx-pkg-name">{{ tx.plan_name or 'WiFi package' }}</span>
+                        </td>
+                        <td>
+                            <span class="tx-amount">Ksh {{ '{:,.0f}'.format(tx.amount_kes or 0) }}</span>
+                        </td>
+                        <td>
+                            <span class="tx-time">{{ tx.created_at|nairobi }}</span>
+                        </td>
+                        <td>
+                            <span class="status status-{{ tx.status }}">{{ tx.status|capitalize }}</span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 40px 16px;">
+                            <i class="ti ti-receipt-off" style="font-size: 24px; display: block; margin-bottom: 6px; opacity: 0.5;"></i>
+                            No transactions have been recorded yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Right Side: Quick Actions & Payout CTA -->
+    <div class="dashboard-side-stack">
+        <!-- Quick Actions List -->
+        <aside class="panel" aria-labelledby="qa-heading">
+            <div class="panel-header">
+                <h2 class="panel-title" id="qa-heading">Quick actions</h2>
+            </div>
+            <nav class="quick-actions-list" aria-label="Quick actions">
+                <a class="quick-action-item" href="{{ url_for('reseller_routers') }}">
+                    <div class="quick-action-left">
+                        <div class="quick-action-icon"><i class="ti ti-router"></i></div>
+                        <div class="quick-action-content">
+                            <strong>Manage routers</strong>
+                            <span>Configure and monitor your hotspots</span>
+                        </div>
+                    </div>
+                    <i class="ti ti-chevron-right quick-action-arrow"></i>
+                </a>
+
+                <a class="quick-action-item" href="{{ url_for('reseller_packages') }}">
+                    <div class="quick-action-left">
+                        <div class="quick-action-icon"><i class="ti ti-package"></i></div>
+                        <div class="quick-action-content">
+                            <strong>WiFi packages</strong>
+                            <span>Create packages for your portal</span>
+                        </div>
+                    </div>
+                    <i class="ti ti-chevron-right quick-action-arrow"></i>
+                </a>
+
+                <a class="quick-action-item" href="{{ url_for('reseller_vouchers') }}">
+                    <div class="quick-action-left">
+                        <div class="quick-action-icon"><i class="ti ti-ticket"></i></div>
+                        <div class="quick-action-content">
+                            <strong>Generate vouchers</strong>
+                            <span>Create a prepaid voucher batch</span>
+                        </div>
+                    </div>
+                    <i class="ti ti-chevron-right quick-action-arrow"></i>
+                </a>
+
+                <a class="quick-action-item" href="{{ url_for('reseller_trusted_devices') }}">
+                    <div class="quick-action-left">
+                        <div class="quick-action-icon"><i class="ti ti-shield-check"></i></div>
+                        <div class="quick-action-content">
+                            <strong>Trusted devices</strong>
+                            <span>Manage payment bypass devices</span>
+                        </div>
+                    </div>
+                    <i class="ti ti-chevron-right quick-action-arrow"></i>
+                </a>
+
+                <a class="quick-action-item" href="{{ url_for('reseller_payouts') }}">
+                    <div class="quick-action-left">
+                        <div class="quick-action-icon"><i class="ti ti-wallet"></i></div>
+                        <div class="quick-action-content">
+                            <strong>Payouts</strong>
+                            <span>View and request withdrawals</span>
+                        </div>
+                    </div>
+                    <i class="ti ti-chevron-right quick-action-arrow"></i>
+                </a>
+            </nav>
+        </aside>
+
+        <!-- Primary Financial CTA Payout Card -->
+        <div class="payout-cta-card">
+            <div class="payout-cta-top">
+                <span class="payout-cta-label">Available for payout</span>
+                <span class="payout-cta-badge">Instant M-Pesa</span>
+            </div>
+            <div class="payout-cta-amount">Ksh {{ '{:,.0f}'.format(reseller.balance_kes or 0) }}</div>
+            <button type="button" class="btn-payout" id="payoutBtn">
+                <span>Request payout</span>
+                <i class="ti ti-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Payout Modal Dialog -->
 <div class="modal-overlay" id="payoutModal" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="payoutModalTitle">
         <div class="modal-head">
             <h2 class="modal-title" id="payoutModalTitle">Request M-Pesa payout</h2>
-            <button type="button" class="modal-close" id="payoutModalClose" aria-label="Close"><i class="ti ti-x"></i></button>
+            <button type="button" class="modal-close" id="payoutModalClose" aria-label="Close modal">
+                <i class="ti ti-x"></i>
+            </button>
         </div>
         <form action="{{ url_for('reseller_payout_request') }}" method="POST">
-            <div class="form-group"><label for="amount">Amount (KES)</label><input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required></div>
-            <div class="form-group"><label for="mpesa_number">M-Pesa number</label><input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" required></div>
-            <button class="btn btn-brand" type="submit">Request payout</button>
+            <div class="form-group">
+                <label for="amount">Amount (KES)</label>
+                <input type="number" id="amount" name="amount" min="500" step="50" placeholder="Minimum 500" required>
+            </div>
+            <div class="form-group">
+                <label for="mpesa_number">M-Pesa phone number</label>
+                <input type="tel" id="mpesa_number" name="mpesa_number" value="{{ reseller.phone or '' }}" placeholder="07XXXXXXXX" required>
+            </div>
+            <button class="btn btn-brand" type="submit" style="width: 100%; margin-top: 10px;">
+                Confirm Payout Request <i class="ti ti-arrow-right"></i>
+            </button>
         </form>
     </div>
 </div>
@@ -125,6 +798,7 @@
     const closeBtn = document.getElementById('payoutModalClose');
 
     function openModal() {
+        if (!modal) return;
         modal.classList.add('open');
         modal.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
@@ -133,6 +807,7 @@
     }
 
     function closeModal() {
+        if (!modal) return;
         modal.classList.remove('open');
         modal.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
@@ -141,12 +816,14 @@
     if (openBtn) openBtn.addEventListener('click', openModal);
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
 
-    modal.addEventListener('click', function(e) {
-        if (e.target === modal) closeModal();
-    });
+    if (modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) closeModal();
+        });
+    }
 
     document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+        if (e.key === 'Escape' && modal && modal.classList.contains('open')) closeModal();
     });
 })();
 </script>

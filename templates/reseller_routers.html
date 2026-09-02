@@ -2,8 +2,7 @@
 
 {% block title %}Manage Routers — Onspot{% endblock %}
 
-{% block extra_css %}
-<style>
+{% block extra_css %}<style>
     .routers-page-header {
         margin-bottom: 1.75rem;
     }
@@ -11,7 +10,7 @@
     .routers-page-header h1 {
         font-size: 1.75rem;
         font-weight: 700;
-        color: #fff;
+        color: var(--text-primary);
         margin-bottom: 0.35rem;
     }
 
@@ -28,9 +27,10 @@
         flex-wrap: wrap;
         padding: 1.35rem 1.5rem;
         margin-bottom: 2rem;
-        background: var(--bg-card);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow);
     }
 
     .add-router-card__left {
@@ -45,12 +45,12 @@
         width: 52px;
         height: 52px;
         border-radius: 50%;
-        background: rgba(29, 158, 117, 0.12);
-        border: 1px solid rgba(29, 158, 117, 0.25);
+        background: var(--brand-surface);
+        border: 1px solid rgba(25, 211, 154, 0.25);
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--brand-accent);
+        color: var(--brand);
         font-size: 1.5rem;
         flex-shrink: 0;
     }
@@ -58,7 +58,7 @@
     .add-router-card__title {
         font-size: 1rem;
         font-weight: 600;
-        color: #fff;
+        color: var(--text-primary);
         margin-bottom: 0.35rem;
     }
 
@@ -71,8 +71,8 @@
 
     .section-heading {
         font-size: 1.05rem;
-        font-weight: 600;
-        color: #fff;
+        font-weight: 650;
+        color: var(--text-primary);
         margin-bottom: 1rem;
     }
 
@@ -86,10 +86,11 @@
     }
 
     .router-item {
-        background: var(--bg-card);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
         padding: 1.25rem 1.5rem;
+        box-shadow: var(--shadow);
     }
 
     .router-item__top {
@@ -111,7 +112,7 @@
     .router-item__name {
         font-size: 1rem;
         font-weight: 700;
-        color: #fff;
+        color: var(--text-primary);
         display: flex;
         align-items: center;
         gap: 0.6rem;
@@ -128,19 +129,19 @@
         display: inline-flex;
         align-items: center;
         padding: 0.2rem 0.55rem;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         font-size: 11px;
         font-weight: 600;
         text-transform: capitalize;
-        border: 1px solid rgba(255,255,255,0.08);
-        background: rgba(255,255,255,0.05);
+        border: 1px solid var(--border);
+        background: var(--surface-elevated);
         color: var(--text-secondary);
     }
 
     .status-badge.online {
-        background: rgba(42, 191, 142, 0.15);
-        border-color: rgba(42, 191, 142, 0.3);
-        color: var(--brand-accent);
+        background: var(--success-surface);
+        border-color: rgba(25, 211, 154, 0.3);
+        color: var(--success);
     }
 
     .router-item__actions {
@@ -155,7 +156,7 @@
         grid-template-columns: repeat(3, 1fr);
         gap: 1rem;
         padding-top: 1rem;
-        border-top: 1px solid rgba(255,255,255,0.06);
+        border-top: 1px solid var(--border-subtle);
     }
 
     .router-stat-label {
@@ -167,16 +168,16 @@
     .router-stat-value {
         font-size: 0.95rem;
         font-weight: 600;
-        color: #fff;
+        color: var(--text-primary);
     }
 
     .empty-state {
         text-align: center;
         padding: 3rem 1.5rem;
         color: var(--text-secondary);
-        background: var(--bg-card);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
     }
 
     .plan-usage {
@@ -185,22 +186,12 @@
         margin-top: 0.35rem;
     }
 
-    .btn-danger {
-        background: rgba(127, 29, 29, 0.85);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        color: #fecaca;
-    }
-
-    .btn-danger:hover {
-        background: rgba(153, 27, 27, 0.95);
-        transform: translateY(-1px);
-    }
-
     .modal {
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.78);
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(4px);
         align-items: center;
         justify-content: center;
         z-index: 1000;
@@ -212,14 +203,14 @@
     }
 
     .modal-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
         width: 100%;
         max-width: 520px;
         padding: 2rem;
         position: relative;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        box-shadow: var(--shadow-lg);
     }
 
     .close-btn {
@@ -235,13 +226,13 @@
     }
 
     .close-btn:hover {
-        color: #fff;
+        color: var(--text-primary);
     }
 
     .upgrade-benefits {
-        background: rgba(29, 158, 117, 0.08);
-        border: 1px solid rgba(29, 158, 117, 0.2);
-        border-radius: var(--radius-md);
+        background: var(--brand-surface);
+        border: 1px solid rgba(25, 211, 154, 0.2);
+        border-radius: var(--radius-control);
         padding: 1rem 1.1rem;
         margin: 1rem 0 1.25rem;
         font-size: 0.88rem;
@@ -250,7 +241,7 @@
     }
 
     .upgrade-benefits strong {
-        color: #fff;
+        color: var(--text-primary);
     }
 
     .payment-waiting {
@@ -261,12 +252,12 @@
         width: 70px;
         height: 70px;
         margin: 0 auto 1.25rem;
-        background: linear-gradient(135deg, #1D9E75, #0e5c44);
+        background: linear-gradient(135deg, var(--brand), var(--brand-dark));
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 0 30px rgba(29, 158, 117, 0.35);
+        box-shadow: 0 0 20px var(--brand-surface);
         color: #fff;
         font-size: 1.75rem;
     }
@@ -304,32 +295,32 @@
         display: none;
         margin-top: 0.85rem;
         padding: 0.75rem 0.9rem;
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-control);
         font-size: 0.85rem;
     }
 
     .alert-inline.error {
         display: block;
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.25);
-        color: #fca5a5;
+        background: var(--danger-surface);
+        border: 1px solid rgba(255, 77, 90, 0.25);
+        color: var(--danger);
     }
 
     .alert-inline.success {
         display: block;
-        background: rgba(42, 191, 142, 0.12);
-        border: 1px solid rgba(42, 191, 142, 0.25);
-        color: #6ee7b7;
+        background: var(--success-surface);
+        border: 1px solid rgba(25, 211, 154, 0.25);
+        color: var(--success);
     }
 
     .setup-cmd-box {
-        background: #070e0c;
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-md);
+        background: var(--surface-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-control);
         padding: 1rem 1.15rem;
         font-family: monospace;
         font-size: 13px;
-        color: var(--brand-accent);
+        color: var(--brand);
         word-break: break-all;
         user-select: all;
         margin-bottom: 1rem;
@@ -344,9 +335,9 @@
     }
 
     .version-card {
-        background: #0c1613;
+        background: var(--surface-elevated);
         border: 1.5px solid var(--border);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-control);
         padding: 0.85rem 1rem;
         cursor: pointer;
         transition: all 0.2s ease;
@@ -355,12 +346,12 @@
 
     .version-card:hover {
         border-color: var(--border-strong);
-        background: #10211b;
+        background: var(--surface-hover);
     }
 
     .version-card.active {
         border-color: var(--brand);
-        background: rgba(29, 158, 117, 0.1);
+        background: var(--brand-surface);
         box-shadow: 0 0 0 1px var(--brand);
     }
 
@@ -374,7 +365,7 @@
     .version-title {
         font-size: 13.5px;
         font-weight: 600;
-        color: #fff;
+        color: var(--text-primary);
         display: flex;
         align-items: center;
         gap: 6px;
@@ -390,15 +381,15 @@
     }
 
     .version-badge.recommended {
-        background: rgba(29, 158, 117, 0.2);
-        color: var(--brand-accent);
-        border: 1px solid rgba(29, 158, 117, 0.4);
+        background: var(--brand-surface);
+        color: var(--brand);
+        border: 1px solid rgba(25, 211, 154, 0.4);
     }
 
     .version-badge.legacy {
         background: rgba(148, 163, 184, 0.15);
-        color: #94a3b8;
-        border: 1px solid rgba(148, 163, 184, 0.25);
+        color: var(--text-muted);
+        border: 1px solid var(--border);
     }
 
     .version-desc {

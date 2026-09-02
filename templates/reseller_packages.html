@@ -24,30 +24,30 @@
 
     <div class="card" style="padding: 0; overflow: hidden;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.15rem 1.5rem; border-bottom: 1px solid var(--border);">
-            <h3 style="margin: 0;">Your WiFi Packages</h3>
+            <h3 style="margin: 0; font-size: 15px; font-weight: 650; color: var(--text-primary);">Your WiFi Packages</h3>
             <button type="button" class="btn btn-brand" onclick="openCreateModal()">+ Create Package</button>
         </div>
         <div style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
-        <table style="width: 100%; border-collapse: collapse;">
+        <table class="table" style="width: 100%; border-collapse: collapse;">
             <thead>
-                <tr style="background: rgba(255,255,255,0.04);">
-                    <th style="padding: 0.9rem 1rem; text-align: left;">Package</th>
-                    <th style="padding: 0.9rem 1rem; text-align: left;">Price / Duration</th>
-                    <th style="padding: 0.9rem 1rem; text-align: left;">Speed</th>
-                    <th style="padding: 0.9rem 1rem; text-align: left;">Actions</th>
+                <tr>
+                    <th>Package</th>
+                    <th>Price / Duration</th>
+                    <th>Speed</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for plan in plans %}
-                <tr style="border-top: 1px solid var(--border);">
-                    <td style="padding: 0.9rem 1rem;">
-                        <div style="font-weight: 600;">{{ plan.name }}</div>
-                        {% if plan.description %}<div style="font-size: 0.78rem; opacity: 0.6; margin-top: 0.2rem;">{{ plan.description }}</div>{% endif %}
+                <tr>
+                    <td>
+                        <div style="font-weight: 600; color: var(--text-primary);">{{ plan.name }}</div>
+                        {% if plan.description %}<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem;">{{ plan.description }}</div>{% endif %}
                     </td>
-                    <td style="padding: 0.9rem 1rem;">Ksh {{ plan.price_kes }}<br><span style="font-size: 0.75rem; opacity: 0.6;">{{ plan.duration_minutes }} mins</span></td>
-                    <td style="padding: 0.9rem 1rem;">Down: {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps<br>Up: {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</td>
-                    <td style="padding: 0.9rem 1rem;">
-                        <button type="button" class="btn btn-outline edit-package-btn" style="padding: 0.4rem 0.75rem; margin-right: 0.4rem;"
+                    <td><span style="color: var(--text-primary); font-weight: 600;">Ksh {{ plan.price_kes }}</span><br><span style="font-size: 0.75rem; color: var(--text-muted);">{{ plan.duration_minutes }} mins</span></td>
+                    <td style="color: var(--text-secondary);">Down: {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps<br>Up: {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</td>
+                    <td>
+                        <button type="button" class="btn btn-outline edit-package-btn" style="padding: 0.4rem 0.75rem; margin-right: 0.4rem; height: 32px;"
                                 data-id="{{ plan.id }}"
                                 data-name="{{ plan.name }}"
                                 data-price="{{ plan.price_kes }}"
@@ -58,12 +58,12 @@
                             Edit
                         </button>
                         <form action="{{ url_for('reseller_packages_delete', plan_id=plan.id) }}" method="POST" style="display:inline-block;">
-                            <button type="submit" class="btn btn-outline" style="padding: 0.4rem 0.75rem;">Delete</button>
+                            <button type="submit" class="btn btn-danger" style="padding: 0.4rem 0.75rem; height: 32px;">Delete</button>
                         </form>
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="4" style="text-align:center; padding: 2rem; opacity:0.5;">No custom packages yet.</td></tr>
+                <tr><td colspan="4" style="text-align:center; padding: 2rem; color: var(--text-muted);">No custom packages yet.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

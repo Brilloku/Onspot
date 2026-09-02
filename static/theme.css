@@ -1,136 +1,188 @@
-:root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-
-    /* Light theme surface palette */
-    --surface-1: #ffffff;
-    --surface-2: #f9fafb;
-    --surface-3: #f3f4f6;
-    --surface-subtle: #f8fafc;
-
-    /* Page background: soft gray backdrop, distinct from white cards */
-    --page-bg: #f3f4f6;
-
-    /* Card surface: true white, pops against the gray page background */
-    --card-surface: #ffffff;
-
-    /* Text colors - optimized for light mode */
-    --text-primary: #111827;
-    --text-secondary: #6b7280;
-    --text-muted: #9ca3af;
-    --text-inverse: #ffffff;
-
-    /* Border colors */
-    --border: #e5e7eb;
-    --border-strong: #d1d5db;
-    --border-light: #f3f4f6;
-
-    /* Radius */
-    --radius: 8px;
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 14px;
-
-    /* Brand - Onspot green */
-    --brand-dark: #085041;
-    --brand: #1D9E75;
-    --brand-light: #E1F5EE;
-    --brand-rgb: 29, 158, 117;
-
-    /* Navigation */
-    --nav-bg: rgba(255,255,255,0.92);
-    --nav-border: rgba(0,0,0,0.05);
-
-    /* CTA gradient */
-    --cta-gradient-start: #ffffff;
-    --cta-gradient-end: #f0fdf8;
-
-    /* Step/hover states */
-    --step-hover: #f3f4f6;
-    --step-active: #e5e7eb;
-
-    /* Shadows - optimized for light mode */
-    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    --shadow-xl: 0 20px 25px -3px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
-    --shadow-plan: rgba(0,0,0,0.08);
-    --shadow-brand: rgba(29,158,117,0.12);
-
-    /* Primary/Accent */
-    --primary: #085041;
-    --accent: #1D9E75;
-}
-
-/* Dark mode overrides */
+:root,
 [data-theme="dark"] {
-    --text-primary: #e8ecf1;
-    --text-secondary: #9ca3af;
-    --text-muted: #6b7280;
-    --text-inverse: #111827;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
-    --surface-1: #1a1d21;
-    --surface-2: #22262b;
-    --surface-3: #3f444d;
-    --surface-subtle: #2d3138;
+    /* Dark Theme Colors */
+    --bg: #0D1112;
+    --sidebar: #111617;
+    --surface: #151B1A;
+    --surface-elevated: #192321;
+    --surface-hover: #1D2926;
+    --border: #24302D;
+    --border-subtle: #1B2523;
+    --text-primary: #F2F7F5;
+    --text-secondary: #A4B3AF;
+    --text-muted: #71817C;
+    --brand: #19D39A;
+    --brand-hover: #20E2A5;
+    --brand-dark: #087A5A;
+    --brand-surface: rgba(25, 211, 154, 0.10);
+    --success: #19D39A;
+    --success-surface: rgba(25, 211, 154, 0.10);
+    --warning: #F59E0B;
+    --warning-surface: rgba(245, 158, 11, 0.12);
+    --danger: #FF4D5A;
+    --danger-surface: rgba(255, 77, 90, 0.08);
 
-    /* Page background: unchanged from before, dark mode already had good contrast */
-    --page-bg: #1a1d21;
+    /* Card & Control Tokens */
+    --radius-card: 12px;
+    --radius-control: 8px;
+    --radius-pill: 999px;
+    --radius-lg: 12px;
+    --radius-md: 8px;
+    --radius-sm: 6px;
 
-    /* Card surface: unchanged, dark mode already elevates cards correctly */
-    --card-surface: #22262b;
+    /* Shadows */
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+    --shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+    --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.35);
 
-    --border: #2e3238;
-    --border-strong: #3a3f47;
-    --border-light: #4a4f56;
+    /* Payout CTA Card */
+    --payout-card-bg: linear-gradient(135deg, rgba(25, 211, 154, 0.12), rgba(25, 211, 154, 0.05));
+    --payout-card-border: 1px solid rgba(25, 211, 154, 0.20);
+    --payout-btn-bg: #19D39A;
+    --payout-btn-text: #04130E;
+    --payout-btn-hover: #20E2A5;
 
-    --brand-dark: #1D9E75;
-    --brand: #2abf8e;
-    --brand-light: rgba(29,158,117,0.15);
-    --nav-bg: rgba(26,29,33,0.92);
-    --cta-gradient-start: #1a1d21;
-    --cta-gradient-end: #14261e;
-    --step-hover: #282c32;
-    --step-active: #3e4451;
-    --shadow-plan: rgba(0,0,0,0.25);
-    --shadow-brand: rgba(29,158,117,0.2);
-
-    --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-    --shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px 0 rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -1px rgba(0, 0, 0, 0.25);
-    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.35), 0 4px 6px -2px rgba(0, 0, 0, 0.25);
-    --shadow-xl: 0 20px 25px -3px rgba(0, 0, 0, 0.35), 0 8px 10px -6px rgba(0, 0, 0, 0.25);
+    /* Semantic & Legacy Mappings for Compatibility */
+    --background: var(--bg);
+    --card: var(--surface);
+    --bg-card: var(--surface);
+    --bg-surface: var(--surface);
+    --surface-1: var(--surface);
+    --surface-2: var(--surface-elevated);
+    --surface-3: var(--surface-hover);
+    --surface-subtle: var(--surface);
+    --page-bg: var(--bg);
+    --card-surface: var(--surface);
+    --border-strong: var(--border);
+    --border-light: var(--border-subtle);
+    --primary: var(--brand);
+    --primary-hover: var(--brand-hover);
+    --primary-light: var(--brand-surface);
+    --brand-accent: var(--brand);
+    --hover: var(--surface-hover);
+    --step-hover: var(--surface-hover);
+    --step-active: var(--surface-elevated);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
 }
 
-/* Theme toggle button */
+[data-theme="light"] {
+    /* Light Theme Colors */
+    --bg: #F6FAF8;
+    --sidebar: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-elevated: #FFFFFF;
+    --surface-hover: #F3F8F6;
+    --border: #DFEAE6;
+    --border-subtle: #E8F0ED;
+    --text-primary: #071A16;
+    --text-secondary: #4F625D;
+    --text-muted: #82918D;
+    --brand: #0FAF7A;
+    --brand-hover: #0A9869;
+    --brand-dark: #087A5A;
+    --brand-surface: #E8F8F2;
+    --success: #0FAF7A;
+    --success-surface: #E5F8F0;
+    --warning: #D97706;
+    --warning-surface: #FEF3C7;
+    --danger: #E5484D;
+    --danger-surface: #FFF0F1;
+
+    /* Shadows */
+    --shadow-sm: 0 1px 2px rgba(20, 40, 35, 0.03);
+    --shadow: 0 2px 10px rgba(20, 40, 35, 0.05);
+    --shadow-lg: 0 8px 24px rgba(20, 40, 35, 0.08);
+
+    /* Payout CTA Card */
+    --payout-card-bg: #E5F8F0;
+    --payout-card-border: 1px solid rgba(15, 175, 122, 0.20);
+    --payout-btn-bg: #0FAF7A;
+    --payout-btn-text: #FFFFFF;
+    --payout-btn-hover: #0A9869;
+
+    /* Semantic & Legacy Mappings for Compatibility */
+    --background: var(--bg);
+    --card: var(--surface);
+    --bg-card: var(--surface);
+    --bg-surface: var(--surface);
+    --surface-1: var(--surface);
+    --surface-2: var(--surface-elevated);
+    --surface-3: var(--surface-hover);
+    --surface-subtle: var(--surface-hover);
+    --page-bg: var(--bg);
+    --card-surface: var(--surface);
+    --border-strong: var(--border);
+    --border-light: var(--border-subtle);
+    --primary: var(--brand);
+    --primary-hover: var(--brand-hover);
+    --primary-light: var(--brand-surface);
+    --brand-accent: var(--brand);
+    --hover: var(--surface-hover);
+    --step-hover: var(--surface-hover);
+    --step-active: var(--surface-elevated);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
+}
+
+/* Base resets & typography */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    font-size: 14px;
+    background-color: var(--bg);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+    font-family: var(--font-sans);
+    background-color: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    line-height: 1.5;
+    font-size: 13px;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+/* Theme Toggle Button */
 .theme-toggle {
     width: 36px;
     height: 36px;
-    border-radius: 50%;
+    border-radius: var(--radius-control);
     border: 1px solid var(--border);
-    background: var(--surface-2);
+    background: var(--surface);
     color: var(--text-secondary);
     cursor: pointer;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px;
-    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
+    font-size: 16px;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
     flex-shrink: 0;
 }
+
 .theme-toggle:hover {
     border-color: var(--brand);
     color: var(--brand);
-    transform: scale(1.08);
+    background: var(--surface-hover);
 }
+
 .theme-toggle .icon-sun { display: none; }
 .theme-toggle .icon-moon { display: block; }
 [data-theme="dark"] .theme-toggle .icon-sun { display: block; }
 [data-theme="dark"] .theme-toggle .icon-moon { display: none; }
 
 /* Focus ring for accessibility */
-.focus-visible {
-    outline: 2px solid var(--accent);
+:focus-visible {
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
 }
 
@@ -142,18 +194,21 @@
     }
 }
 
-/* Scrollbar styling */
+/* Clean Scrollbar */
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
 }
+
 ::-webkit-scrollbar-track {
-    background: var(--surface-2);
+    background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
     background-color: var(--border);
-    border-radius: 4px;
+    border-radius: 999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
     background-color: var(--border-strong);
 }

@@ -8,18 +8,19 @@
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        margin-bottom: 2rem;
+        margin-bottom: 20px;
         flex-wrap: wrap;
         gap: 1rem;
     }
 
     /* Quota bar */
     .quota-card {
-        background: var(--bg-surface);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
         padding: 1.5rem;
-        margin-bottom: 2rem;
+        margin-bottom: 1.5rem;
+        box-shadow: var(--shadow);
     }
     .quota-header {
         display: flex;
@@ -32,14 +33,15 @@
     .quota-track {
         width: 100%;
         height: 8px;
-        background: rgba(255,255,255,0.06);
+        background: var(--surface-elevated);
+        border: 1px solid var(--border-subtle);
         border-radius: 999px;
         overflow: hidden;
     }
     .quota-fill {
         height: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, var(--brand), var(--brand-accent));
+        background: linear-gradient(90deg, var(--brand), var(--brand-hover));
         transition: width 0.6s ease;
     }
     .quota-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
@@ -47,17 +49,18 @@
 
     /* Generate form */
     .generate-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
-        padding: 2rem;
-        margin-bottom: 2rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 20px;
+        margin-bottom: 1.5rem;
+        box-shadow: var(--shadow);
     }
     .generate-title {
-        font-size: 17px;
-        font-weight: 600;
-        color: #fff;
-        margin-bottom: 1.5rem;
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
+        margin-bottom: 1.25rem;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -66,14 +69,14 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
         gap: 1.25rem;
-        margin-bottom: 1.5rem;
+        margin-bottom: 1.25rem;
     }
     .cost-preview {
-        background: rgba(29, 158, 117, 0.08);
-        border: 1px solid rgba(29, 158, 117, 0.25);
-        border-radius: var(--radius-md);
+        background: var(--brand-surface);
+        border: 1px solid rgba(25, 211, 154, 0.25);
+        border-radius: var(--radius-control);
         padding: 1rem 1.25rem;
-        margin-bottom: 1.5rem;
+        margin-bottom: 1.25rem;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -81,61 +84,62 @@
         gap: 0.75rem;
     }
     .cost-label { font-size: 13px; color: var(--text-secondary); }
-    .cost-value { font-size: 20px; font-weight: 700; color: var(--brand-accent); }
+    .cost-value { font-size: 20px; font-weight: 700; color: var(--brand); }
     .cost-breakdown { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
     /* Batch table */
     .table-wrapper {
-        background: var(--bg-surface);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
         overflow: hidden;
+        box-shadow: var(--shadow);
     }
     .section-header {
-        padding: 1.25rem 1.5rem;
-        border-bottom: 1px solid var(--border);
-        font-size: 16px;
-        font-weight: 600;
-        color: #fff;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
     }
     table.data-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 13.5px;
+        font-size: 13px;
     }
     .data-table th {
-        background: rgba(0,0,0,0.2);
-        padding: 0.85rem 1.25rem;
+        background: var(--surface);
+        padding: 10px 18px;
         text-align: left;
-        font-weight: 600;
-        font-size: 12px;
+        font-weight: 700;
+        font-size: 10px;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.06em;
         color: var(--text-muted);
         border-bottom: 1px solid var(--border);
     }
     .data-table td {
-        padding: 1rem 1.25rem;
-        border-bottom: 1px solid var(--border);
-        color: var(--text-primary);
+        padding: 11px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--text-secondary);
         vertical-align: middle;
     }
     .data-table tr:last-child td { border-bottom: none; }
-    .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .data-table tr:hover td { background: var(--surface-hover); }
 
     .pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
         padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 11px;
+        border-radius: var(--radius-pill);
+        font-size: 10px;
         font-weight: 600;
     }
-    .pill-green { background: rgba(37, 211, 102, 0.12); color: var(--brand-accent); }
-    .pill-blue  { background: rgba(59, 130, 246, 0.12); color: #60a5fa; }
-    .pill-amber { background: rgba(245, 158, 11, 0.12); color: #fbbf24; }
-    .pill-red   { background: rgba(239, 68, 68, 0.12);  color: #f87171; }
+    .pill-green { background: var(--success-surface); color: var(--success); border: 1px solid rgba(25, 211, 154, 0.2); }
+    .pill-blue  { background: rgba(59, 130, 246, 0.12); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.2); }
+    .pill-amber { background: var(--warning-surface); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2); }
+    .pill-red   { background: var(--danger-surface); color: var(--danger); border: 1px solid rgba(255, 77, 90, 0.2); }
 
     .empty-state {
         padding: 3.5rem 2rem;
@@ -144,18 +148,18 @@
     }
     .empty-icon { font-size: 48px; margin-bottom: 1rem; opacity: 0.5; }
 
-    select option { background: #0f231c; }
+    select option { background: var(--surface-elevated); color: var(--text-primary); }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 style="font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 4px;">Vouchers</h1>
-        <p style="font-size: 14px; color: var(--text-secondary);">Generate and manage prepaid access codes for offline sales.</p>
+        <h1 style="font-size: 24px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">Vouchers</h1>
+        <p style="font-size: 13px; color: var(--text-secondary);">Generate and manage prepaid access codes for offline sales.</p>
     </div>
     <div style="display:flex; gap: 0.75rem; align-items: center;">
-        <span style="font-size: 13px; color: var(--text-secondary);">Balance: <strong style="color: var(--brand-accent);">Ksh {{ reseller.balance_kes }}</strong></span>
+        <span style="font-size: 13px; color: var(--text-secondary);">Balance: <strong style="color: var(--brand);">Ksh {{ reseller.balance_kes }}</strong></span>
     </div>
 </div>
 

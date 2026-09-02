@@ -1,28 +1,22 @@
 (function() {
-    const toggle = document.getElementById('themeToggle');
     const html = document.documentElement;
-    // Set initial theme based on saved preference or system preference
-    const saved = localStorage.getItem('onspot-theme');
-    if (saved) {
-        if (saved === 'dark') {
-            html.setAttribute('data-theme', 'dark');
-        } else {
-            html.removeAttribute('data-theme');
-        }
-    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    const saved = localStorage.getItem('onspot-theme') || 'dark';
+    if (saved === 'light') {
+        html.setAttribute('data-theme', 'light');
+    } else {
         html.setAttribute('data-theme', 'dark');
     }
-    // Attach click handler to toggle theme
-    if (toggle) {
-        toggle.addEventListener('click', function() {
-            const isDark = html.getAttribute('data-theme') === 'dark';
-            const next = isDark ? 'light' : 'dark';
-            if (next === 'light') {
-                html.removeAttribute('data-theme');
-            } else {
-                html.setAttribute('data-theme', 'dark');
-            }
-            localStorage.setItem('onspot-theme', next);
-        });
+
+    function toggleTheme() {
+        const isLight = html.getAttribute('data-theme') === 'light';
+        const next = isLight ? 'dark' : 'light';
+        html.setAttribute('data-theme', next);
+        localStorage.setItem('onspot-theme', next);
     }
+
+    document.addEventListener('click', function(e) {
+        if (e.target.closest('#themeToggle') || e.target.closest('.theme-toggle')) {
+            toggleTheme();
+        }
+    });
 })();

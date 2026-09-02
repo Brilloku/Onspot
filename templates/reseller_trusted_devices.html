@@ -5,34 +5,42 @@
 {% block extra_css %}
 <style>
     .page-header {
-        margin-bottom: 2rem;
+        margin-bottom: 20px;
+    }
+    .page-header h1 {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+        letter-spacing: -0.02em;
+        margin-bottom: 4px;
     }
     .info-banner {
-        background: rgba(29, 158, 117, 0.08);
-        border: 1px solid rgba(29, 158, 117, 0.22);
-        border-radius: var(--radius-md);
+        background: var(--brand-surface);
+        border: 1px solid rgba(25, 211, 154, 0.22);
+        border-radius: var(--radius-control);
         padding: 1rem 1.25rem;
         font-size: 13px;
         color: var(--text-secondary);
-        margin-bottom: 2rem;
+        margin-bottom: 1.5rem;
         display: flex;
         align-items: flex-start;
         gap: 10px;
     }
-    .info-banner i { color: var(--brand-accent); margin-top: 1px; flex-shrink: 0; }
+    .info-banner i { color: var(--brand); margin-top: 1px; flex-shrink: 0; }
 
     /* Add form card */
     .add-card {
-        background: var(--bg-surface);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-lg);
-        padding: 1.75rem;
-        margin-bottom: 2rem;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-card);
+        padding: 20px;
+        margin-bottom: 1.5rem;
+        box-shadow: var(--shadow);
     }
     .add-title {
-        font-size: 16px;
-        font-weight: 600;
-        color: #fff;
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
         margin-bottom: 1.25rem;
     }
     .form-row {
@@ -47,69 +55,65 @@
 
     /* Devices table */
     .table-card {
-        background: var(--bg-surface);
+        background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
+        border-radius: var(--radius-card);
         overflow: hidden;
+        box-shadow: var(--shadow);
     }
     .table-header {
-        padding: 1.25rem 1.5rem;
-        border-bottom: 1px solid var(--border);
-        font-size: 16px;
-        font-weight: 600;
-        color: #fff;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
     }
     table.td-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 13.5px;
+        font-size: 13px;
     }
     .td-table th {
-        background: rgba(0,0,0,0.15);
-        padding: 0.85rem 1.25rem;
+        background: var(--surface);
+        padding: 10px 18px;
         text-align: left;
-        font-size: 11px;
-        font-weight: 600;
+        font-size: 10px;
+        font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.06em;
         color: var(--text-muted);
         border-bottom: 1px solid var(--border);
     }
     .td-table td {
-        padding: 1rem 1.25rem;
-        border-bottom: 1px solid var(--border);
-        color: var(--text-primary);
+        padding: 11px 18px;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--text-secondary);
         vertical-align: middle;
     }
     .td-table tr:last-child td { border-bottom: none; }
-    .td-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .td-table tr:hover td { background: var(--surface-hover); }
 
     .mac-code {
-        font-family: 'Courier New', monospace;
-        font-size: 14px;
-        font-weight: 700;
-        letter-spacing: 1px;
-        background: rgba(29, 158, 117, 0.08);
+        font-family: monospace;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        background: var(--brand-surface);
         padding: 3px 8px;
         border-radius: 6px;
-        color: var(--brand-accent);
+        color: var(--brand);
     }
     .delete-form button {
-        background: transparent;
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        color: #f87171;
-        padding: 5px 12px;
-        border-radius: var(--radius-sm);
+        background: var(--danger-surface);
+        border: 1px solid rgba(255, 77, 90, 0.25);
+        color: var(--danger);
         cursor: pointer;
+        padding: 6px 12px;
+        border-radius: var(--radius-control);
         font-size: 12px;
-        font-weight: 500;
-        transition: all 0.2s;
-        font-family: inherit;
+        transition: all 0.15s;
     }
-    .delete-form button:hover {
-        background: rgba(239, 68, 68, 0.1);
-        border-color: #f87171;
-    }
+    .delete-form button:hover { background: rgba(255, 77, 90, 0.2); }
     .empty-state {
         padding: 3.5rem 2rem;
         text-align: center;
@@ -120,8 +124,8 @@
 
 {% block content %}
 <div class="page-header">
-    <h1 style="font-size: 24px; font-weight: 700; color: #fff; margin-bottom: 4px;">Trusted Devices</h1>
-    <p style="font-size: 14px; color: var(--text-secondary);">Devices on this list bypass payment on <strong style="color: #fff;">your routers only</strong>.</p>
+    <h1 style="font-size: 28px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; letter-spacing: -0.02em;">Trusted Devices</h1>
+    <p style="font-size: 13px; color: var(--text-secondary);">Devices on this list bypass payment on <strong style="color: var(--text-primary);">your routers only</strong>.</p>
 </div>
 
 <div class="info-banner">
