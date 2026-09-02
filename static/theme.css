@@ -7,6 +7,12 @@
     --surface-3: #f3f4f6;
     --surface-subtle: #f8fafc;
 
+    /* Page background: soft gray backdrop, distinct from white cards */
+    --page-bg: #f3f4f6;
+
+    /* Card surface: true white, pops against the gray page background */
+    --card-surface: #ffffff;
+
     /* Text colors - optimized for light mode */
     --text-primary: #111827;
     --text-secondary: #6b7280;
@@ -67,6 +73,12 @@
     --surface-2: #22262b;
     --surface-3: #3f444d;
     --surface-subtle: #2d3138;
+
+    /* Page background: unchanged from before, dark mode already had good contrast */
+    --page-bg: #1a1d21;
+
+    /* Card surface: unchanged, dark mode already elevates cards correctly */
+    --card-surface: #22262b;
 
     --border: #2e3238;
     --border-strong: #3a3f47;

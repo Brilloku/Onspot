@@ -1,8 +1,8 @@
 :root {
     --primary: var(--brand-dark);
     --accent: var(--brand);
-    --dark-bg: var(--surface-1);
-    --card-bg: var(--surface-2);
+    --dark-bg: var(--page-bg);
+    --card-bg: var(--card-surface);
     --input-bg: var(--surface-1);
     --text-light: var(--text-primary);
     --white: var(--surface-1);
