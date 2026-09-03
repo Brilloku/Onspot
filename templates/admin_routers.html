@@ -200,14 +200,21 @@
 
     <!-- Poller Setup Modal -->
     <div class="modal-overlay" id="configModal">
-        <div class="modal-box" style="max-width: 580px;">
+        <div class="modal-box" style="max-width: 600px;">
             <div class="modal-header">
                 <h3 class="modal-title" id="modalConfigTitle">MikroTik Setup Instructions</h3>
                 <button class="modal-close" onclick="closeConfigModal()">✕</button>
             </div>
             <div style="margin-bottom: var(--sp-4);">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); flex-wrap: wrap; gap: 8px;">
+                    <span style="font-size: 13px; font-weight: 500; color: var(--admin-text);">Select RouterOS Version:</span>
+                    <div style="display: flex; gap: 6px;">
+                        <button type="button" id="v7TabBtn" class="btn btn-primary btn-sm" onclick="setPollerVersion('v7')">RouterOS v7 (Default)</button>
+                        <button type="button" id="v6TabBtn" class="btn btn-secondary btn-sm" onclick="setPollerVersion('v6')">RouterOS v6</button>
+                    </div>
+                </div>
                 <p style="font-size: 13px; color: var(--admin-text-secondary); margin-bottom: var(--sp-3);">
-                    Run this command in the RouterOS terminal or add it to the scheduler to link this router to your Onspot dashboard:
+                    Run this command in the MikroTik terminal to install and schedule the automated poller:
                 </p>
                 <div style="position: relative;">
                     <pre id="configCommand" style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); font-family: var(--admin-mono); font-size: 12px; color: var(--admin-text); word-break: break-all; white-space: pre-wrap; margin: 0;"></pre>
@@ -221,6 +228,11 @@
     </div>
 
     <script>
+        let currentRouterPollKey = '';
+        let currentRouterId = '';
+        let currentRouterName = '';
+        let currentVersion = 'v7';
+
         function openRegisterModal() {
             document.getElementById('registerModal').classList.add('open');
         }
@@ -230,10 +242,30 @@
         }
 
         function showConfigModal(name, id, pollKey) {
+            currentRouterName = name;
+            currentRouterId = id;
+            currentRouterPollKey = pollKey;
             document.getElementById('modalConfigTitle').innerText = name + ' (Router #' + id + ') Setup';
-            const cmd = `/system script add name=onspot_poller source=":do { /tool fetch url=\\"https://onspot-3hq4.onrender.com/setup/poller.rsc\\" http-header-field=\\"X-Poll-Key: ${pollKey}\\" dst-path=poller.rsc; /import poller.rsc } on-error={ :log warning \\"Onspot poller download failed\\" }" policy=read,write,test; /system scheduler add name=onspot_poller_sched interval=10s on-event=onspot_poller;`;
-            document.getElementById('configCommand').innerText = cmd;
+            setPollerVersion('v7');
             document.getElementById('configModal').classList.add('open');
+        }
+
+        function setPollerVersion(version) {
+            currentVersion = version;
+            const v7Btn = document.getElementById('v7TabBtn');
+            const v6Btn = document.getElementById('v6TabBtn');
+            if (version === 'v7') {
+                v7Btn.className = 'btn btn-primary btn-sm';
+                v6Btn.className = 'btn btn-secondary btn-sm';
+            } else {
+                v7Btn.className = 'btn btn-secondary btn-sm';
+                v6Btn.className = 'btn btn-primary btn-sm';
+            }
+            const scriptUrl = version === 'v7'
+                ? 'https://onspot-3hq4.onrender.com/setup/poller-v7.rsc'
+                : 'https://onspot-3hq4.onrender.com/setup/poller.rsc';
+            const cmd = `/system script add name=onspot_poller source=":do { /tool fetch url=\\"${scriptUrl}\\" http-header-field=\\"X-Poll-Key: ${currentRouterPollKey}\\" dst-path=poller.rsc; /import poller.rsc } on-error={ :log warning \\"Onspot poller download failed\\" }" policy=read,write,test; /system scheduler add name=onspot_poller_sched interval=10s on-event=onspot_poller;`;
+            document.getElementById('configCommand').innerText = cmd;
         }
 
         function closeConfigModal() {
