@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ router.name }} — Site Details — OnSpot Pro</title>
+    <meta name="description" content="Site performance, financials, net profitability, and router configuration.">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+    <style>
+        .financial-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: var(--sp-4);
+            margin-bottom: var(--sp-6);
+        }
+        @media (max-width: 768px) {
+            .financial-summary-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .financial-card {
+            background: var(--admin-card);
+            border: 1px solid var(--admin-border);
+            border-radius: var(--radius-lg);
+            padding: var(--sp-5);
+            display: flex;
+            flex-direction: column;
+        }
+        .financial-card--net-positive {
+            border-left: 4px solid var(--admin-accent);
+        }
+        .financial-card--net-negative {
+            border-left: 4px solid var(--admin-danger);
+        }
+        .category-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: capitalize;
+        }
+        .cat-internet { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+        .cat-lease { background: rgba(139, 92, 246, 0.15); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
+        .cat-equipment { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .cat-repairs { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .cat-other { background: rgba(107, 114, 128, 0.15); color: #9ca3af; border: 1px solid rgba(107, 114, 128, 0.3); }
+    </style>
+</head>
+<body class="admin-page">
+    <div class="admin-container">
+
+        <!-- Header -->
+        <div class="admin-header">
+            <div class="admin-logo">
+                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
+            </div>
+            <div class="admin-header-actions">
+                <span class="admin-system-status">
+                    <span class="status-dot status-dot--online status-dot--pulse"></span>
+                    System Online
+                </span>
+                <a href="{{ url_for('admin_site_detail', router_id=router.id) }}" class="btn btn-secondary">Refresh</a>
+                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="admin-nav">
+            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
+            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Routers</a>
+            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
+            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
+            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
+        </nav>
+
+        <!-- Flash Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
+                {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <!-- Breadcrumb & Page Title -->
+        <div style="margin-bottom: var(--sp-4);">
+            <a href="{{ url_for('admin_routers') }}" style="color: var(--admin-text-muted); text-decoration: none; font-size: 13px;">
+                ← Back to Company Routers
+            </a>
+        </div>
+
+        <div class="section-header mb-6">
+            <div>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <h1 class="section-title" style="font-size: 22px; margin: 0;">{{ router.name }}</h1>
+                    <span class="badge {% if router.last_seen and router.last_seen >= now_cutoff %}badge-success{% else %}badge-neutral{% endif %}">
+                        <span class="status-dot {% if router.last_seen and router.last_seen >= now_cutoff %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                        {{ 'Live' if router.last_seen and router.last_seen >= now_cutoff else 'Offline' }}
+                    </span>
+                    <span class="badge badge-success">Company Owned</span>
+                </div>
+                <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 4px;">
+                    📍 {{ router.location or 'Unassigned Site' }} &bull; Router #{{ router.id }}
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="openAddModal()">+ Log Expense for this Site</button>
+        </div>
+
+        <!-- "This Month" Financial Performance Summary Block -->
+        <div class="section-header mb-3">
+            <h3 class="section-title" style="font-size: 16px;">This Month's Financial Performance</h3>
+            <span style="font-size: 12px; color: var(--admin-text-muted);">Current Calendar Month</span>
+        </div>
+
+        <div class="financial-summary-grid">
+            <div class="financial-card">
+                <div class="metric-label">Revenue (Gross Sales)</div>
+                <div class="metric-value" style="color: #60a5fa;">
+                    Ksh {{ "{:,.0f}".format(financials.month_revenue) }}
+                </div>
+                <div class="metric-sub">Lifetime: Ksh {{ "{:,.0f}".format(financials.total_revenue) }}</div>
+            </div>
+
+            <div class="financial-card">
+                <div class="metric-label">Operating Expenses</div>
+                <div class="metric-value" style="color: #f87171;">
+                    Ksh {{ "{:,.0f}".format(financials.month_expenses) }}
+                </div>
+                <div class="metric-sub">Lifetime: Ksh {{ "{:,.0f}".format(financials.total_expenses) }}</div>
+            </div>
+
+            <div class="financial-card {% if financials.month_net >= 0 %}financial-card--net-positive{% else %}financial-card--net-negative{% endif %}">
+                <div class="metric-label">Net Profitability (Revenue − Costs)</div>
+                <div class="metric-value" style="color: {% if financials.month_net >= 0 %}var(--admin-accent){% else %}var(--admin-danger){% endif %}; font-weight: 700;">
+                    {% if financials.month_net >= 0 %}+{% endif %}Ksh {{ "{:,.0f}".format(financials.month_net) }}
+                </div>
+                <div class="metric-sub" style="color: {% if financials.total_net >= 0 %}var(--admin-accent){% else %}var(--admin-danger){% endif %};">
+                    Lifetime Net: {% if financials.total_net >= 0 %}+{% endif %}Ksh {{ "{:,.0f}".format(financials.total_net) }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Site Operating Expenses Table -->
+        <div class="section-header mb-4">
+            <h3 class="section-title" style="font-size: 16px;">Site Operating Expenses</h3>
+        </div>
+
+        <div class="card-flush mb-8">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Category</th>
+                        <th>Amount</th>
+                        <th>Frequency</th>
+                        <th>Due Date</th>
+                        <th>Status</th>
+                        <th>Note</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for e in financials.expenses %}
+                    <tr>
+                        <td>
+                            <span class="category-badge cat-{{ e.category }}">
+                                {{ e.category }}
+                            </span>
+                        </td>
+                        <td class="cell-accent" style="font-weight: 600;">
+                            Ksh {{ "{:,.0f}".format(e.amount) }}
+                        </td>
+                        <td>
+                            <span class="plan-pill">
+                                {{ 'Monthly Recurring' if e.frequency == 'recurring_monthly' else 'One-Off' }}
+                            </span>
+                        </td>
+                        <td>
+                            <div style="font-size: 13px;">
+                                {{ e.due_date.strftime('%b %d, %Y') if e.due_date and e.due_date.strftime else e.due_date }}
+                            </div>
+                            {% if e.paid_date %}
+                            <div style="font-size: 11px; color: var(--admin-accent);">
+                                Paid: {{ e.paid_date.strftime('%b %d, %Y') if e.paid_date.strftime else e.paid_date }}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if e.status == 'paid' %}
+                            <span class="badge badge-success"><span class="status-dot status-dot--online"></span> Paid</span>
+                            {% elif e.status == 'overdue' %}
+                            <span class="badge badge-danger"><span class="status-dot status-dot--danger status-dot--pulse"></span> Overdue</span>
+                            {% else %}
+                            <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> Pending</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="font-size: 12px; color: var(--admin-text-secondary);">
+                                {{ e.note or '—' }}
+                            </div>
+                        </td>
+                        <td>
+                            <div style="display: flex; gap: var(--sp-2); align-items: center;">
+                                {% if e.status != 'paid' %}
+                                <form action="{{ url_for('admin_expenses_pay', expense_id=e.id) }}" method="POST" style="margin: 0;">
+                                    <button type="submit" class="btn btn-primary btn-xs">Mark Paid</button>
+                                </form>
+                                {% endif %}
+                                <form action="{{ url_for('admin_expenses_delete', expense_id=e.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Delete this expense?');">
+                                    <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7">
+                            <div class="empty-state" style="padding: var(--sp-6) var(--sp-4);">
+                                <div class="empty-state-title">No expenses logged for this site</div>
+                                <div class="empty-state-sub">Click "+ Log Expense for this Site" above to record internet or lease costs.</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Technical Connection Info -->
+        <div class="info-card">
+            <div class="info-card-title">Site MikroTik Configuration</div>
+            <div style="margin-top: 8px; font-size: 13px;">
+                <p><strong>Poll Key:</strong> <code style="margin-left: 8px;">{{ router.poll_key }}</code></p>
+                <p style="margin-top: 6px;"><strong>Captive Portal Redirect:</strong> <code style="margin-left: 8px;">?router_id={{ router.id }}</code></p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Add Expense Modal -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal-box" style="max-width: 520px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Log Expense for {{ router.name }}</h3>
+                <button class="modal-close" onclick="closeAddModal()">✕</button>
+            </div>
+            <form action="{{ url_for('admin_expenses_new') }}" method="POST" class="form-stack">
+                <input type="hidden" name="site_id" value="{{ router.id }}">
+                <div class="form-group">
+                    <label class="form-label" for="add_category">Expense Category</label>
+                    <select id="add_category" name="category" class="form-input" required>
+                        <option value="internet">Internet / ISP (Fiber / 4G)</option>
+                        <option value="lease" selected>Host Lease Fee (Site Partner)</option>
+                        <option value="equipment">Equipment (Router, Cabling, POE)</option>
+                        <option value="repairs">Repairs & Maintenance</option>
+                        <option value="other">Other Operational Cost</option>
+                    </select>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
+                    <div class="form-group">
+                        <label class="form-label" for="add_amount">Amount (KES)</label>
+                        <input type="number" step="0.01" min="1" id="add_amount" name="amount" class="form-input" placeholder="e.g. 5000" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="add_frequency">Frequency</label>
+                        <select id="add_frequency" name="frequency" class="form-input" required>
+                            <option value="recurring_monthly">Recurring Monthly</option>
+                            <option value="one_off">One-Off</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
+                    <div class="form-group">
+                        <label class="form-label" for="add_due_date">Due Date</label>
+                        <input type="date" id="add_due_date" name="due_date" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="add_status">Initial Status</label>
+                        <select id="add_status" name="status" class="form-input">
+                            <option value="pending" selected>Pending</option>
+                            <option value="paid">Already Paid</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="add_note">Description / Note</label>
+                    <input type="text" id="add_note" name="note" class="form-input" placeholder="e.g. Monthly host site lease fee">
+                </div>
+                <div class="form-actions" style="margin-top: var(--sp-4);">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Save Expense</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('add_due_date').value = new Date().toISOString().split('T')[0];
+
+        function openAddModal() {
+            document.getElementById('addModal').classList.add('open');
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.remove('open');
+        }
+
+        document.getElementById('addModal').addEventListener('click', function(e) {
+            if (e.target === this) closeAddModal();
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeAddModal();
+        });
+    </script>
+</body>
+</html>

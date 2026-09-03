@@ -306,6 +306,26 @@ def init_db():
     cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS processed_at TIMESTAMP")
     cursor.execute("ALTER TABLE reseller_payouts ADD COLUMN IF NOT EXISTS reference TEXT")
 
+    # --- Expenses ---
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS expenses (
+            id SERIAL PRIMARY KEY,
+            site_id INTEGER NOT NULL REFERENCES routers(id) ON DELETE CASCADE,
+            category TEXT NOT NULL,
+            amount NUMERIC(10, 2) NOT NULL,
+            frequency TEXT DEFAULT 'one_off',
+            due_date DATE NOT NULL,
+            paid_date DATE,
+            status TEXT DEFAULT 'pending',
+            note TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_site_id ON expenses(site_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date)')
+
     conn.commit()
     conn.close()
     
@@ -419,6 +439,247 @@ def get_legacy_licensee_info():
     row = cursor.fetchone()
     conn.close()
     return row
+
+# --- Expense & Site Cost Functions ---
+
+def get_all_expenses(site_id=None, status=None, category=None):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    query = """
+        SELECT
+            e.*,
+            r.name as site_name,
+            r.location as site_location
+        FROM expenses e
+        JOIN routers r ON e.site_id = r.id
+        WHERE COALESCE(r.site_type, 'owned') = 'owned'
+          AND r.status IS DISTINCT FROM 'deleted'
+    """
+    params = []
+    if site_id:
+        query += " AND e.site_id = %s"
+        params.append(site_id)
+    if status and status != 'all':
+        query += " AND e.status = %s"
+        params.append(status)
+    if category and category != 'all':
+        query += " AND e.category = %s"
+        params.append(category)
+    query += " ORDER BY e.due_date DESC, e.id DESC"
+    cursor.execute(query, tuple(params))
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def get_expense_by_id(expense_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT e.*, r.name as site_name, r.location as site_location
+        FROM expenses e
+        JOIN routers r ON e.site_id = r.id
+        WHERE e.id = %s
+    """, (expense_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+def create_expense(site_id, category, amount, frequency, due_date, note='', status='pending', paid_date=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        INSERT INTO expenses (site_id, category, amount, frequency, due_date, paid_date, status, note)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING id
+    """, (site_id, category, amount, frequency, due_date, paid_date, status, note))
+    expense_id = cursor.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return expense_id
+
+def update_expense(expense_id, category, amount, frequency, due_date, note, status=None, paid_date=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    if status and paid_date is not None:
+        cursor.execute("""
+            UPDATE expenses
+            SET category = %s, amount = %s, frequency = %s, due_date = %s, note = %s, status = %s, paid_date = %s
+            WHERE id = %s
+        """, (category, amount, frequency, due_date, note, status, paid_date, expense_id))
+    elif status:
+        cursor.execute("""
+            UPDATE expenses
+            SET category = %s, amount = %s, frequency = %s, due_date = %s, note = %s, status = %s
+            WHERE id = %s
+        """, (category, amount, frequency, due_date, note, status, expense_id))
+    else:
+        cursor.execute("""
+            UPDATE expenses
+            SET category = %s, amount = %s, frequency = %s, due_date = %s, note = %s
+            WHERE id = %s
+        """, (category, amount, frequency, due_date, note, expense_id))
+    conn.commit()
+    conn.close()
+
+def mark_expense_paid(expense_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE expenses
+        SET status = 'paid', paid_date = CURRENT_DATE
+        WHERE id = %s
+    """, (expense_id,))
+    conn.commit()
+    conn.close()
+
+def delete_expense(expense_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM expenses WHERE id = %s", (expense_id,))
+    conn.commit()
+    conn.close()
+
+def get_pending_lease_payments():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT
+            COALESCE(SUM(e.amount), 0) as total_amount,
+            COUNT(e.id) as count
+        FROM expenses e
+        JOIN routers r ON e.site_id = r.id
+        WHERE e.category = 'lease'
+          AND e.status IN ('pending', 'overdue')
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+          AND r.status IS DISTINCT FROM 'deleted'
+    """)
+    res = cursor.fetchone() or {'total_amount': 0, 'count': 0}
+    conn.close()
+    return float(res['total_amount']), int(res['count'])
+
+def get_site_financials(site_id):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+
+    # 1. This Month Revenue
+    cursor.execute("""
+        SELECT COALESCE(SUM(amount_kes), 0) as month_revenue
+        FROM transactions
+        WHERE router_id = %s
+          AND status = 'success'
+          AND created_at >= DATE_TRUNC('month', CURRENT_DATE)
+    """, (site_id,))
+    month_rev_row = cursor.fetchone()
+    month_revenue = float(month_rev_row['month_revenue']) if month_rev_row else 0.0
+
+    # 2. Total Lifetime Revenue
+    cursor.execute("""
+        SELECT COALESCE(SUM(amount_kes), 0) as total_revenue
+        FROM transactions
+        WHERE router_id = %s
+          AND status = 'success'
+    """, (site_id,))
+    tot_rev_row = cursor.fetchone()
+    total_revenue = float(tot_rev_row['total_revenue']) if tot_rev_row else 0.0
+
+    # 3. This Month Expenses
+    cursor.execute("""
+        SELECT COALESCE(SUM(amount), 0) as month_expenses
+        FROM expenses
+        WHERE site_id = %s
+          AND (
+              frequency = 'recurring_monthly'
+              OR (due_date >= DATE_TRUNC('month', CURRENT_DATE) AND due_date < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')
+          )
+    """, (site_id,))
+    month_exp_row = cursor.fetchone()
+    month_expenses = float(month_exp_row['month_expenses']) if month_exp_row else 0.0
+
+    # 4. Total Lifetime Expenses
+    cursor.execute("""
+        SELECT COALESCE(SUM(amount), 0) as total_expenses
+        FROM expenses
+        WHERE site_id = %s
+    """, (site_id,))
+    tot_exp_row = cursor.fetchone()
+    total_expenses = float(tot_exp_row['total_expenses']) if tot_exp_row else 0.0
+
+    # 5. Site Expenses list
+    cursor.execute("""
+        SELECT * FROM expenses
+        WHERE site_id = %s
+        ORDER BY due_date DESC, id DESC
+    """, (site_id,))
+    site_expenses = cursor.fetchall()
+
+    conn.close()
+
+    return {
+        'month_revenue': month_revenue,
+        'month_expenses': month_expenses,
+        'month_net': month_revenue - month_expenses,
+        'total_revenue': total_revenue,
+        'total_expenses': total_expenses,
+        'total_net': total_revenue - total_expenses,
+        'expenses': site_expenses
+    }
+
+def get_expenses_summary():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT
+            COALESCE(SUM(CASE WHEN e.frequency = 'recurring_monthly' OR (e.due_date >= DATE_TRUNC('month', CURRENT_DATE) AND e.due_date < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month') THEN e.amount ELSE 0 END), 0) as month_total,
+            COALESCE(SUM(CASE WHEN e.status = 'paid' AND (e.paid_date >= DATE_TRUNC('month', CURRENT_DATE) OR (e.due_date >= DATE_TRUNC('month', CURRENT_DATE) AND e.due_date < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')) THEN e.amount ELSE 0 END), 0) as month_paid,
+            COALESCE(SUM(CASE WHEN e.status = 'pending' THEN e.amount ELSE 0 END), 0) as total_pending,
+            COALESCE(SUM(CASE WHEN e.status = 'overdue' THEN e.amount ELSE 0 END), 0) as total_overdue,
+            COUNT(CASE WHEN e.status = 'pending' THEN 1 END) as pending_count,
+            COUNT(CASE WHEN e.status = 'overdue' THEN 1 END) as overdue_count
+        FROM expenses e
+        JOIN routers r ON e.site_id = r.id
+        WHERE COALESCE(r.site_type, 'owned') = 'owned'
+          AND r.status IS DISTINCT FROM 'deleted'
+    """)
+    row = cursor.fetchone()
+    conn.close()
+    return row or {
+        'month_total': 0, 'month_paid': 0, 'total_pending': 0,
+        'total_overdue': 0, 'pending_count': 0, 'overdue_count': 0
+    }
+
+def process_expense_cycles():
+    """Daily/periodic scheduler maintenance for expenses:
+    1. Flips any pending expense with due_date < CURRENT_DATE to 'overdue'.
+    2. For recurring_monthly expenses that were paid whose next due_date has arrived,
+       advances due_date by 1 month, resets status to 'pending', and clears paid_date.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+    # Mark overdue
+    cursor.execute("""
+        UPDATE expenses
+        SET status = 'overdue'
+        WHERE status = 'pending'
+          AND due_date < CURRENT_DATE
+    """)
+    overdue_count = cursor.rowcount
+
+    # Rollover recurring monthly expenses that were paid
+    cursor.execute("""
+        UPDATE expenses
+        SET due_date = due_date + INTERVAL '1 month',
+            status = 'pending',
+            paid_date = NULL
+        WHERE frequency = 'recurring_monthly'
+          AND status = 'paid'
+          AND due_date <= CURRENT_DATE
+    """)
+    rollover_count = cursor.rowcount
+
+    conn.commit()
+    conn.close()
+    return overdue_count, rollover_count
+
 
 def get_all_plans():
     conn = get_db()
@@ -935,6 +1196,8 @@ def get_all_routers():
             CASE WHEN r.last_seen >= NOW() - INTERVAL '3 minutes' THEN true ELSE false END as is_online,
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND t.created_at >= CURRENT_DATE) as today_revenue,
+            (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND t.created_at >= DATE_TRUNC('month', CURRENT_DATE)) as month_revenue,
+            (SELECT COALESCE(SUM(e.amount), 0) FROM expenses e WHERE e.site_id = r.id AND (e.frequency = 'recurring_monthly' OR (e.due_date >= DATE_TRUNC('month', CURRENT_DATE) AND e.due_date < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'))) as month_expenses,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
         FROM routers r
         WHERE r.status IS DISTINCT FROM 'deleted'
@@ -944,6 +1207,10 @@ def get_all_routers():
     ''')
     routers = cursor.fetchall()
     conn.close()
+    for row in routers:
+        m_rev = float(row.get('month_revenue') or 0)
+        m_exp = float(row.get('month_expenses') or 0)
+        row['month_net'] = m_rev - m_exp
     return routers
 
 # --- Reseller Functions ---
@@ -1439,6 +1706,7 @@ def get_dashboard_stats():
     conn.close()
 
     legacy_licensee = get_legacy_licensee_info()
+    pending_lease_amount, pending_lease_count = get_pending_lease_payments()
 
     return {
         'today_revenue': today,
@@ -1461,7 +1729,9 @@ def get_dashboard_stats():
         'recent_billing_attempts': recent_billing_attempts,
         'sys_overview': sys_overview,
         'pending_payouts_count': pending_payouts_count,
-        'legacy_licensee': legacy_licensee
+        'legacy_licensee': legacy_licensee,
+        'pending_lease_amount': pending_lease_amount,
+        'pending_lease_count': pending_lease_count
     }
 
 def get_reseller_by_phone(phone):

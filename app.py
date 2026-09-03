@@ -1816,6 +1816,113 @@ def admin_routers_delete(router_id):
     flash('Router removed from company fleet.', 'success')
     return redirect(url_for('admin_routers'))
 
+@app.route('/admin/routers/<int:router_id>')
+@require_admin_session
+def admin_site_detail(router_id):
+    router = database.get_router_by_id(router_id)
+    if not router or router.get('status') == 'deleted':
+        flash('Site not found or removed.', 'error')
+        return redirect(url_for('admin_routers'))
+    financials = database.get_site_financials(router_id)
+    return render_template('admin_site_detail.html', router=router, financials=financials)
+
+@app.route('/admin/expenses')
+@require_admin_session
+def admin_expenses():
+    site_id_raw = request.args.get('site_id')
+    site_id = int(site_id_raw) if site_id_raw and site_id_raw.isdigit() else None
+    status = request.args.get('status') or 'all'
+    category = request.args.get('category') or 'all'
+
+    expenses = database.get_all_expenses(site_id=site_id, status=status, category=category)
+    summary = database.get_expenses_summary()
+    sites = database.get_all_routers()
+
+    return render_template(
+        'admin_expenses.html',
+        expenses=expenses,
+        summary=summary,
+        sites=sites,
+        current_site_id=site_id,
+        current_status=status,
+        current_category=category
+    )
+
+@app.route('/admin/expenses/new', methods=['POST'])
+@require_admin_session
+def admin_expenses_new():
+    site_id = request.form.get('site_id')
+    category = request.form.get('category')
+    amount = request.form.get('amount')
+    frequency = request.form.get('frequency', 'one_off')
+    due_date = request.form.get('due_date')
+    note = request.form.get('note', '').strip()
+    status = request.form.get('status', 'pending')
+
+    if not site_id or not category or not amount or not due_date:
+        flash('Please fill in all required expense fields.', 'error')
+        return redirect(url_for('admin_expenses'))
+
+    try:
+        amount_val = float(amount)
+        if amount_val <= 0:
+            raise ValueError()
+    except ValueError:
+        flash('Please enter a valid expense amount.', 'error')
+        return redirect(url_for('admin_expenses'))
+
+    paid_date = datetime.now().date() if status == 'paid' else None
+    database.create_expense(
+        site_id=int(site_id),
+        category=category,
+        amount=amount_val,
+        frequency=frequency,
+        due_date=due_date,
+        note=note,
+        status=status,
+        paid_date=paid_date
+    )
+    flash('Expense recorded successfully.', 'success')
+    referrer = request.referrer
+    if referrer and '/admin/routers/' in referrer:
+        return redirect(referrer)
+    return redirect(url_for('admin_expenses'))
+
+@app.route('/admin/expenses/<int:expense_id>/pay', methods=['POST'])
+@require_admin_session
+def admin_expenses_pay(expense_id):
+    database.mark_expense_paid(expense_id)
+    flash('Expense marked as paid.', 'success')
+    return redirect(request.referrer or url_for('admin_expenses'))
+
+@app.route('/admin/expenses/<int:expense_id>/edit', methods=['POST'])
+@require_admin_session
+def admin_expenses_edit(expense_id):
+    category = request.form.get('category')
+    amount = request.form.get('amount')
+    frequency = request.form.get('frequency', 'one_off')
+    due_date = request.form.get('due_date')
+    note = request.form.get('note', '').strip()
+    status = request.form.get('status')
+
+    try:
+        amount_val = float(amount)
+    except (TypeError, ValueError):
+        flash('Invalid amount.', 'error')
+        return redirect(request.referrer or url_for('admin_expenses'))
+
+    paid_date = datetime.now().date() if status == 'paid' else None
+    database.update_expense(expense_id, category, amount_val, frequency, due_date, note, status=status, paid_date=paid_date)
+    flash('Expense updated successfully.', 'success')
+    return redirect(request.referrer or url_for('admin_expenses'))
+
+@app.route('/admin/expenses/<int:expense_id>/delete', methods=['POST'])
+@require_admin_session
+def admin_expenses_delete(expense_id):
+    database.delete_expense(expense_id)
+    flash('Expense deleted.', 'success')
+    return redirect(request.referrer or url_for('admin_expenses'))
+
 @app.route('/admin/resellers')
 @require_admin_session
 def admin_resellers():
@@ -2279,6 +2386,14 @@ def expire_stale_pending_transactions_job():
     if updated:
         logger.info("Scheduler Job: Marked %s stale pending transaction(s) as failed", updated)
 
+def process_expenses_job():
+    try:
+        overdue, rollover = database.process_expense_cycles()
+        if overdue or rollover:
+            logger.info("Scheduler Job: %d expenses marked overdue, %d recurring rolled over", overdue, rollover)
+    except Exception as e:
+        logger.error("Scheduler Job Error in process_expenses_job: %s", e)
+
 scheduler = BackgroundScheduler()
 scheduler.add_job(expire_sessions, 'interval', minutes=5)
 scheduler.add_job(cleanup_old_records, 'cron', hour=2, minute=0)
@@ -2287,6 +2402,7 @@ scheduler.add_job(expire_vouchers_job, 'interval', minutes=15)
 scheduler.add_job(expire_stale_pending_transactions_job, 'interval', minutes=5)
 scheduler.add_job(process_subscriptions_job, 'interval', hours=12) # Check twice a day
 scheduler.add_job(cleanup_abandoned_pending_routers_job, 'cron', hour=3, minute=0) # Daily at 3am
+scheduler.add_job(process_expenses_job, 'cron', hour=0, minute=30) # Daily at 00:30
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'
