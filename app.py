@@ -1805,8 +1805,15 @@ def admin_routers_new():
         flash("Name and location are required.", 'error')
         return redirect(url_for('admin_routers'))
     poll_key = str(uuid.uuid4())
-    database.create_router(name, location, poll_key)
-    flash(f"Router '{name}' created successfully.", 'success')
+    database.create_router(name, location, poll_key, site_type='owned')
+    flash(f"Router '{name}' added to company fleet successfully.", 'success')
+    return redirect(url_for('admin_routers'))
+
+@app.route('/admin/routers/<int:router_id>/delete', methods=['POST'])
+@require_admin_session
+def admin_routers_delete(router_id):
+    database.delete_owned_router(router_id)
+    flash('Router removed from company fleet.', 'success')
     return redirect(url_for('admin_routers'))
 
 @app.route('/admin/resellers')

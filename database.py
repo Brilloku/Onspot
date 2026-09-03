@@ -857,18 +857,25 @@ def get_reactivatable_sessions_for_router(router_id):
     return sessions
 
 
-def create_router(name, location, poll_key):
+def create_router(name, location, poll_key, site_type='owned'):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO routers (name, location, poll_key)
-        VALUES (%s, %s, %s)
+        INSERT INTO routers (name, location, poll_key, site_type)
+        VALUES (%s, %s, %s, %s)
         RETURNING id
-    ''', (name, location, poll_key))
+    ''', (name, location, poll_key, site_type))
     router_id = cursor.fetchone()[0]
     conn.commit()
     conn.close()
     return router_id
+
+def delete_owned_router(router_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE routers SET status = 'deleted' WHERE id = %s AND COALESCE(site_type, 'owned') = 'owned'", (router_id,))
+    conn.commit()
+    conn.close()
 
 def get_pending_router_for_reseller(reseller_id):
     """Return the most recent router for a reseller stuck in
@@ -925,7 +932,9 @@ def get_all_routers():
     cursor.execute('''
         SELECT
             r.*,
+            CASE WHEN r.last_seen >= NOW() - INTERVAL '3 minutes' THEN true ELSE false END as is_online,
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
+            (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND t.created_at >= CURRENT_DATE) as today_revenue,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
         FROM routers r
         WHERE r.status IS DISTINCT FROM 'deleted'

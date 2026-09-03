@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Routers — OnSpot Pro</title>
-    <meta name="description" content="Register and manage MikroTik routers on the OnSpot platform.">
+    <title>Company Fleet Routers — OnSpot Pro</title>
+    <meta name="description" content="Manage and monitor Onspot Nexalink owned company router fleet.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
@@ -36,7 +36,6 @@
             <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
             <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Routers</a>
             <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Resellers</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
         </nav>
 
@@ -51,9 +50,38 @@
           {% endif %}
         {% endwith %}
 
+        <!-- Fleet Overview Metric Cards -->
+        <div class="metric-grid mb-6">
+            <div class="metric-card">
+                <div class="metric-label">Company Fleet Routers</div>
+                <div class="metric-value metric-value--accent">{{ routers|length }}</div>
+                <div class="metric-sub">Owned hotspot infrastructure</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Fleet Online</div>
+                <div class="metric-value">{{ routers|selectattr('is_online')|list|length }} / {{ routers|length }}</div>
+                <div class="metric-sub">Live 3-minute heartbeat</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Active Client Connections</div>
+                <div class="metric-value">{{ routers|map(attribute='active_sessions_count')|sum }}</div>
+                <div class="metric-sub">Connected across all sites</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Fleet Hotspot Sales</div>
+                <div class="metric-value">Ksh {{ "{:,.0f}".format(routers|map(attribute='revenue')|sum) }}</div>
+                <div class="metric-sub">100% captured to Paystack</div>
+            </div>
+        </div>
+
         <!-- Page Header -->
         <div class="section-header mb-6">
-            <h1 class="section-title" style="font-size: 20px;">Registered Routers</h1>
+            <div>
+                <h1 class="section-title" style="font-size: 20px; margin: 0;">Owned Router Fleet</h1>
+                <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+                    Monitor router heartbeats, live user sessions, and site sales
+                </div>
+            </div>
             <button type="button" class="btn btn-primary" onclick="openRegisterModal()">+ Register Router</button>
         </div>
 
@@ -62,11 +90,11 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Router / Location</th>
-                        <th>Subscription</th>
-                        <th>Billing</th>
-                        <th>Installation</th>
-                        <th>Revenue</th>
+                        <th>Router / Site</th>
+                        <th>Heartbeat & Status</th>
+                        <th>Active Clients</th>
+                        <th>Hotspot Revenue</th>
+                        <th>Fleet Type</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -74,62 +102,53 @@
                     {% for r in routers %}
                     <tr>
                         <td>
-                            <div class="cell-primary">{{ r.name }}</div>
-                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ r.location or 'N/A' }}</div>
-                            <div class="cell-mono" style="margin-top: 2px;">{{ r.poll_key[:8] }}...</div>
+                            <div class="cell-primary" style="font-weight: 600;">{{ r.name }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ r.location or 'Unassigned Site' }}</div>
+                            <div style="font-size: 11px; font-family: var(--admin-mono); color: var(--admin-text-secondary); margin-top: 4px;">
+                                Poll Key: <span id="key-{{ r.id }}">{{ r.poll_key }}</span>
+                                <button type="button" class="btn btn-xs btn-secondary" style="margin-left: 6px; padding: 2px 6px;" onclick="copyText('key-{{ r.id }}')">Copy</button>
+                            </div>
                         </td>
                         <td>
-                            <span class="badge {% if r.subscription_status == 'active' %}badge-success{% elif r.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
-                                {{ r.subscription_status }}
+                            <span class="badge {% if r.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                                <span class="status-dot {% if r.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                                {{ 'Online' if r.is_online else 'Offline' }}
+                            </span>
+                            <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 4px;">
+                                {% if r.last_seen %}
+                                    Seen: {{ r.last_seen.strftime('%Y-%m-%d %H:%M') if r.last_seen.strftime else r.last_seen }}
+                                {% else %}
+                                    Never connected
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge badge-info" style="font-size: 13px;">
+                                {{ r.active_sessions_count or 0 }} Active
                             </span>
                         </td>
                         <td>
-                            <div style="font-size: 13px;">{{ r.next_billing_date.strftime('%Y-%m-%d') if r.next_billing_date else 'N/A' }}</div>
-                            <div style="font-size: 12px; color: var(--admin-text-muted);">KES {{ r.monthly_fee }}</div>
+                            <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(r.today_revenue or 0) }} <span style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">today</span></div>
+                            <div style="font-size: 11px; color: var(--admin-text-secondary); margin-top: 2px;">Total: Ksh {{ "{:,.0f}".format(r.revenue or 0) }}</div>
                         </td>
                         <td>
-                            {% if r.installation_fee_paid %}
-                                <span class="badge badge-success" style="margin-right: 6px;">Paid</span>
-                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                    <input type="hidden" name="action" value="unmark_installation_paid">
-                                    <button type="submit" class="btn btn-danger btn-xs" onclick="return confirm('Unmark installation as paid?')">Unmark</button>
-                                </form>
-                            {% else %}
-                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                    <input type="hidden" name="action" value="mark_installation_paid">
-                                    <button type="submit" class="btn btn-primary btn-xs">Mark Paid</button>
-                                </form>
-                            {% endif %}
-                        </td>
-                        <td class="cell-accent">
-                            Ksh {{ "{:,.0f}".format(r.revenue) }}
+                            <span class="badge badge-success">Company Owned</span>
                         </td>
                         <td>
-                            <div class="action-group">
-                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                    <input type="hidden" name="action" value="retry_charge">
-                                    <button type="submit" class="btn btn-secondary btn-sm">Retry Bill</button>
+                            <div class="action-group" style="display: flex; gap: var(--sp-2);">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="showConfigModal('{{ r.name }}', '{{ r.id }}', '{{ r.poll_key }}')">Poller Setup</button>
+                                <form action="{{ url_for('admin_routers_delete', router_id=r.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Remove \'{{ r.name }}\' from company fleet?');">
+                                    <button type="submit" class="btn btn-danger btn-sm">Remove</button>
                                 </form>
-                                {% if r.subscription_status != 'suspended' %}
-                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                    <input type="hidden" name="action" value="suspend">
-                                    <button type="submit" class="btn btn-danger btn-sm">Suspend</button>
-                                </form>
-                                {% else %}
-                                <form action="{{ url_for('admin_router_subscription', router_id=r.id) }}" method="POST" style="display:inline;">
-                                    <input type="hidden" name="action" value="reactivate">
-                                    <button type="submit" class="btn btn-primary btn-sm">Reactivate</button>
-                                </form>
-                                {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
                         <td colspan="6">
-                            <div class="empty-state">
-                                <div class="empty-state-title">No routers registered yet</div>
-                                <div class="empty-state-sub">Click "Register Router" above to add your first MikroTik device.</div>
+                            <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                <div class="empty-state-title">No company routers registered yet</div>
+                                <div class="empty-state-sub">Click "+ Register Router" above to add your first company-owned MikroTik site.</div>
                             </div>
                         </td>
                     </tr>
@@ -140,10 +159,18 @@
 
         <!-- Integration Guide -->
         <div class="info-card">
-            <div class="info-card-title">Integration Guide</div>
-            <p style="margin-bottom: 8px;">To link a new router, update your MikroTik poller script header parameter:</p>
-            <code>X-Poll-Key: &lt;router_poll_key&gt;</code>
-            <p>Also configure the redirection HTML to include the query parameter: <span style="color: var(--admin-accent); font-family: var(--admin-mono); font-size: 12px;">?router_id=&lt;router_id&gt;</span></p>
+            <div class="info-card-title" style="color: var(--admin-accent);">Company Router Deployment Guide</div>
+            <p style="margin-bottom: 8px; line-height: 1.5;">
+                Company routers run under the owned-fleet model: Onspot Nexalink owns the hardware, collects 100% of hotspot sales via Paystack, and monitors device heartbeats directly.
+            </p>
+            <div style="margin: var(--sp-3) 0;">
+                <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">1. MikroTik Poller Script Header:</p>
+                <code>X-Poll-Key: &lt;router_poll_key&gt;</code>
+            </div>
+            <div style="margin: var(--sp-3) 0;">
+                <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">2. Hotspot Captive Portal Redirection URL Parameter:</p>
+                <code>?router_id=&lt;router_id&gt;</code>
+            </div>
         </div>
     </div>
 
@@ -151,23 +178,45 @@
     <div class="modal-overlay" id="registerModal">
         <div class="modal-box">
             <div class="modal-header">
-                <h3 class="modal-title">Register New Router</h3>
+                <h3 class="modal-title">Register Company Router</h3>
                 <button class="modal-close" onclick="closeRegisterModal()">✕</button>
             </div>
             <form action="{{ url_for('admin_routers_new') }}" method="POST" class="form-stack">
                 <div class="form-group">
-                    <label class="form-label" for="name">Router Identifier Name</label>
-                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Main Mikrotik 4011" required>
+                    <label class="form-label" for="name">Router / Site Identifier</label>
+                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Main Hub - hEX S" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="location">Location / Subnet Info</label>
-                    <input type="text" id="location" name="location" class="form-input" placeholder="e.g., Nairobi Coffee Shop" required>
+                    <label class="form-label" for="location">Site Location / Host Details</label>
+                    <input type="text" id="location" name="location" class="form-input" placeholder="e.g., Westlands Food Court - Site #1" required>
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Register Router</button>
+                <div class="form-actions" style="margin-top: var(--sp-4);">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Add to Fleet</button>
                     <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Poller Setup Modal -->
+    <div class="modal-overlay" id="configModal">
+        <div class="modal-box" style="max-width: 580px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modalConfigTitle">MikroTik Setup Instructions</h3>
+                <button class="modal-close" onclick="closeConfigModal()">✕</button>
+            </div>
+            <div style="margin-bottom: var(--sp-4);">
+                <p style="font-size: 13px; color: var(--admin-text-secondary); margin-bottom: var(--sp-3);">
+                    Run this command in the RouterOS terminal or add it to the scheduler to link this router to your Onspot dashboard:
+                </p>
+                <div style="position: relative;">
+                    <pre id="configCommand" style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); font-family: var(--admin-mono); font-size: 12px; color: var(--admin-text); word-break: break-all; white-space: pre-wrap; margin: 0;"></pre>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-primary" onclick="copyConfigCommand()" id="copyCommandBtn">Copy Terminal Command</button>
+                <button type="button" class="btn btn-secondary" onclick="closeConfigModal()">Close</button>
+            </div>
         </div>
     </div>
 
@@ -180,62 +229,56 @@
             document.getElementById('registerModal').classList.remove('open');
         }
 
+        function showConfigModal(name, id, pollKey) {
+            document.getElementById('modalConfigTitle').innerText = name + ' (Router #' + id + ') Setup';
+            const cmd = `/system script add name=onspot_poller source=":do { /tool fetch url=\\"https://onspot-3hq4.onrender.com/setup/poller.rsc\\" http-header-field=\\"X-Poll-Key: ${pollKey}\\" dst-path=poller.rsc; /import poller.rsc } on-error={ :log warning \\"Onspot poller download failed\\" }" policy=read,write,test; /system scheduler add name=onspot_poller_sched interval=10s on-event=onspot_poller;`;
+            document.getElementById('configCommand').innerText = cmd;
+            document.getElementById('configModal').classList.add('open');
+        }
+
+        function closeConfigModal() {
+            document.getElementById('configModal').classList.remove('open');
+        }
+
+        function copyConfigCommand() {
+            const cmd = document.getElementById('configCommand').innerText;
+            navigator.clipboard.writeText(cmd).then(() => {
+                const btn = document.getElementById('copyCommandBtn');
+                const orig = btn.innerText;
+                btn.innerText = 'Copied to Clipboard!';
+                setTimeout(() => { btn.innerText = orig; }, 2000);
+            });
+        }
+
         document.getElementById('registerModal').addEventListener('click', function(e) {
             if (e.target === this) closeRegisterModal();
         });
 
+        document.getElementById('configModal').addEventListener('click', function(e) {
+            if (e.target === this) closeConfigModal();
+        });
+
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeRegisterModal();
+            if (e.key === 'Escape') {
+                closeRegisterModal();
+                closeConfigModal();
+            }
         });
 
         function copyText(elementId) {
-            const text = document.getElementById(elementId).innerText;
+            const text = document.getElementById(elementId).innerText.trim();
             navigator.clipboard.writeText(text).then(() => {
-                const button = document.querySelector(`[onclick="copyText('${elementId}')"]`);
+                const button = event.target;
                 const originalText = button.innerText;
                 button.innerText = 'Copied!';
-                button.style.color = '#34d399';
+                button.style.color = 'var(--admin-accent)';
                 setTimeout(() => {
                     button.innerText = originalText;
                     button.style.color = '';
                 }, 2000);
             }).catch(err => {
-                alert('Could not copy text: ' + err);
+                alert('Could not copy: ' + err);
             });
-        }
-
-        async function triggerPollerUpdate(routerId, button) {
-            if (!button) return;
-            const originalText = button.innerText;
-            button.disabled = true;
-            button.innerText = 'Updating...';
-            try {
-                const res = await fetch(`/api/routers/${routerId}/update-poller`, { method: 'POST' });
-                const data = await res.json();
-                alert(data.message || 'Poller update completed');
-            } catch (err) {
-                alert('Failed to trigger update: ' + err.message);
-            } finally {
-                button.disabled = false;
-                button.innerText = originalText;
-            }
-        }
-
-        async function forcePollerUpdate(routerId, button) {
-            if (!button) return;
-            const originalText = button.innerText;
-            button.disabled = true;
-            button.innerText = 'Refreshing...';
-            try {
-                const res = await fetch(`/api/routers/${routerId}/force-poller-update`, { method: 'POST' });
-                const data = await res.json();
-                alert(data.message || 'Force update request completed');
-            } catch (err) {
-                alert('Failed to force update: ' + err.message);
-            } finally {
-                button.disabled = false;
-                button.innerText = originalText;
-            }
         }
     </script>
 </body>

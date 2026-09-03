@@ -78,6 +78,13 @@ is no lint, typecheck, or CI configured.
 - **Orphan type-suppressor comments** (`# pyrefly: ignore [missing-import]`) on
   `app.py:2` and `upload_login.py:1` — there is no `pyrefly.toml`/`pyproject.toml`.
   Don't add more suppressors without first adding config.
+- **`site_type` on `routers` ('owned' vs 'legacy_licensed')**: All fleet aggregates
+  (`get_dashboard_stats()`, `get_active_sessions()`, `get_all_routers()`) MUST filter
+  `COALESCE(site_type, 'owned') = 'owned'`. Rodgers Maina (Police Canteen) is the only
+  `legacy_licensed` router; his sales/heartbeat must not pollute fleet stats.
+- **Legacy licensee payouts**: Rodgers Maina retains 100% of his hotspot sales and
+  requests payouts via the reseller portal. Requests are managed at `/admin/resellers`;
+  the admin dashboard Legacy License Account card alerts admins when pending requests exist.
 - **Scheduler double-start guard** (`app.py:2208-2214`) uses `WERKZEUG_RUN_MAIN`. When
   `app.debug` is False, the scheduler starts on import. If you call `app.run()` from a
   custom entrypoint, double-check `scheduler.running` before calling `.start()` again.
