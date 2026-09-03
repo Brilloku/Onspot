@@ -158,6 +158,7 @@ def init_db():
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS next_billing_date TIMESTAMP')
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS subscription_status TEXT DEFAULT \'active\'')
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS installation_fee_paid BOOLEAN DEFAULT FALSE')
+    cursor.execute("ALTER TABLE routers ADD COLUMN IF NOT EXISTS site_type TEXT DEFAULT 'owned'")
 
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS subscription_payments (
@@ -310,6 +311,7 @@ def init_db():
     
     # Run migrations
     migrate_to_subscriptions()
+    migrate_site_types()
 
 def migrate_to_subscriptions():
     """Migrate existing routers to the new subscription model.
@@ -366,6 +368,57 @@ def migrate_to_subscriptions():
 
     conn.commit()
     conn.close()
+
+def migrate_site_types():
+    """Backfill site_type on routers: all rows default to 'owned';
+    any router belonging to a reseller matching Rodgers Maina / Police Canteen
+    is set to 'legacy_licensed'. Safe to re-run — idempotent.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE routers SET site_type = 'owned' WHERE site_type IS NULL")
+    cursor.execute("""
+        UPDATE routers
+        SET site_type = 'legacy_licensed'
+        WHERE reseller_id IN (
+            SELECT id FROM resellers
+            WHERE LOWER(name) LIKE '%rodgers%'
+               OR LOWER(business_name) LIKE '%police%'
+               OR LOWER(business_name) LIKE '%canteen%'
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+def get_legacy_licensee_info():
+    """Return billing status for the one legacy-licensed reseller (Police Canteen).
+    Returns None if no legacy_licensed router exists.
+    """
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute("""
+        SELECT
+            r.id,
+            r.name as router_name,
+            r.location,
+            r.subscription_status,
+            r.next_billing_date,
+            res.name as reseller_name,
+            res.business_name,
+            (
+                SELECT MAX(sp.paid_at)
+                FROM subscription_payments sp
+                WHERE sp.router_id = r.id AND sp.status = 'success'
+            ) as last_paid_at
+        FROM routers r
+        JOIN resellers res ON r.reseller_id = res.id
+        WHERE r.site_type = 'legacy_licensed'
+          AND r.status IS DISTINCT FROM 'deleted'
+        LIMIT 1
+    """)
+    row = cursor.fetchone()
+    conn.close()
+    return row
 
 def get_all_plans():
     conn = get_db()
@@ -737,7 +790,7 @@ def get_active_sessions():
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute("""
-        SELECT 
+        SELECT
             s.*,
             r.name as router_name,
             r.location as router_location,
@@ -746,6 +799,7 @@ def get_active_sessions():
         LEFT JOIN routers r ON s.router_id = r.id
         LEFT JOIN resellers res ON r.reseller_id = res.id
         WHERE s.status = 'active' AND s.expires_at > NOW()
+          AND COALESCE(r.site_type, 'owned') = 'owned'
         ORDER BY s.activated_at DESC NULLS LAST
     """)
     sessions = cursor.fetchall()
@@ -869,13 +923,14 @@ def get_all_routers():
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute('''
-        SELECT 
+        SELECT
             r.*,
             (SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active' AND s.expires_at > NOW()) as active_sessions_count,
             (SELECT COALESCE(SUM(t.amount_kes), 0) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success') as revenue
         FROM routers r
         WHERE r.status IS DISTINCT FROM 'deleted'
           AND COALESCE(r.subscription_status, '') != 'pending'
+          AND COALESCE(r.site_type, 'owned') = 'owned'
         ORDER BY r.created_at DESC
     ''')
     routers = cursor.fetchall()
@@ -1195,34 +1250,63 @@ def mark_session_router_cleaned(mac_address, router_id=None):
 def get_dashboard_stats():
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    
-    # 1. Hotspot Sales Metrics (Reseller Network Volume)
-    cursor.execute("SELECT COALESCE(SUM(amount_kes),0) FROM transactions WHERE status='success' AND DATE(created_at)=CURRENT_DATE")
+
+    # 1. Hotspot Sales Metrics — owned sites only
+    cursor.execute("""
+        SELECT COALESCE(SUM(t.amount_kes),0)
+        FROM transactions t
+        LEFT JOIN routers r ON t.router_id = r.id
+        WHERE t.status='success'
+          AND DATE(t.created_at)=CURRENT_DATE
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+    """)
     today = cursor.fetchone()['coalesce']
-    cursor.execute("SELECT COALESCE(SUM(amount_kes),0) FROM transactions WHERE status='success' AND created_at >= NOW() - INTERVAL '7 days'")
+    cursor.execute("""
+        SELECT COALESCE(SUM(t.amount_kes),0)
+        FROM transactions t
+        LEFT JOIN routers r ON t.router_id = r.id
+        WHERE t.status='success'
+          AND t.created_at >= NOW() - INTERVAL '7 days'
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+    """)
     week = cursor.fetchone()['coalesce']
-    cursor.execute("SELECT COALESCE(SUM(amount_kes),0) FROM transactions WHERE status='success' AND created_at >= DATE_TRUNC('month', CURRENT_DATE)")
+    cursor.execute("""
+        SELECT COALESCE(SUM(t.amount_kes),0)
+        FROM transactions t
+        LEFT JOIN routers r ON t.router_id = r.id
+        WHERE t.status='success'
+          AND t.created_at >= DATE_TRUNC('month', CURRENT_DATE)
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+    """)
     month = cursor.fetchone()['coalesce']
-    cursor.execute("SELECT COALESCE(SUM(amount_kes),0) FROM transactions WHERE status='success'")
+    cursor.execute("""
+        SELECT COALESCE(SUM(t.amount_kes),0)
+        FROM transactions t
+        LEFT JOIN routers r ON t.router_id = r.id
+        WHERE t.status='success'
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+    """)
     total = cursor.fetchone()['coalesce']
     cursor.execute("""
-        SELECT t.*, p.name as plan_name, res.name as reseller_name, r.name as router_name 
-        FROM transactions t 
-        LEFT JOIN plans p ON t.plan_id = p.id 
+        SELECT t.*, p.name as plan_name, res.name as reseller_name, r.name as router_name
+        FROM transactions t
+        LEFT JOIN plans p ON t.plan_id = p.id
         LEFT JOIN resellers res ON t.reseller_id = res.id
         LEFT JOIN routers r ON t.router_id = r.id
+        WHERE COALESCE(r.site_type, 'owned') = 'owned'
         ORDER BY t.created_at DESC LIMIT 20
     """)
     recent = cursor.fetchall()
 
-    # 2. Platform SaaS Subscription Metrics (Flat KES 500/mo + KES 1,000 Setup)
+    # 2. Platform SaaS Subscription Metrics — owned sites only
     cursor.execute("""
-        SELECT 
+        SELECT
             COUNT(CASE WHEN COALESCE(subscription_status, 'active') = 'active' THEN 1 END) as active_count,
             COUNT(CASE WHEN subscription_status = 'past_due' THEN 1 END) as past_due_count,
             COUNT(CASE WHEN subscription_status = 'suspended' THEN 1 END) as suspended_count
         FROM routers
         WHERE status IS DISTINCT FROM 'deleted'
+          AND COALESCE(site_type, 'owned') = 'owned'
     """)
     sub_counts = cursor.fetchone() or {'active_count': 0, 'past_due_count': 0, 'suspended_count': 0}
     active_subs = sub_counts.get('active_count', 0)
@@ -1235,12 +1319,15 @@ def get_dashboard_stats():
     cursor.execute("SELECT COALESCE(SUM(amount), 0) FROM subscription_payments WHERE status = 'success'")
     total_sub_revenue = cursor.fetchone()['coalesce']
 
-    # 3. Real 7-day daily trends for Chart.js
+    # 3. Real 7-day daily trends — owned sites only
     cursor.execute("""
-        SELECT DATE(created_at) as day_date, COALESCE(SUM(amount_kes), 0) as total
-        FROM transactions
-        WHERE status = 'success' AND created_at >= CURRENT_DATE - INTERVAL '6 days'
-        GROUP BY DATE(created_at)
+        SELECT DATE(t.created_at) as day_date, COALESCE(SUM(t.amount_kes), 0) as total
+        FROM transactions t
+        LEFT JOIN routers r ON t.router_id = r.id
+        WHERE t.status = 'success'
+          AND t.created_at >= CURRENT_DATE - INTERVAL '6 days'
+          AND COALESCE(r.site_type, 'owned') = 'owned'
+        GROUP BY DATE(t.created_at)
     """)
     hotspot_daily_map = {row['day_date'].strftime("%Y-%m-%d") if hasattr(row['day_date'], 'strftime') else str(row['day_date']): int(row['total']) for row in cursor.fetchall()}
 
@@ -1263,9 +1350,9 @@ def get_dashboard_stats():
         chart_hotspot_data.append(hotspot_daily_map.get(d_str, 0))
         chart_sub_data.append(sub_daily_map.get(d_str, 0))
 
-    # 4. Router dashboard cards with live heartbeat & subscription status
+    # 4. Router dashboard cards — owned sites only
     cursor.execute('''
-        SELECT 
+        SELECT
             r.id,
             r.name,
             r.location,
@@ -1279,42 +1366,26 @@ def get_dashboard_stats():
         LEFT JOIN resellers res ON r.reseller_id = res.id
         WHERE r.status IS DISTINCT FROM 'deleted'
           AND COALESCE(r.subscription_status, '') != 'pending'
+          AND COALESCE(r.site_type, 'owned') = 'owned'
         ORDER BY r.created_at DESC
     ''')
     router_cards = cursor.fetchall()
 
-    # 5. Reseller dashboard stats (top 5 by sales count this month)
+    # 5. Session health counts — owned sites only
     cursor.execute('''
-        SELECT 
-            r.id,
-            r.name,
-            r.tier,
-            (SELECT COUNT(*) FROM routers ro WHERE ro.reseller_id = r.id AND ro.status IS DISTINCT FROM 'deleted') as router_count,
-            COUNT(t.id) as sales_count,
-            COALESCE(SUM(t.amount_kes), 0) as total_sales_amount
-        FROM resellers r
-        LEFT JOIN transactions t ON t.reseller_id = r.id 
-          AND t.status = 'success' 
-          AND t.created_at >= DATE_TRUNC('month', CURRENT_DATE)
-        GROUP BY r.id
-        ORDER BY sales_count DESC, total_sales_amount DESC
-        LIMIT 5
-    ''')
-    top_resellers = cursor.fetchall()
-
-    # 6. Session health counts
-    cursor.execute('''
-        SELECT 
-            COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_count,
-            COUNT(CASE WHEN status = 'active' AND expires_at > NOW() THEN 1 END) as active_count,
-            COUNT(CASE WHEN status = 'expired' OR (status = 'active' AND expires_at <= NOW()) THEN 1 END) as expired_count
-        FROM sessions
+        SELECT
+            COUNT(CASE WHEN s.status = 'pending' THEN 1 END) as pending_count,
+            COUNT(CASE WHEN s.status = 'active' AND s.expires_at > NOW() THEN 1 END) as active_count,
+            COUNT(CASE WHEN s.status = 'expired' OR (s.status = 'active' AND s.expires_at <= NOW()) THEN 1 END) as expired_count
+        FROM sessions s
+        LEFT JOIN routers r ON s.router_id = r.id
+        WHERE COALESCE(r.site_type, 'owned') = 'owned'
     ''')
     health = cursor.fetchone() or {'pending_count': 0, 'active_count': 0, 'expired_count': 0}
 
-    # 7. Voucher Platform Oversight
+    # 6. Voucher Platform Oversight
     cursor.execute('''
-        SELECT 
+        SELECT
             (SELECT COUNT(*) FROM voucher_batches) as total_batches,
             (SELECT COUNT(*) FROM vouchers) as total_vouchers,
             (SELECT COUNT(*) FROM vouchers WHERE status = 'redeemed') as redeemed_vouchers,
@@ -1322,9 +1393,9 @@ def get_dashboard_stats():
     ''')
     voucher_stats = cursor.fetchone() or {'total_batches': 0, 'total_vouchers': 0, 'redeemed_vouchers': 0, 'active_vouchers': 0}
 
-    # 8. Recent Billing Attempts Audit Log
+    # 7. Recent Billing Attempts Audit Log
     cursor.execute('''
-        SELECT 
+        SELECT
             b.id,
             b.router_id,
             b.amount,
@@ -1342,21 +1413,24 @@ def get_dashboard_stats():
     ''')
     recent_billing_attempts = cursor.fetchall()
 
-    # 9. System / Network Overview
+    # 8. System / Network Overview — owned sites only
     cursor.execute('''
-        SELECT 
-            (SELECT COUNT(*) FROM routers WHERE status IS DISTINCT FROM 'deleted') as total_routers,
-            (SELECT COUNT(*) FROM routers WHERE status IS DISTINCT FROM 'deleted' AND last_seen >= NOW() - INTERVAL '3 minutes') as online_routers,
+        SELECT
+            (SELECT COUNT(*) FROM routers WHERE status IS DISTINCT FROM 'deleted' AND COALESCE(site_type, 'owned') = 'owned') as total_routers,
+            (SELECT COUNT(*) FROM routers WHERE status IS DISTINCT FROM 'deleted' AND last_seen >= NOW() - INTERVAL '3 minutes' AND COALESCE(site_type, 'owned') = 'owned') as online_routers,
             (SELECT COUNT(*) FROM resellers) as total_resellers
     ''')
     sys_overview = cursor.fetchone() or {'total_routers': 0, 'online_routers': 0, 'total_resellers': 0}
 
-    # 10. Reseller Payouts Overview
+    # 9. Reseller Payouts Overview
     cursor.execute("SELECT COUNT(*) FROM reseller_payouts WHERE status = 'pending'")
     pending_payouts_res = cursor.fetchone()
     pending_payouts_count = pending_payouts_res['count'] if pending_payouts_res else 0
 
     conn.close()
+
+    legacy_licensee = get_legacy_licensee_info()
+
     return {
         'today_revenue': today,
         'week_revenue': week,
@@ -1373,12 +1447,12 @@ def get_dashboard_stats():
         'chart_subscription_data': chart_sub_data,
         'recent_transactions': recent,
         'router_cards': router_cards,
-        'top_resellers': top_resellers,
         'session_health': health,
         'voucher_stats': voucher_stats,
         'recent_billing_attempts': recent_billing_attempts,
         'sys_overview': sys_overview,
-        'pending_payouts_count': pending_payouts_count
+        'pending_payouts_count': pending_payouts_count,
+        'legacy_licensee': legacy_licensee
     }
 
 def get_reseller_by_phone(phone):

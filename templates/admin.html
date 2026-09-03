@@ -40,7 +40,6 @@
             <a href="{{ url_for('admin') }}" class="admin-nav-link active">Dashboard</a>
             <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
             <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link">Resellers</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
         </nav>
 
@@ -59,11 +58,9 @@
         <div class="summary-banner mb-6">
             <div class="summary-banner-inner">
                 <div>
-                    <div class="summary-group-label">Platform Subscriptions (KES 500/mo)</div>
+                    <div class="summary-group-label">Fleet Online</div>
                     <div class="summary-badges">
-                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.active_subscriptions or 0 }} Active</span>
-                        <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> {{ stats.past_due_subscriptions or 0 }} Grace Period</span>
-                        <span class="badge badge-danger"><span class="status-dot status-dot--danger"></span> {{ stats.suspended_subscriptions or 0 }} Suspended</span>
+                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
                     </div>
                 </div>
                 <div>
@@ -77,17 +74,16 @@
                 <div>
                     <div class="summary-group-label">Router Heartbeat</div>
                     <div class="summary-badges">
-                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
+                        <span class="badge {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}badge-success{% else %}badge-warning{% endif %}">
+                            <span class="status-dot {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}status-dot--online{% else %}status-dot--warning{% endif %}"></span>
+                            {{ 'All Systems Normal' if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 else 'Attention Needed' }}
+                        </span>
                     </div>
                 </div>
                 <div>
-                    <div class="summary-group-label">Reseller Payouts</div>
+                    <div class="summary-group-label">Lease Payments Due</div>
                     <div class="summary-badges">
-                        {% if stats.pending_payouts_count and stats.pending_payouts_count > 0 %}
-                        <a href="{{ url_for('admin_resellers') }}" class="badge badge-danger" style="text-decoration: none;"><span class="status-dot status-dot--danger status-dot--pulse"></span> {{ stats.pending_payouts_count }} Pending Payout{{ 's' if stats.pending_payouts_count > 1 else '' }}</a>
-                        {% else %}
-                        <a href="{{ url_for('admin_resellers') }}" class="badge badge-success" style="text-decoration: none;"><span class="status-dot status-dot--online"></span> All Settled</a>
-                        {% endif %}
+                        <span class="badge badge-neutral">—</span>
                     </div>
                 </div>
             </div>
@@ -96,14 +92,14 @@
         <!-- KPI Metric Cards -->
         <div class="metric-grid mb-8">
             <div class="metric-card">
-                <div class="metric-label">Platform MRR (SaaS)</div>
-                <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(stats.platform_mrr or 0) }}</div>
-                <div class="metric-sub">This Month: Ksh {{ "{:,.0f}".format(stats.month_platform_revenue or 0) }}</div>
+                <div class="metric-label">Fleet Revenue (Today)</div>
+                <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
+                <div class="metric-sub">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
             </div>
             <div class="metric-card">
-                <div class="metric-label">Hotspot Volume (Today)</div>
-                <div class="metric-value">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
-                <div class="metric-sub">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
+                <div class="metric-label">7-Day Hotspot Revenue</div>
+                <div class="metric-value">Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
+                <div class="metric-sub">This Month: Ksh {{ "{:,.0f}".format(stats.month_revenue or 0) }}</div>
             </div>
             <div class="metric-card">
                 <div class="metric-label">Active Client Devices</div>
@@ -111,9 +107,9 @@
                 <div class="metric-sub">Across {{ stats.sys_overview.online_routers or 0 }} active routers</div>
             </div>
             <div class="metric-card">
-                <div class="metric-label">Reseller Ecosystem</div>
-                <div class="metric-value">{{ stats.sys_overview.total_resellers or 0 }}</div>
-                <div class="metric-sub">{{ stats.voucher_stats.active_vouchers or 0 }} active vouchers</div>
+                <div class="metric-label">Lease Payments Due</div>
+                <div class="metric-value">—</div>
+                <div class="metric-sub">Host leases paid outside Paystack</div>
             </div>
         </div>
 
@@ -133,9 +129,6 @@
                     </span>
                 </div>
                 <div class="location-card-sub">{{ rc.location or 'Unassigned Location' }}</div>
-                {% if rc.reseller_name %}
-                <div class="location-card-sub" style="margin-top: 2px;">Reseller: {{ rc.reseller_name }}</div>
-                {% endif %}
                 <div class="location-card-stats">
                     <div>
                         <div class="location-stat-label">Active Users</div>
@@ -165,7 +158,6 @@
                     <h3 class="section-title" style="margin: 0;">7-Day Revenue Trends</h3>
                     <div class="chart-legend">
                         <span class="chart-legend-item"><span class="status-dot" style="background: #1D9E75;"></span> Hotspot Volume</span>
-                        <span class="chart-legend-item"><span class="status-dot" style="background: #8B5CF6;"></span> Subscriptions</span>
                     </div>
                 </div>
                 <div class="chart-container">
@@ -217,7 +209,7 @@
                         <thead>
                             <tr>
                                 <th>Device (MAC)</th>
-                                <th>Router / Reseller</th>
+                                <th>Router / Site</th>
                                 <th>Plan</th>
                                 <th>Remaining</th>
                             </tr>
@@ -228,7 +220,7 @@
                                 <td class="cell-mono">{{ s.mac }}</td>
                                 <td>
                                     <div class="cell-primary" style="font-size: 13px;">{{ s.router_name }}</div>
-                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.reseller_name }}</div>
+                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.router_location or 'Main Site' }}</div>
                                 </td>
                                 <td><span class="plan-pill">{{ s.plan }}</span></td>
                                 <td class="countdown-timer">{{ s.remaining }}</td>
@@ -297,93 +289,81 @@
             </div>
         </div>
 
-        <!-- Billing Audit & Top Resellers -->
-        <div class="grid-2">
-            <!-- Billing Audit -->
-            <div>
-                <div class="section-header">
-                    <h3 class="section-title">Subscription Billing Audit</h3>
-                    <span style="font-size: 12px; color: var(--admin-text-muted);">Paystack Recurring / STK</span>
-                </div>
-                <div class="card-flush">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Router</th>
-                                <th>Method</th>
-                                <th>Amount</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for ba in stats.recent_billing_attempts %}
-                            <tr>
-                                <td>
-                                    <div class="cell-primary" style="font-size: 13px;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
-                                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ ba.attempt_at }}</div>
-                                </td>
-                                <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ ba.method }}</td>
-                                <td class="cell-accent">Ksh {{ ba.amount }}</td>
-                                <td>
-                                    <span class="badge {% if ba.status == 'success' %}badge-success{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
-                                        {{ ba.status | upper }}
-                                    </span>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="4">
-                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                        <div class="empty-state-title">No billing activity yet</div>
-                                        <div class="empty-state-sub">Billing attempts will appear here once subscriptions begin processing.</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+        <!-- Billing Audit -->
+        <div class="mb-8">
+            <div class="section-header">
+                <h3 class="section-title">Subscription Billing Audit</h3>
+                <span style="font-size: 12px; color: var(--admin-text-muted);">Paystack Recurring / STK</span>
             </div>
-
-            <!-- Top Resellers -->
-            <div>
-                <div class="section-header">
-                    <h3 class="section-title">Top Resellers (This Month)</h3>
-                    <a href="{{ url_for('admin_resellers') }}" class="section-link">Manage Resellers →</a>
-                </div>
-                <div class="card-flush">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Reseller Name</th>
-                                <th>Routers</th>
-                                <th>Sales Count</th>
-                                <th>Volume (KES)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for res in stats.top_resellers %}
-                            <tr>
-                                <td class="cell-primary">{{ res.name }}</td>
-                                <td><span class="plan-pill">{{ res.router_count }} routers</span></td>
-                                <td><span class="badge badge-info">{{ res.sales_count }} sales</span></td>
-                                <td class="cell-accent">Ksh {{ "{:,.0f}".format(res.total_sales_amount) }}</td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="4">
-                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                        <div class="empty-state-title">No reseller sales this month</div>
-                                        <div class="empty-state-sub">Reseller performance data will appear as sales are processed.</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+            <div class="card-flush">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Router</th>
+                            <th>Method</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ba in stats.recent_billing_attempts %}
+                        <tr>
+                            <td>
+                                <div class="cell-primary" style="font-size: 13px;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
+                                <div style="font-size: 11px; color: var(--admin-text-muted);">{{ ba.attempt_at }}</div>
+                            </td>
+                            <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ ba.method }}</td>
+                            <td class="cell-accent">Ksh {{ ba.amount }}</td>
+                            <td>
+                                <span class="badge {% if ba.status == 'success' %}badge-success{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
+                                    {{ ba.status | upper }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4">
+                                <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                    <div class="empty-state-title">No billing activity yet</div>
+                                    <div class="empty-state-sub">Billing attempts will appear here once subscriptions begin processing.</div>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
+
+        <!-- Legacy License Account -->
+        {% if stats.legacy_licensee %}
+        <div class="section-header">
+            <h3 class="section-title">Legacy License Account</h3>
+            <a href="{{ url_for('admin_resellers') }}" class="section-link">Manage Licensee & Payouts →</a>
+        </div>
+        <div class="legacy-card mb-8">
+            <div class="legacy-card-info">
+                <div class="legacy-card-title">{{ stats.legacy_licensee.reseller_name }} — {{ stats.legacy_licensee.business_name or stats.legacy_licensee.router_name }}</div>
+                <div class="legacy-card-sub">Platform License: Ksh 500/mo &bull; Location: {{ stats.legacy_licensee.location or 'Police Canteen' }}</div>
+            </div>
+            <div class="legacy-card-meta">
+                {% if stats.pending_payouts_count and stats.pending_payouts_count > 0 %}
+                <a href="{{ url_for('admin_resellers') }}" class="badge badge-danger" style="text-decoration: none;">
+                    <span class="status-dot status-dot--danger status-dot--pulse"></span>
+                    {{ stats.pending_payouts_count }} Pending Payout Request{{ 's' if stats.pending_payouts_count > 1 else '' }}
+                </a>
+                {% endif %}
+                <span class="badge {% if stats.legacy_licensee.subscription_status == 'active' %}badge-success{% elif stats.legacy_licensee.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
+                    <span class="status-dot {% if stats.legacy_licensee.subscription_status == 'active' %}status-dot--online{% elif stats.legacy_licensee.subscription_status == 'past_due' %}status-dot--warning{% else %}status-dot--danger{% endif %}"></span>
+                    License: {{ (stats.legacy_licensee.subscription_status or 'Active') | title }}
+                </span>
+                <span style="font-size: 12px; color: var(--admin-text-muted);">
+                    {% if stats.legacy_licensee.last_paid_at %}Last Paid: {{ stats.legacy_licensee.last_paid_at.strftime('%b %d, %Y') if stats.legacy_licensee.last_paid_at.strftime else stats.legacy_licensee.last_paid_at }}{% endif %}
+                    {% if stats.legacy_licensee.next_billing_date %} &bull; Next Due: {{ stats.legacy_licensee.next_billing_date.strftime('%b %d, %Y') if stats.legacy_licensee.next_billing_date.strftime else stats.legacy_licensee.next_billing_date }}{% endif %}
+                </span>
+            </div>
+        </div>
+        {% endif %}
 
     </div>
 
@@ -411,18 +391,6 @@
                         fill: true,
                         pointRadius: 3,
                         pointBackgroundColor: '#1D9E75'
-                    },
-                    {
-                        label: 'Platform Subscriptions (KES)',
-                        data: subData,
-                        borderColor: '#8B5CF6',
-                        backgroundColor: 'rgba(139, 92, 246, 0.05)',
-                        borderWidth: 2,
-                        borderDash: [4, 4],
-                        tension: 0.35,
-                        fill: true,
-                        pointRadius: 3,
-                        pointBackgroundColor: '#8B5CF6'
                     }
                 ]
             },
