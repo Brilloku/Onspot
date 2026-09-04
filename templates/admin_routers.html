@@ -223,7 +223,7 @@
                     </div>
                 </div>
                 <p style="font-size: 13px; color: var(--admin-text-secondary); margin-bottom: var(--sp-3);">
-                    Run this command in the MikroTik terminal to install and schedule the automated poller:
+                    Paste this command into the MikroTik terminal to run automated setup (configures SSID, Hotspot server, captive portal, and poller):
                 </p>
                 <div style="position: relative;">
                     <pre id="configCommand" style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); font-family: var(--admin-mono); font-size: 12px; color: var(--admin-text); word-break: break-all; white-space: pre-wrap; margin: 0;"></pre>
@@ -270,10 +270,13 @@
                 v7Btn.className = 'btn btn-secondary btn-sm';
                 v6Btn.className = 'btn btn-primary btn-sm';
             }
-            const scriptUrl = version === 'v7'
-                ? 'https://onspot-3hq4.onrender.com/setup/poller-v7.rsc'
-                : 'https://onspot-3hq4.onrender.com/setup/poller.rsc';
-            const cmd = `/system script add name=onspot_poller source=":do { /tool fetch url=\\"${scriptUrl}\\" http-header-field=\\"X-Poll-Key: ${currentRouterPollKey}\\" dst-path=poller.rsc; /import poller.rsc } on-error={ :log warning \\"Onspot poller download failed\\" }" policy=read,write,test; /system scheduler add name=onspot_poller_sched interval=10s on-event=onspot_poller;`;
+            const origin = window.location.origin.includes('localhost')
+                ? 'https://onspot-3hq4.onrender.com'
+                : window.location.origin;
+            const configPath = version === 'v7'
+                ? `/setup/router-config-v7/${currentRouterPollKey}.rsc`
+                : `/setup/router-config/${currentRouterPollKey}.rsc`;
+            const cmd = `/tool fetch url="${origin}${configPath}" dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; /file remove [find name=onspot-setup.rsc]`;
             document.getElementById('configCommand').innerText = cmd;
         }
 
