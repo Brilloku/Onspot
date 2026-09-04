@@ -39,6 +39,7 @@
         <nav class="admin-nav">
             <a href="{{ url_for('admin') }}" class="admin-nav-link active">Dashboard</a>
             <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
+            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
             <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
             <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
         </nav>
@@ -83,7 +84,13 @@
                 <div>
                     <div class="summary-group-label">Lease Payments Due</div>
                     <div class="summary-badges">
-                        <span class="badge badge-neutral">—</span>
+                        {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
+                        <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" class="badge badge-warning" style="text-decoration: none;">
+                            <span class="status-dot status-dot--warning status-dot--pulse"></span> Ksh {{ "{:,.0f}".format(stats.pending_lease_amount) }} Due ({{ stats.pending_lease_count }})
+                        </a>
+                        {% else %}
+                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> All Settled</span>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -108,8 +115,18 @@
             </div>
             <div class="metric-card">
                 <div class="metric-label">Lease Payments Due</div>
-                <div class="metric-value">—</div>
-                <div class="metric-sub">Host leases paid outside Paystack</div>
+                <div class="metric-value" style="color: {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}var(--admin-warning){% else %}var(--admin-text){% endif %};">
+                    Ksh {{ "{:,.0f}".format(stats.pending_lease_amount or 0) }}
+                </div>
+                <div class="metric-sub">
+                    {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
+                    <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" style="color: var(--admin-warning); text-decoration: none;">
+                        {{ stats.pending_lease_count }} host lease{{ 's' if stats.pending_lease_count != 1 else '' }} pending →
+                    </a>
+                    {% else %}
+                    All host leases settled
+                    {% endif %}
+                </div>
             </div>
         </div>
 
