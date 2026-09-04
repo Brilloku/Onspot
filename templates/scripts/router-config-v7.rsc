@@ -1,12 +1,33 @@
 # Onspot Auto-Setup Script (RouterOS v7)
 :put "Starting Onspot setup (v7)..."
 
+# --- Cleanup stale artifacts first -----------------------------------------
+# A router may have been previously set up with the v6-era pattern (a
+# standalone poller.rsc FILE fetched+imported every cycle) or an earlier
+# v7 run that only partially completed. Either can leave a scheduler
+# running that competes with this setup script for CPU on low-end
+# hardware, causing the console to hang mid-script. Disable/remove
+# anything that could be running in the background before doing anything
+# else.
+:put "Cleaning up any previous Onspot artifacts..."
+:do { /system scheduler disable [find name~"onspot"] } on-error={}
+:do { /system scheduler remove [find name~"onspot"] } on-error={}
+:do { /file remove [find name="poller.rsc"] } on-error={}
+:do { /file remove [find name~"onspot"] } on-error={}
+:delay 1
+:put "Cleanup done"
+
 /ip dns set servers=8.8.8.8,1.1.1.1 allow-remote-requests=yes
 
 :local wirelessInterfaces [/interface wireless find]
 :if ([:len $wirelessInterfaces] > 0) do={
-    /interface wireless set $wirelessInterfaces ssid="Onspot Wifi" disabled=no
-    :put "WiFi name set to: Onspot Wifi"
+    :do {
+        /interface wireless set $wirelessInterfaces ssid="Onspot Wifi" disabled=no
+        :put "WiFi name set to: Onspot Wifi"
+    } on-error={
+        :put "ERROR: Failed to set SSID on wireless interface(s) -- check /interface wireless print manually"
+        :error "ssid-set-failed"
+    }
 } else={
     :put "No wireless interfaces found, skipping SSID set"
 }
@@ -58,9 +79,24 @@
 :do { /file remove [find name="hotspot/login.html"] } on-error={}
 :do { /file remove [find name="onspot-setup.rsc"] } on-error={}
 
-/tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" mode=https dst-path=hotspot/login.html
+:do {
+    /tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" mode=https dst-path=hotspot/login.html
+} on-error={
+    :put "ERROR: Login page fetch failed (network, SSL, or server error)"
+    :error "login-fetch-failed"
+}
 :delay 1
-:put "Login page installed"
+:local loginCheck [/file find name="hotspot/login.html"]
+:if ([:len $loginCheck] = 0) do={
+    :put "ERROR: Login page fetch reported success but file is missing"
+    :error "login-file-missing"
+}
+:local loginSize [/file get $loginCheck size]
+:if ($loginSize = 0) do={
+    :put "ERROR: Login page file exists but is empty (likely blocked/proxied response)"
+    :error "login-file-empty"
+}
+:put ("Login page installed (" . $loginSize . " bytes)")
 
 # --- v7 poller install ---------------------------------------------------
 # Unlike v6 (~4KB script-source limit, which forced a tiny stub that
@@ -112,11 +148,24 @@
 :put "Onspot poller updater stored"
 
 # --- Schedulers ------------------------------------------------------------
-# Fast path: run the already-stored poller every 10s. No network fetch here
-# beyond what the poller itself does (session-updates / session-activated),
-# which was already lightweight.
+# Fast path: run the already-stored poller on a schedule. No network fetch
+# here beyond what the poller itself does (session-updates /
+# session-activated), which was already lightweight.
+#
+# Interval is set based on hardware class -- low-end single-core boards
+# (hAP lite / RB750-class, ~32MB RAM) can't keep up with a fetch+parse
+# cycle every 10s; the CPU pegs at 100% and the console/other services
+# become unresponsive. 10s is fine on dual-core+ hardware (hAP ac2/ac3+).
+:local pollInterval "10s"
+:local cpuCount [/system resource get cpu-count]
+:local totalMem [/system resource get total-memory]
+:if ($cpuCount = 1 or $totalMem < 67108864) do={
+    :set pollInterval "30s"
+    :put "Low-end hardware detected (single-core or <64MB RAM) -- using 30s poll interval instead of 10s"
+}
+
 :do { /system scheduler remove [find name="onspot-poller"] } on-error={}
-/system scheduler add name=onspot-poller interval=10s on-event="/system script run onspot-poller"
+/system scheduler add name=onspot-poller interval=$pollInterval on-event="/system script run onspot-poller"
 
 # Slow path: check for a poller version update every 5 minutes. Adjust the
 # interval up (e.g. 10m) if you want even less background traffic.
