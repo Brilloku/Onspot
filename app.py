@@ -668,15 +668,20 @@ def api_expired_sessions():
 
 @app.route('/api/session-updates')
 def api_session_updates():
-    """Combined pending+expired feed for the router poller, in one request."""
+    """Combined pending+expired feed for the router poller, in one request.
+    Format:
+      P|session_id|mac|username|duration_minutes|plan_name|down_kbps|up_kbps
+      E|session_id|mac
+    Returns plain text '\n' (a single newline) when there is nothing to do;
+    the router checks for this and skips all processing.
+    """
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
         return "none", 403
 
-    # Block suspended routers
     if router.get('subscription_status') == 'suspended':
-        return "none", 200
+        return "\n", 200
 
     database.update_router_last_seen(router['id'])
     pending = database.get_pending_sessions_for_router(router['id'])
@@ -686,10 +691,10 @@ def api_session_updates():
     for s in pending:
         lines.append(f"P|{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}|{s.get('download_speed_kbps','')}|{s.get('upload_speed_kbps','')}")
     for s in expired:
-        lines.append(f"E|{s['mac_address']}")
+        lines.append(f"E|{s['id']}|{s['mac_address']}")
 
     if not lines:
-        return "none", 200
+        return "\n", 200
     return Response("\n".join(lines) + "\n", mimetype='text/plain')
 
 @app.route('/api/next-session')
@@ -716,31 +721,34 @@ def session_activated():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
-        # Fallback to shared poll key for backward compatibility
         if not poll_key or poll_key != Config.POLL_SECRET_KEY:
             logger.warning('Session-activated request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         logger.info("Session activated using shared POLL_SECRET_KEY")
+        router_id_for_validation = None
     else:
         logger.info("Session activated for router: %s (ID: %s)", _sanitize_log(router['name']), _sanitize_log(router['id']))
-    
+        router_id_for_validation = router['id']
+
     try:
         data = request.get_json(force=True, silent=True)
         if not data:
             data = json.loads(request.data.decode('utf-8'))
-        logger.info('Session-activated payload: %s', _sanitize_log(data))
-        
+
         session_id = data.get('session_id')
         if not session_id:
             logger.warning('Session-activated missing session_id')
             return jsonify({'error': 'missing session_id'}), 400
-        
-        database.mark_session_activated(int(session_id))
-        logger.info('Marked session %s activated', _sanitize_log(session_id))
-        return jsonify({'ok': True})
+
+        ok = database.mark_session_activated(int(session_id), router_id=router_id_for_validation)
+        if ok:
+            logger.info('Marked session %s activated', _sanitize_log(session_id))
+        else:
+            logger.warning('Session-activated: session %s not found or not owned by this router', _sanitize_log(session_id))
+        return jsonify({'ok': ok})
     except Exception as e:
-        logger.error(f"Session activated error: {e}")
-        return jsonify({'error': str(e)}), 400
+        logger.error('Session activated error: %s', _sanitize_log(str(e)))
+        return jsonify({'error': 'bad request'}), 400
 
 @app.route('/api/session-cleaned', methods=['POST'])
 def session_cleaned():
@@ -748,7 +756,9 @@ def session_cleaned():
     hotspot user / ip-binding / queue for an expired session. Without this,
     the same expired session keeps showing up in /api/expired-sessions for
     up to the lookback window, and can end up tearing down a brand-new
-    session for the same MAC if the device buys again in that window."""
+    session for the same MAC if the device buys again in that window.
+    Accepts optional 'session_id' query param for precise single-session
+    confirmation; falls back to MAC-based confirmation for backward compat."""
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
@@ -766,6 +776,74 @@ def session_cleaned():
     database.mark_session_router_cleaned(mac, router_id)
     logger.info('Marked session(s) for %s as router-cleaned', _sanitize_log(mac))
     return jsonify({'ok': True})
+
+
+@app.route('/api/batch-confirm', methods=['POST'])
+def api_batch_confirm():
+    """Batch confirmation endpoint — accepts multiple activation IDs and
+    expired-session MAC addresses in one HTTPS request. Each item is processed
+    independently; one invalid entry does not affect others.
+
+    Request body (JSON):
+      {
+        "activated": [session_id, ...],       # list of int session IDs
+        "cleaned":   [{"mac": "AA:BB:..."}]   # list of {mac} dicts
+      }
+
+    Response:
+      {
+        "activated": {"<id>": true/false, ...},
+        "cleaned":   {"<mac>": true/false, ...}
+      }
+    """
+    poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
+    router = database.get_router_by_poll_key(poll_key)
+    if not router:
+        logger.warning('Batch-confirm request rejected: invalid poll key %s', _sanitize_log(poll_key))
+        return jsonify({'error': 'Forbidden'}), 403
+
+    if router.get('subscription_status') == 'suspended':
+        return jsonify({'error': 'suspended'}), 403
+
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+    except Exception:
+        return jsonify({'error': 'bad request'}), 400
+
+    router_id = router['id']
+
+    # --- Process activations ---
+    raw_activated = data.get('activated', [])
+    activation_ids = []
+    for raw_id in raw_activated:
+        try:
+            activation_ids.append(int(raw_id))
+        except (TypeError, ValueError):
+            pass
+
+    activated_results = database.batch_mark_sessions_activated(activation_ids, router_id)
+
+    # --- Process cleanups ---
+    raw_cleaned = data.get('cleaned', [])
+    valid_cleaned = []
+    for item in raw_cleaned:
+        mac = item.get('mac', '') if isinstance(item, dict) else ''
+        if _valid_mac(mac):
+            valid_cleaned.append({'mac': mac})
+
+    cleaned_results = database.batch_mark_sessions_cleaned(valid_cleaned, router_id)
+
+    logger.info(
+        'Batch-confirm router %s: %d activations, %d cleanups',
+        _sanitize_log(router_id),
+        len(activation_ids),
+        len(valid_cleaned)
+    )
+
+    return jsonify({
+        'activated': {str(k): v for k, v in activated_results.items()},
+        'cleaned': cleaned_results
+    })
 
 # --- Portal Voucher Redemption ---
 

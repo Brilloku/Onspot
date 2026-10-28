@@ -122,12 +122,13 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             activated_at TIMESTAMP,
             expires_at TIMESTAMP,
+            router_cleanup_confirmed_at TIMESTAMP,
             FOREIGN KEY (transaction_id) REFERENCES transactions (id)
         )
     ''')
 
-    # Add columns if they do not exist
     cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS router_id INTEGER REFERENCES routers(id)')
+    cursor.execute('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS router_cleanup_confirmed_at TIMESTAMP')
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS router_id INTEGER REFERENCES routers(id)')
 
@@ -326,10 +327,15 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses(category)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_expenses_due_date ON expenses(due_date)')
 
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_pending_router ON sessions(router_id, status) WHERE status = \'pending\'')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expired_cleanup ON sessions(router_id, status, expires_at, router_cleanup_confirmed_at) WHERE status = \'expired\'')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_active_expiry ON sessions(expires_at, status) WHERE status = \'active\'')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_mac_status ON sessions(mac_address, status)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_routers_poll_key ON routers(poll_key) WHERE status IS DISTINCT FROM \'deleted\'')
+
     conn.commit()
     conn.close()
-    
-    # Run migrations
+
     migrate_to_subscriptions()
     migrate_site_types()
 
@@ -1030,22 +1036,66 @@ def pending_recent_exists(mac, router_id=None, minutes=2):
     conn.close()
     return exists
 
-def mark_session_activated(session_id):
+def mark_session_activated(session_id, router_id=None):
+    """Mark a pending session as active. If router_id is provided, validate
+    that the session belongs to that router before updating (prevents one
+    router from acknowledging another router's session). Idempotent: calling
+    again on an already-active session is a no-op and returns False.
+    Returns True if the session was transitioned, False otherwise."""
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT status, duration_minutes FROM sessions WHERE id = %s", (session_id,))
+    if router_id is not None:
+        cursor.execute(
+            "SELECT status, duration_minutes FROM sessions WHERE id = %s AND router_id = %s",
+            (session_id, router_id)
+        )
+    else:
+        cursor.execute("SELECT status, duration_minutes FROM sessions WHERE id = %s", (session_id,))
     row = cursor.fetchone()
     if row and row[0] == 'pending':
         duration = row[1]
         now = datetime.utcnow()
         expires = now + timedelta(minutes=duration)
         cursor.execute('''
-            UPDATE sessions 
+            UPDATE sessions
             SET status = 'active', activated_at = %s, expires_at = %s
             WHERE id = %s AND status = 'pending'
         ''', (now, expires, session_id))
         conn.commit()
+        conn.close()
+        return cursor.rowcount > 0
     conn.close()
+    return False
+
+
+def batch_mark_sessions_activated(session_ids, router_id):
+    """Activate multiple sessions in one DB round-trip. Each session must
+    belong to router_id and be in 'pending' status. Returns a dict mapping
+    session_id -> bool indicating whether that session was activated."""
+    if not session_ids:
+        return {}
+    conn = get_db()
+    cursor = conn.cursor()
+    results = {}
+    now = datetime.utcnow()
+    for sid in session_ids:
+        cursor.execute(
+            "SELECT status, duration_minutes FROM sessions WHERE id = %s AND router_id = %s",
+            (sid, router_id)
+        )
+        row = cursor.fetchone()
+        if row and row[0] == 'pending':
+            expires = now + timedelta(minutes=row[1])
+            cursor.execute(
+                "UPDATE sessions SET status = 'active', activated_at = %s, expires_at = %s WHERE id = %s AND status = 'pending'",
+                (now, expires, sid)
+            )
+            results[sid] = cursor.rowcount > 0
+        else:
+            results[sid] = False
+    conn.commit()
+    conn.close()
+    return results
 
 def get_active_sessions():
     conn = get_db()
@@ -1093,7 +1143,7 @@ def get_pending_sessions_for_router(router_id):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute(
-        "SELECT * FROM sessions WHERE status = 'pending' AND (router_id = %s OR router_id IS NULL)",
+        "SELECT id, mac_address, mikrotik_username, duration_minutes, plan_name, download_speed_kbps, upload_speed_kbps FROM sessions WHERE status = 'pending' AND router_id = %s ORDER BY created_at ASC",
         (router_id,)
     )
     sessions = cursor.fetchall()
@@ -1484,12 +1534,13 @@ def get_recently_expired_sessions(router_id, hours=2):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.execute('''
-        SELECT mac_address FROM sessions 
+        SELECT id, mac_address FROM sessions
         WHERE status IN ('active', 'expired')
         AND expires_at < NOW()
-        AND (router_id = %s OR router_id IS NULL)
+        AND router_id = %s
         AND router_cleanup_confirmed_at IS NULL
         AND expires_at > NOW() - %s * INTERVAL '1 hour'
+        ORDER BY expires_at ASC
     ''', (router_id, hours))
     sessions = cursor.fetchall()
     conn.close()
@@ -1508,7 +1559,7 @@ def mark_session_router_cleaned(mac_address, router_id=None):
             UPDATE sessions SET router_cleanup_confirmed_at = NOW()
             WHERE mac_address = %s
             AND status = 'expired'
-            AND (router_id = %s OR router_id IS NULL)
+            AND router_id = %s
             AND router_cleanup_confirmed_at IS NULL
         ''', (mac_address, router_id))
     else:
@@ -1520,6 +1571,32 @@ def mark_session_router_cleaned(mac_address, router_id=None):
         ''', (mac_address,))
     conn.commit()
     conn.close()
+
+
+def batch_mark_sessions_cleaned(items, router_id):
+    """Confirm cleanup for multiple expired sessions in one DB round-trip.
+    items is a list of dicts with 'mac' keys. Each MAC is validated against
+    the given router_id. Returns a dict mapping mac -> bool."""
+    if not items:
+        return {}
+    conn = get_db()
+    cursor = conn.cursor()
+    results = {}
+    for item in items:
+        mac = item.get('mac', '')
+        if not mac:
+            continue
+        cursor.execute('''
+            UPDATE sessions SET router_cleanup_confirmed_at = NOW()
+            WHERE mac_address = %s
+            AND status = 'expired'
+            AND router_id = %s
+            AND router_cleanup_confirmed_at IS NULL
+        ''', (mac, router_id))
+        results[mac] = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return results
 
 # --- Admin Dashboard Stats ---
 

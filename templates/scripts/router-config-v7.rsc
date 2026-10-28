@@ -106,7 +106,7 @@
 # already-stored script -- no network fetch on the fast path at all.
 :put "Installing Onspot poller (stored directly, v7)..."
 
-/tool fetch url="{{ base_url }}/setup/poller-v7/{{ poll_key }}.rsc" mode=https dst-path=onspot-poller-initial.rsc
+/tool fetch url="{{ base_url }}/setup/poller-v7/{{ poll_key }}.rsc" mode=https dst-path=onspot-poller-initial.rsc timeout=15
 :delay 1
 :local pollerSource [/file get onspot-poller-initial.rsc contents]
 :do { /file remove onspot-poller-initial.rsc } on-error={}
@@ -130,7 +130,7 @@
 # comment actually changed (see poller-updater-v7.rsc for full logic).
 :put "Installing Onspot poller updater..."
 
-/tool fetch url="{{ base_url }}/setup/poller-updater-v7/{{ poll_key }}.rsc" mode=https dst-path=onspot-updater-initial.rsc
+/tool fetch url="{{ base_url }}/setup/poller-updater-v7/{{ poll_key }}.rsc" mode=https dst-path=onspot-updater-initial.rsc timeout=15
 :delay 1
 :local updaterSource [/file get onspot-updater-initial.rsc contents]
 :do { /file remove onspot-updater-initial.rsc } on-error={}
