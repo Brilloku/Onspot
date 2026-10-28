@@ -103,9 +103,9 @@
             <div>
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <h1 class="section-title" style="font-size: 22px; margin: 0;">{{ router.name }}</h1>
-                    <span class="badge {% if router.last_seen and router.last_seen >= now_cutoff %}badge-success{% else %}badge-neutral{% endif %}">
-                        <span class="status-dot {% if router.last_seen and router.last_seen >= now_cutoff %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
-                        {{ 'Live' if router.last_seen and router.last_seen >= now_cutoff else 'Offline' }}
+                    <span class="badge {% if router.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                        <span class="status-dot {% if router.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                        {{ 'Live' if router.is_online else 'Offline' }}
                     </span>
                     <span class="badge badge-success">Company Owned</span>
                 </div>

@@ -1134,7 +1134,12 @@ def get_router_by_id(router_id):
         return None
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-    cursor.execute("SELECT * FROM routers WHERE id = %s AND status IS DISTINCT FROM 'deleted'", (router_id,))
+    cursor.execute("""
+        SELECT *,
+               CASE WHEN last_seen >= NOW() - INTERVAL '3 minutes' THEN true ELSE false END as is_online
+        FROM routers
+        WHERE id = %s AND status IS DISTINCT FROM 'deleted'
+    """, (router_id,))
     router = cursor.fetchone()
     conn.close()
     return router

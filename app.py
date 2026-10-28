@@ -1902,7 +1902,8 @@ def admin_site_detail(router_id):
         flash('Site not found or removed.', 'error')
         return redirect(url_for('admin_routers'))
     financials = database.get_site_financials(router_id)
-    return render_template('admin_site_detail.html', router=router, financials=financials)
+    now_cutoff = datetime.now() - timedelta(minutes=3)
+    return render_template('admin_site_detail.html', router=router, financials=financials, now_cutoff=now_cutoff)
 
 @app.route('/admin/expenses')
 @require_admin_session
