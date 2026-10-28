@@ -32,9 +32,66 @@
     :put "No wireless interfaces found, skipping SSID set"
 }
 
-:local lanInterface "bridge"
+:local lanInterface ""
+:local dhcpPool ""
 
-:do { /ip dhcp-server network set [find] dns-server=192.168.88.1 } on-error={}
+# Auto-detect LAN interface and DHCP pool from existing DHCP server
+:do {
+    :local dhcpList [/ip dhcp-server find]
+    :if ([:len $dhcpList] > 0) do={
+        :local srv [:pick $dhcpList 0]
+        :set lanInterface [/ip dhcp-server get $srv interface]
+        :set dhcpPool [/ip dhcp-server get $srv address-pool]
+    }
+} on-error={}
+
+# Fallback 1: existing bridge
+:if ([:len $lanInterface] = 0 or [:len [/interface find name=$lanInterface]] = 0) do={
+    :do {
+        :local brList [/interface bridge find]
+        :if ([:len $brList] > 0) do={
+            :set lanInterface [/interface bridge get [:pick $brList 0] name]
+        }
+    } on-error={}
+}
+
+# Fallback 2: interface explicitly named "bridge"
+:if ([:len $lanInterface] = 0 or [:len [/interface find name=$lanInterface]] = 0) do={
+    :if ([:len [/interface find name="bridge"]] > 0) do={
+        :set lanInterface "bridge"
+    }
+}
+
+# Fallback 3: wireless interface
+:if ([:len $lanInterface] = 0 or [:len [/interface find name=$lanInterface]] = 0) do={
+    :do {
+        :local wlList [/interface wireless find]
+        :if ([:len $wlList] > 0) do={
+            :set lanInterface [/interface wireless get [:pick $wlList 0] name]
+        }
+    } on-error={}
+}
+
+:if ([:len $lanInterface] = 0 or [:len [/interface find name=$lanInterface]] = 0) do={
+    :put "ERROR: Could not detect LAN interface for Hotspot. Please configure a bridge interface first."
+    :error "no-lan-interface"
+}
+
+:put ("Detected LAN interface: " . $lanInterface)
+
+:local lanIp "192.168.88.1"
+:do {
+    :local addrList [/ip address find interface=$lanInterface]
+    :if ([:len $addrList] > 0) do={
+        :local rawAddr [/ip address get [:pick $addrList 0] address]
+        :local sPos [:find $rawAddr "/"]
+        :if ([:typeof $sPos] != "nil") do={
+            :set lanIp [:pick $rawAddr 0 $sPos]
+        }
+    }
+} on-error={}
+
+:do { /ip dhcp-server network set [find] dns-server=$lanIp } on-error={}
 
 :do { /ip hotspot print count-only } on-error={
     :put "ERROR: /ip hotspot is not available on this router. Install or enable the RouterOS hotspot package, then rerun setup."
@@ -44,21 +101,17 @@
 /ip hotspot remove [find]
 
 # Ensure the 'default' hotspot profile exists and is configured correctly.
-# On freshly-flashed routers the profile may be missing, which causes
-# /ip hotspot add ... profile=default to fail silently and leaves the
-# router with no hotspot server -- users then never get internet access.
-# The built-in 'default' profile cannot be removed, so we update it if it
-# exists, or create a custom 'onspot' profile as a fallback.
-/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+/ip hotspot profile set default dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=$lanIp
 :local profileName "default"
 :if ([:len [/ip hotspot profile find name="default"]] = 0) do={
-    /ip hotspot profile add name=onspot dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=192.168.88.1
+    /ip hotspot profile add name=onspot dns-name="hotspot.onspot" login-by=mac,cookie,http-chap,http-pap mac-auth-mode=mac-as-username mac-auth-password="" hotspot-address=$lanIp
     :set profileName "onspot"
     :put "Created custom 'onspot' hotspot profile (default was missing)"
 }
 
-:local dhcpPool ""
-:do { :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool] } on-error={}
+:if ([:len $dhcpPool] = 0) do={
+    :do { :set dhcpPool [/ip dhcp-server get [find interface=$lanInterface] address-pool] } on-error={}
+}
 
 :if ($dhcpPool != "") do={
     /ip hotspot add name=onspot-hotspot interface=$lanInterface profile=$profileName address-pool=$dhcpPool disabled=no
@@ -75,9 +128,8 @@
 :put "Walled garden configured"
 
 :put "Clearing any previous Onspot files from router storage..."
-:do { /file remove [find type="file"] } on-error={ :put "No previous files found, skipping cleanup" }
+:do { /file remove [find name~"onspot"] } on-error={}
 :do { /file remove [find name="hotspot/login.html"] } on-error={}
-:do { /file remove [find name="onspot-setup.rsc"] } on-error={}
 
 :do {
     /tool fetch url="{{ base_url }}/setup/login/{{ poll_key }}.html" mode=https dst-path=hotspot/login.html
