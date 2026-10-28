@@ -1,15 +1,7 @@
 # Onspot Poller v3.0.0 (RouterOS v7)
 :local appUrl "{{ base_url }}"
 :local pollKey "{{ poll_key }}"
-:local lockFile "onspot-lock.txt"
 :local updFile "onspot-u.txt"
-
-# Overlap guard — skip this run if a previous poll is still in progress.
-:if ([:len [/file find name=$lockFile]] > 0) do={
-    :log warning "Onspot:poll-skipped (already running)"
-    :error "overlap"
-}
-/file add name=$lockFile contents="1"
 
 :do {
     /tool fetch url=($appUrl . "/api/session-updates?key=" . $pollKey) mode=https dst-path=$updFile
@@ -114,5 +106,3 @@
     :do { /file remove $updFile } on-error={}
     :log error "Onspot:poll-failed"
 }
-
-:do { /file remove $lockFile } on-error={}

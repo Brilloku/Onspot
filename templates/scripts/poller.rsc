@@ -6,7 +6,6 @@
 
 :local appUrl "{{ base_url }}"
 :local pollKey "{{ poll_key }}"
-:local lockFile "onspot-lock.txt"
 :local updFile "onspot-updates.txt"
 
 # Self-heal onspot-poller stub if needed
@@ -19,9 +18,8 @@
     }
 } on-error={}
 
-# Clear stale lock if any and set lock
-:do { /file remove $lockFile } on-error={}
-/file add name=$lockFile contents="1"
+# Clean up any legacy lock file from older scripts
+:do { /file remove "onspot-lock.txt" } on-error={}
 
 :do {
     /tool fetch url=($appUrl . "/api/session-updates?key=" . $pollKey) mode=https dst-path=$updFile
@@ -193,5 +191,3 @@
     :do { /file remove $updFile } on-error={}
     :log error "Onspot: Session-updates poll failed (network, server, or certificate error)"
 }
-
-:do { /file remove $lockFile } on-error={}
