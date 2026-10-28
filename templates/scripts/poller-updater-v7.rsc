@@ -10,7 +10,7 @@
 :local pollKey "{{ poll_key }}"
 
 :do {
-    /tool fetch url=($appUrl . "/setup/poller-v7/" . $pollKey . ".rsc") mode=https dst-path=onspot-poller-check.rsc timeout=15
+    /tool fetch url=($appUrl . "/setup/poller-v7/" . $pollKey . ".rsc") mode=https dst-path=onspot-poller-check.rsc
     :local newSource [/file get onspot-poller-check.rsc contents]
     :do { /file remove onspot-poller-check.rsc } on-error={}
 

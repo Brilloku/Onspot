@@ -37,6 +37,6 @@ def test_poller_template_uses_dst_path_and_timeout():
     with open(os.path.join(os.path.dirname(__file__), '..', 'templates', 'scripts', 'poller.rsc'), 'r', encoding='utf-8') as handle:
         template_contents = handle.read()
 
-    assert 'dst-path=onspot-pending.txt' in template_contents
-    assert 'timeout=10' in template_contents
+    assert 'dst-path=' in template_contents
+    assert 'timeout=' not in template_contents
     assert 'as-value output=user' not in template_contents

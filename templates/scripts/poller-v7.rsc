@@ -12,7 +12,7 @@
 /file add name=$lockFile contents="1"
 
 :do {
-    /tool fetch url=($appUrl . "/api/session-updates?key=" . $pollKey) mode=https dst-path=$updFile timeout=8
+    /tool fetch url=($appUrl . "/api/session-updates?key=" . $pollKey) mode=https dst-path=$updFile
     :local raw ""
     :do { :set raw [/file get $updFile contents] } on-error={}
     :do { /file remove $updFile } on-error={}
@@ -106,7 +106,7 @@
         :if ([:len $actJson] > 0 or [:len $clrJson] > 0) do={
             :local bdy ("{\"activated\":[" . $actJson . "],\"cleaned\":[" . $clrJson . "]}")
             :do {
-                /tool fetch url=($appUrl . "/api/batch-confirm?key=" . $pollKey) mode=https http-method=post http-data=$bdy keep-result=no timeout=8
+                /tool fetch url=($appUrl . "/api/batch-confirm?key=" . $pollKey) mode=https http-method=post http-data=$bdy keep-result=no
             } on-error={ :log error "Onspot:batch-confirm-fail" }
         }
     }
