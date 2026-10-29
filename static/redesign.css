@@ -1,0 +1,177 @@
+/* Onspot visual refresh — additive overrides, preserving existing templates and behavior. */
+:root {
+  --onspot-ink: #09271f;
+  --onspot-forest: #0b3b2e;
+  --onspot-green: #16a878;
+  --onspot-mint: #c8f5df;
+  --onspot-line: rgba(148, 163, 184, .22);
+}
+html { scroll-behavior: smooth; }
+body { text-rendering: optimizeLegibility; }
+a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #39dba4; outline-offset: 3px; }
+button, .btn, .nav-cta, .admin-nav-link, .btn-pay { transition: background-color .18s ease, color .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease; }
+
+/* Public landing page */
+.landing-nav {
+  padding: 14px clamp(16px, 4vw, 56px) !important;
+  background: color-mix(in srgb, var(--surface-1, #0d1714) 88%, transparent) !important;
+  border-bottom: 1px solid var(--border, #243a32) !important;
+}
+.logo { letter-spacing: -.04em; }
+.nav-links { gap: clamp(14px, 2.2vw, 28px) !important; }
+.nav-links a { transition: color .18s ease; }
+.nav-cta {
+  background: var(--brand, #16a878);
+  color: #06271d !important;
+  padding: 10px 16px;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(22,168,120,.18);
+}
+.nav-cta:hover { transform: translateY(-1px); box-shadow: 0 9px 24px rgba(22,168,120,.24); }
+.hero { padding-top: clamp(56px, 9vw, 112px) !important; padding-bottom: clamp(48px, 7vw, 88px) !important; }
+.hero h1 { letter-spacing: -.055em; line-height: 1.04; text-wrap: balance; }
+.hero p { max-width: 660px; text-wrap: pretty; }
+.hero-badge { border: 1px solid rgba(22,168,120,.22); }
+.hero-btns { gap: 12px !important; }
+.btn-primary, .btn-secondary {
+  min-height: 46px;
+  border-radius: 999px !important;
+  padding: 13px 22px !important;
+  font-weight: 650 !important;
+}
+.btn-primary { box-shadow: 0 8px 24px rgba(22,168,120,.2); }
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(22,168,120,.27); }
+.stats-bar { border: 1px solid var(--border, #243a32); border-radius: 18px; overflow: hidden; }
+.stat-item { padding: 20px 14px; }
+.section { padding: clamp(52px, 8vw, 88px) clamp(16px, 4vw, 32px) !important; }
+.section-label { letter-spacing: .13em; }
+.steps { gap: 18px !important; }
+.step, .pricing-plan, .faq-item {
+  border: 1px solid var(--border, #243a32) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 12px 35px rgba(0,0,0,.06);
+}
+.step { padding: clamp(18px, 3vw, 28px) !important; }
+.pricing-plan { padding: clamp(20px, 3vw, 30px) !important; }
+.pricing-plan.featured { border-color: var(--brand, #16a878) !important; box-shadow: 0 14px 42px rgba(22,168,120,.12); }
+.plan-features { line-height: 1.8; }
+.faq-item { margin-bottom: 10px; }
+.cta-section { margin: 24px clamp(16px, 4vw, 40px) !important; border-radius: 26px !important; overflow: hidden; }
+.landing-footer { padding: 28px clamp(16px, 4vw, 56px) !important; }
+
+/* Customer hotspot portal */
+body:has(.plan-grid) { background: var(--page-bg, #0b1713); }
+.container:has(.plan-grid) { max-width: 520px; padding: clamp(20px, 5vw, 40px) 18px; }
+.logo-pill { border-color: var(--border, #243a32); box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+.plan-grid { gap: 14px !important; }
+.plan-card {
+  border: 1px solid var(--border, #243a32);
+  border-radius: 18px !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.08);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.plan-card:hover { transform: translateY(-2px); border-color: var(--brand, #16a878); box-shadow: 0 14px 32px rgba(0,0,0,.12); }
+.form-control, input, select, textarea {
+  border-radius: 10px;
+}
+.btn-pay { min-height: 48px; border-radius: 12px !important; font-weight: 700; }
+.theme-toggle { border-radius: 999px !important; }
+
+/* Admin console */
+.admin-page {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(22,168,120,.09), transparent 34%),
+    var(--admin-bg, #0b1210) !important;
+}
+.admin-page .admin-container { max-width: 1440px; padding: clamp(16px, 3vw, 36px); }
+.admin-header { padding-bottom: 20px; border-bottom: 1px solid var(--admin-border, rgba(255,255,255,.08)); }
+.admin-logo img { height: 38px; }
+.admin-nav {
+  gap: 6px !important;
+  padding: 6px !important;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--admin-border, rgba(255,255,255,.08)) !important;
+  border-radius: 14px;
+  background: rgba(255,255,255,.025);
+}
+.admin-page .admin-nav-link {
+  padding: 10px 14px !important;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.admin-page .admin-nav-link:hover { background: rgba(255,255,255,.05); color: var(--admin-text); }
+.admin-page .admin-nav-link.active {
+  background: var(--admin-accent-subtle, rgba(22,168,120,.14));
+  color: #6ee7b7;
+}
+.admin-page .admin-nav-link.active::after { display: none !important; }
+.metric-card, .card, .location-card, .summary-banner, .legacy-card {
+  border-radius: 16px !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.10);
+}
+.metric-card, .card, .location-card, .legacy-card {
+  border-color: var(--admin-border-default, rgba(255,255,255,.1)) !important;
+}
+.metric-card { padding: 20px !important; }
+.metric-value { letter-spacing: -.04em; }
+.btn { border-radius: 10px !important; font-weight: 650 !important; }
+.btn:hover { transform: translateY(-1px); }
+.data-table { border-radius: 12px; overflow: hidden; }
+.admin-page table { border-collapse: separate; border-spacing: 0; }
+.admin-page th { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.admin-page td, .admin-page th { padding: 13px 15px; }
+.admin-page input, .admin-page select, .admin-page textarea {
+  background: var(--admin-surface, #17231e);
+  color: var(--admin-text, #f1f5f4);
+  border: 1px solid var(--admin-border-default, rgba(255,255,255,.1));
+  border-radius: 10px;
+}
+.admin-page input:focus, .admin-page select:focus, .admin-page textarea:focus {
+  border-color: var(--admin-accent, #16a878);
+  box-shadow: 0 0 0 3px rgba(22,168,120,.12);
+  outline: none;
+}
+
+/* Login and shared Flask form pages */
+body:not(.admin-page) .glass {
+  border: 1px solid var(--border, rgba(255,255,255,.1));
+  border-radius: 22px !important;
+  box-shadow: 0 24px 70px rgba(0,0,0,.2);
+  backdrop-filter: blur(18px);
+}
+body:not(.admin-page) .form-control {
+  min-height: 46px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #243a32);
+  background: var(--surface-elevated, #192321);
+  color: var(--text-primary, #f2f7f5);
+}
+body:not(.admin-page) .btn { min-height: 46px; border-radius: 11px; font-weight: 700; }
+
+@media (max-width: 760px) {
+  .landing-nav { flex-wrap: wrap; gap: 12px; }
+  .nav-links { order: 3; width: 100%; overflow-x: auto; padding: 8px 0 2px; gap: 18px !important; }
+  .nav-links a { white-space: nowrap; }
+  .nav-cta { margin-left: auto; }
+  .hero { padding-left: 18px !important; padding-right: 18px !important; }
+  .stats-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-item { padding: 16px 10px; }
+  .steps, .plans-grid { grid-template-columns: 1fr !important; }
+  .cta-section { margin: 12px !important; padding: 28px 18px !important; }
+  .admin-page .admin-container { padding: 16px 12px; }
+  .admin-header { align-items: flex-start; }
+  .admin-header-actions { width: 100%; gap: 8px; }
+  .admin-header-actions .btn, .auto-refresh-btn { min-height: 40px; }
+  .admin-nav { width: 100%; }
+  .metric-grid, .grid-4, .grid-2, .grid-2-1 { grid-template-columns: 1fr !important; }
+  .metric-card { padding: 16px !important; }
+  .data-table { overflow-x: auto; }
+  .admin-page table { min-width: 620px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
