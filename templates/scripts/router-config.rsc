@@ -107,6 +107,12 @@
 /ip hotspot walled-garden ip add dst-host=api.paystack.co action=accept comment="Paystack API"
 :put "Walled garden configured"
 
+# Disable FastTrack on forward filter so Simple Queues can shape traffic on RouterOS v6
+:do {
+    /ip firewall filter disable [find action=fasttrack-connection]
+    :put "FastTrack disabled for queue compatibility"
+} on-error={}
+
 :put "Clearing any previous Onspot files from router storage..."
 :do { /file remove [find name~"onspot"] } on-error={}
 :do { /file remove [find name="hotspot/login.html"] } on-error={}

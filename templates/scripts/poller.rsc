@@ -18,6 +18,15 @@
     }
 } on-error={}
 
+# Ensure FastTrack is disabled so Simple Queues are enforced on RouterOS v6
+:do {
+    :local ft [/ip firewall filter find action=fasttrack-connection disabled=no]
+    :if ([:len $ft] > 0) do={
+        /ip firewall filter disable $ft
+        :log info "Onspot: Disabled FastTrack for simple queue enforcement"
+    }
+} on-error={}
+
 # Clean up any legacy lock file from older scripts
 :do { /file remove "onspot-lock.txt" } on-error={}
 
@@ -87,6 +96,22 @@
                             :log error ("Onspot: Failed to add hotspot user record for " . $mac)
                         }
 
+                        :local leaseIp ""
+                        :do {
+                            :local lease [/ip dhcp-server lease find mac-address=$mac]
+                            :if ([:len $lease] > 0) do={
+                                :set leaseIp [/ip dhcp-server lease get [:pick $lease 0] address]
+                            }
+                        } on-error={}
+                        :if ([:len $leaseIp] = 0) do={
+                            :do {
+                                :local hh [/ip hotspot host find mac-address=$mac]
+                                :if ([:len $hh] > 0) do={
+                                    :set leaseIp [/ip hotspot host get [:pick $hh 0] address]
+                                }
+                            } on-error={}
+                        }
+
                         :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
                         :do {
                             /ip hotspot ip-binding add mac-address=$mac type=bypassed comment="onspot-session"
@@ -98,25 +123,19 @@
                         }
 
                         :if ($activated and [:len $downKbps] > 0 and [:len $upKbps] > 0) do={
-                            :local leaseIp ""
-                            :do {
-                                :local lease [/ip dhcp-server lease find mac-address=$mac]
-                                :if ([:len $lease] > 0) do={
-                                    :set leaseIp [/ip dhcp-server lease get $lease address]
-                                }
-                            } on-error={}
-
                             :if ([:len $leaseIp] > 0) do={
                                 :local target ($leaseIp . "/32")
                                 :local maxLimit ($upKbps . "k/" . $downKbps . "k")
                                 :do { /queue simple remove [find target=$target] } on-error={}
+                                :do { /queue simple remove [find name=("onspot-" . $mac)] } on-error={}
                                 :do {
                                     /queue simple add name=("onspot-" . $mac) target=$target max-limit=$maxLimit comment="onspot-session"
+                                    :do { /queue simple move [find name=("onspot-" . $mac)] 0 } on-error={}
                                 } on-error={
                                     :log error ("Onspot: Failed to add speed queue for " . $mac)
                                 }
                             } else={
-                                :log warning ("Onspot: No DHCP lease found for " . $mac . ", speed limit not applied")
+                                :log warning ("Onspot: No DHCP lease or host IP found for " . $mac . ", speed limit not applied")
                             }
                         }
 

@@ -35,6 +35,17 @@
 }
 :if ([:len $sid] > 0 and [:len $mac] > 0 and [:len $usr] > 0 and [:len $dur] > 0) do={
 :local ok false
+:local lip ""
+:do {
+:local ls [/ip dhcp-server lease find mac-address=$mac]
+:if ([:len $ls] > 0) do={ :set lip [/ip dhcp-server lease get [:pick $ls 0] address] }
+} on-error={}
+:if ([:len $lip] = 0) do={
+:do {
+:local hs [/ip hotspot host find mac-address=$mac]
+:if ([:len $hs] > 0) do={ :set lip [/ip hotspot host get [:pick $hs 0] address] }
+} on-error={}
+}
 :do { /ip hotspot user remove [find name=$usr] } on-error={}
 :do { /ip hotspot user add name=$usr mac-address=$mac limit-uptime=($dur."m") comment="onspot-session" } on-error={}
 :do { /ip hotspot ip-binding remove [find mac-address=$mac] } on-error={}
@@ -45,14 +56,13 @@
 :do { /ip hotspot active remove [find mac-address=$mac] } on-error={}
 } on-error={ :log error ("Onspot:bind-fail " . $mac) }
 :if ($ok and [:len $dk] > 0 and [:len $uk] > 0) do={
-:local lip ""
-:do {
-:local ls [/ip dhcp-server lease find mac-address=$mac]
-:if ([:len $ls] > 0) do={ :set lip [/ip dhcp-server lease get $ls address] }
-} on-error={}
 :if ([:len $lip] > 0) do={
 :do { /queue simple remove [find target=($lip."/32")] } on-error={}
-:do { /queue simple add name=("onspot-".$mac) target=($lip."/32") max-limit=($uk."k/".$dk."k") comment="onspot-session" } on-error={ :log warning ("Onspot:queue-fail " . $mac) }
+:do { /queue simple remove [find name=("onspot-".$mac)] } on-error={}
+:do {
+/queue simple add name=("onspot-".$mac) target=($lip."/32") max-limit=($uk."k/".$dk."k") comment="onspot-session"
+:do { /queue simple move [find name=("onspot-".$mac)] 0 } on-error={}
+} on-error={ :log warning ("Onspot:queue-fail " . $mac) }
 }
 }
 :if ($ok) do={
