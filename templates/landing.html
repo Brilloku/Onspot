@@ -4,9 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Onspot — Fast WiFi, Pay As You Go</title>
+  <title>Onspot — Run Your Hotspot Business</title>
   <meta name="description"
-    content="Get online instantly at Onspot hotspot locations. Pay via M-Pesa, connect in seconds. No contracts, no accounts needed.">
+    content="Manage your Wi-Fi hotspot business with Onspot. Monitor routers, manage packages, and track payments in one place.">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
   <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
@@ -584,7 +584,7 @@
     </a>
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
-      <a href="#pricing">Pricing</a>
+      <a href="#pricing">Features</a>
       <a href="#faq">FAQ</a>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
@@ -592,133 +592,78 @@
         <i class="ti ti-sun icon-sun"></i>
         <i class="ti ti-moon icon-moon"></i>
       </button>
-      <a class="nav-cta" href="#how-it-works">Get connected ↗</a>
+      <a class="nav-cta" href="{{ url_for('reseller_signup') }}">Get started <span aria-hidden="true">↗</span></a>
     </div>
   </nav>
 
   <!-- Hero -->
   <section class="hero" id="hero">
-    <div class="hero-badge"><span class="badge-dot"></span>Now live in Kenya</div>
-    <h1>Fast <em>WiFi</em>, pay as you go</h1>
-    <p>Connect to Onspot WiFi, pay via M-Pesa, and get online in seconds. No accounts, no contracts, no waiting.</p>
+    <div class="hero-badge"><span class="badge-dot"></span>Hotspot management, made simpler</div>
+    <h1>Run your hotspot.<br><em>Not the hassle.</em></h1>
+    <p>Manage routers, packages, customer sessions, and payments from one straightforward dashboard built for hotspot owners and resellers.</p>
     <div class="hero-btns">
-      <a class="btn-secondary" href="#how-it-works">See how it works</a>
+      <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Start with Onspot</a><a class="btn-secondary" href="#how-it-works">See how it works</a>
     </div>
   </section>
 
   <!-- Stats Bar -->
   <div class="stats-bar">
     <div class="stat-item">
-      <div class="stat-num">Ksh 50</div>
-      <div class="stat-label">Day pass</div>
+      <div class="stat-num">One place</div>
+      <div class="stat-label">Manage your hotspot</div>
     </div>
     <div class="stat-item">
-      <div class="stat-num">30s</div>
-      <div class="stat-label">To get online</div>
+      <div class="stat-num">Live</div>
+      <div class="stat-label">Router and session status</div>
     </div>
     <div class="stat-item">
-      <div class="stat-num">M-Pesa</div>
-      <div class="stat-label">Pay instantly</div>
+      <div class="stat-num">Clear</div>
+      <div class="stat-label">Sales and payment records</div>
     </div>
   </div>
 
   <!-- How It Works -->
   <section class="section" id="how-it-works">
-    <div class="section-label">HOW IT WORKS</div>
-    <h2>Online in three steps</h2>
-    <p>No app to download, no account to create. Just connect and pay.</p>
+    <div class="section-label">GETTING STARTED</div>
+    <h2>From router to running hotspot</h2>
+    <p>Keep everyday operations clear, from setting up a location to tracking activity.</p>
     <div class="steps">
-      <div class="step">
-        <div class="step-num">1</div>
-        <div class="step-body">
-          <h3>Connect to Onspot WiFi</h3>
-          <p>Join the "Onspot" network from your phone or laptop's WiFi list — no password needed.</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">2</div>
-        <div class="step-body">
-          <h3>Choose a plan and pay</h3>
-          <p>Pick a time bundle and pay instantly with M-Pesa STK Push — enter your PIN and you're done.</p>
-        </div>
-      </div>
-      <div class="step">
-        <div class="step-num">3</div>
-        <div class="step-body">
-          <h3>You're online</h3>
-          <p>Internet access starts automatically the moment payment confirms. No waiting, no vouchers to type in.</p>
-        </div>
-      </div>
+      <div class="step"><div class="step-num">1</div><div class="step-body"><h3>Add your router</h3><p>Register a supported hotspot router and follow the setup steps to bring your location online.</p></div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body"><h3>Set up your packages</h3><p>Configure the Wi-Fi packages customers can choose from at your hotspot.</p></div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body"><h3>Monitor your business</h3><p>Review router status, customer sessions, and payment activity from your dashboard.</p></div></div>
     </div>
   </section>
 
   <div class="landing-divider"></div>
 
-  <!-- Pricing -->
+  <!-- Features -->
   <section class="section" id="pricing">
-    <div class="section-label">PRICING</div>
-    <h2>Simple, pay-as-you-go plans</h2>
-    <p>No subscriptions, no accounts. Pay only for the time you need.</p>
+    <div class="section-label">YOUR WORKSPACE</div>
+    <h2>The essentials, without the clutter</h2>
+    <p>Useful tools for running a hotspot business, organized in one place.</p>
     <div class="plans-grid">
-      <div class="pricing-plan featured">
-        <div class="plan-badge-tag">Day Pass</div>
-        <h3>KES 50</h3>
-        <div class="plan-price">/ 24 hours</div>
-        <div class="plan-fee">Unlimited access for the day</div>
-        <ul class="plan-features">
-          <li><span class="check"><i class="ti ti-check"></i></span>Pay via M-Pesa STK Push</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Instant connection</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>No account needed</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Works on any device</li>
-        </ul>
-      </div>
-      <div class="pricing-plan">
-        <div class="plan-badge-tag">Hourly</div>
-        <h3>KES 10–50</h3>
-        <div class="plan-price">by the hour</div>
-        <div class="plan-fee">Just browsing? Pay for what you use</div>
-        <ul class="plan-features">
-          <li><span class="check"><i class="ti ti-check"></i></span>Pay via M-Pesa STK Push</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>Instant connection</li>
-          <li><span class="check"><i class="ti ti-check"></i></span>No account needed</li>
-        </ul>
-      </div>
+      <div class="pricing-plan"><div class="plan-badge-tag">Network</div><h3>Router visibility</h3><div class="plan-price">At a glance</div><div class="plan-fee">Know which locations need attention.</div><ul class="plan-features"><li><span class="check"><i class="ti ti-check"></i></span>Online and offline status</li><li><span class="check"><i class="ti ti-check"></i></span>Active customer sessions</li><li><span class="check"><i class="ti ti-check"></i></span>Location-level activity</li></ul></div>
+      <div class="pricing-plan"><div class="plan-badge-tag">Operations</div><h3>Business overview</h3><div class="plan-price">One dashboard</div><div class="plan-fee">Keep important day-to-day information together.</div><ul class="plan-features"><li><span class="check"><i class="ti ti-check"></i></span>Package management</li><li><span class="check"><i class="ti ti-check"></i></span>Sales and payment records</li><li><span class="check"><i class="ti ti-check"></i></span>Customer session monitoring</li></ul></div>
     </div>
   </section>
 
   <!-- FAQ -->
   <section class="section" id="faq">
-    <div class="section-label">FAQ</div>
-    <h2>Common questions</h2>
-    <p>Everything you need to know before you connect.</p>
+    <div class="section-label">FAQ</div><h2>Questions from hotspot owners</h2><p>A few basics about getting started with Onspot.</p>
     <div class="faq-list">
-      <details class="faq-item">
-        <summary>Do I need to create an account?<span class="faq-icon">+</span></summary>
-        <p>No. Just connect to the "Onspot" WiFi network, choose a plan, and pay with M-Pesa. No sign-up required.</p>
-      </details>
-      <details class="faq-item">
-        <summary>How do I pay?<span class="faq-icon">+</span></summary>
-        <p>Once connected, you'll see a payment prompt. Enter your M-Pesa number, confirm the STK push on your phone,
-          and you're online instantly.</p>
-      </details>
-      <details class="faq-item">
-        <summary>What if I can't connect?<span class="faq-icon">+</span></summary>
-        <p>Make sure you're joined to the "Onspot" WiFi network and that your payment went through. If you're still
-          having trouble, reach out via WhatsApp support and we'll sort it out.</p>
-      </details>
-      <details class="faq-item">
-        <summary>Is there a time limit?<span class="faq-icon">+</span></summary>
-        <p>Your access lasts for the plan you choose — for example, a Day Pass gives you 24 hours of unlimited access.
-          You can always buy more time when it runs out.</p>
-      </details>
+      <details class="faq-item"><summary>Who is Onspot for?<span class="faq-icon">+</span></summary><p>Onspot is designed for hotspot owners and resellers who need a simpler way to manage routers, packages, sessions, and payments.</p></details>
+      <details class="faq-item"><summary>What can I manage?<span class="faq-icon">+</span></summary><p>You can manage router locations and packages, view customer session activity, and review payment and sales records. Availability depends on your account setup.</p></details>
+      <details class="faq-item"><summary>Do I need to replace my router?<span class="faq-icon">+</span></summary><p>Onspot is built to work with supported MikroTik hotspot routers. Check your router model and configuration before setup.</p></details>
+      <details class="faq-item"><summary>How do I get started?<span class="faq-icon">+</span></summary><p>Create a reseller account, follow the onboarding steps, and register your router to begin setting up your hotspot.</p></details>
     </div>
   </section>
 
   <!-- CTA -->
   <div class="cta-section">
-    <h2>Fast, affordable WiFi, whenever you need it</h2>
-    <p>Connect to Onspot WiFi at participating locations and get online in seconds — no contracts, no accounts.</p>
-    <a class="btn-secondary" href="#how-it-works">See how it works ↗</a>
+    <h2>Make hotspot management simpler</h2>
+    <p>Get your routers, packages, and customer activity organized in one workspace.</p>
+    <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Create your account <span aria-hidden="true">↗</span></a>
+    <a class="btn-secondary" href="{{ url_for('reseller_login') }}">Reseller login</a>
   </div>
 
   <!-- Footer -->
