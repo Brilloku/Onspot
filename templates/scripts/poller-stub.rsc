@@ -1,6 +1,7 @@
 :local appUrl "{{ base_url }}"
 :local pollKey "{{ poll_key }}"
 :local updFile "onspot-u.txt"
+:do { /ip firewall filter disable [find action=fasttrack-connection] } on-error={}
 :do {
 /tool fetch url=($appUrl . "/api/session-updates?key=" . $pollKey) mode=https dst-path=$updFile
 :local raw ""

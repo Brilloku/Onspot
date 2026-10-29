@@ -689,9 +689,13 @@ def api_session_updates():
 
     lines = []
     for s in pending:
-        lines.append(f"P|{s['id']}|{s['mac_address']}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}|{s.get('download_speed_kbps','')}|{s.get('upload_speed_kbps','')}")
+        dk = s.get('download_speed_kbps') or 1024
+        uk = s.get('upload_speed_kbps') or 512
+        mac_addr = (s.get('mac_address') or '').upper().replace('-', ':')
+        lines.append(f"P|{s['id']}|{mac_addr}|{s['mikrotik_username']}|{s['duration_minutes']}|{s.get('plan_name','')}|{dk}|{uk}")
     for s in expired:
-        lines.append(f"E|{s['id']}|{s['mac_address']}")
+        mac_addr = (s.get('mac_address') or '').upper().replace('-', ':')
+        lines.append(f"E|{s['id']}|{mac_addr}")
 
     if not lines:
         return "\n", 200

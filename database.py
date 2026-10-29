@@ -910,6 +910,13 @@ def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikroti
     conn = get_db()
     cursor = conn.cursor()
 
+    if mac:
+        mac = str(mac).strip().upper().replace('-', ':')
+    if not download_speed_kbps:
+        download_speed_kbps = 1024
+    if not upload_speed_kbps:
+        upload_speed_kbps = 512
+
     # Fetch reseller_id from transaction only when we have a real transaction_id
     if transaction_id is not None and reseller_id is None:
         cursor.execute('SELECT reseller_id FROM transactions WHERE id = %s', (transaction_id,))
