@@ -1,248 +1,217 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Packages — OnSpot Pro</title>
-    <meta name="description" content="Create and manage Wi-Fi access packages on OnSpot.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+{% extends "admin_base.html" %}
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
-            </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
-                </span>
-                <a href="{{ url_for('admin_packages') }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
-            </div>
-        </div>
+{% block title %}Manage Packages — OnSpot Pro{% endblock %}
+{% block page_title %}Packages{% endblock %}
 
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
-            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link active">Packages</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
-
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
+{% block content %}
+<!-- Packages Table -->
+<div class="card-flush">
+    <div class="card-header">
+        <h2 class="card-header-title" style="font-size: 16px;">Wi-Fi Packages</h2>
+        <button type="button" class="btn btn-primary" onclick="openCreateModal()">+ Create Package</button>
+    </div>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Package</th>
+                <th>Price / Duration</th>
+                <th>Speed</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for plan in plans %}
+            <tr>
+                <td>
+                    <div class="cell-primary">{{ plan.name }}</div>
+                    {% if plan.description %}
+                    <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">{{ plan.description }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="cell-accent">Ksh {{ plan.price_kes }}</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ plan.duration_minutes }} mins</div>
+                </td>
+                <td>
+                    <div style="font-size: 13px;">↓ {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted);">↑ {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</div>
+                </td>
+                <td>
+                    <div class="action-group">
+                        <button type="button"
+                            class="btn btn-secondary btn-sm"
+                            onclick="openEditModal(
+                                {{ plan.id }},
+                                '{{ plan.name | replace("'", "\\'") }}',
+                                {{ plan.price_kes }},
+                                {{ plan.duration_minutes }},
+                                {{ (plan.download_speed_kbps / 1024) | round(1) }},
+                                {{ (plan.upload_speed_kbps / 1024) | round(1) }},
+                                '{{ (plan.description or '') | replace("'", "\\'") }}'
+                            )">Edit</button>
+                        <form action="{{ url_for('admin_packages_delete', plan_id=plan.id) }}" method="POST" style="display: inline;"
+                              onsubmit="return confirm('Delete package \'{{ plan.name }}\'? This cannot be undone.');">
+                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="4">
+                    <div class="empty-state">
+                        <div class="empty-state-title">No packages created yet</div>
+                        <div class="empty-state-sub">Click "Create Package" to define your first Wi-Fi access plan.</div>
+                    </div>
+                </td>
+            </tr>
             {% endfor %}
-          {% endif %}
-        {% endwith %}
+        </tbody>
+    </table>
+</div>
 
-        <!-- Packages Table -->
-        <div class="card-flush">
-            <div class="card-header">
-                <h2 class="card-header-title" style="font-size: 16px;">Wi-Fi Packages</h2>
-                <button type="button" class="btn btn-primary" onclick="openCreateModal()">+ Create Package</button>
-            </div>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Package</th>
-                        <th>Price / Duration</th>
-                        <th>Speed</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for plan in plans %}
-                    <tr>
-                        <td>
-                            <div class="cell-primary">{{ plan.name }}</div>
-                            {% if plan.description %}
-                            <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">{{ plan.description }}</div>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div class="cell-accent">Ksh {{ plan.price_kes }}</div>
-                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ plan.duration_minutes }} mins</div>
-                        </td>
-                        <td>
-                            <div style="font-size: 13px;">↓ {{ (plan.download_speed_kbps / 1024) | round(1) }} Mbps</div>
-                            <div style="font-size: 12px; color: var(--admin-text-muted);">↑ {{ (plan.upload_speed_kbps / 1024) | round(1) }} Mbps</div>
-                        </td>
-                        <td>
-                            <div class="action-group">
-                                <button type="button"
-                                    class="btn btn-secondary btn-sm"
-                                    onclick="openEditModal(
-                                        {{ plan.id }},
-                                        '{{ plan.name | replace("'", "\\'") }}',
-                                        {{ plan.price_kes }},
-                                        {{ plan.duration_minutes }},
-                                        {{ (plan.download_speed_kbps / 1024) | round(1) }},
-                                        {{ (plan.upload_speed_kbps / 1024) | round(1) }},
-                                        '{{ (plan.description or '') | replace("'", "\\'") }}'
-                                    )">Edit</button>
-                                <form action="{{ url_for('admin_packages_delete', plan_id=plan.id) }}" method="POST" style="display: inline;"
-                                      onsubmit="return confirm('Delete package \'{{ plan.name }}\'? This cannot be undone.');">
-                                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="4">
-                            <div class="empty-state">
-                                <div class="empty-state-title">No packages created yet</div>
-                                <div class="empty-state-sub">Click "Create Package" to define your first Wi-Fi access plan.</div>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+<!-- Edit Package Modal -->
+<div class="modal-overlay" id="editModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Package</h3>
+            <button class="modal-close" onclick="closeEditModal()">✕</button>
         </div>
-    </div>
-
-    <!-- Edit Package Modal -->
-    <div class="modal-overlay" id="editModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title">Edit Package</h3>
-                <button class="modal-close" onclick="closeEditModal()">✕</button>
+        <form id="editForm" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="edit_name">Package Name</label>
+                <input type="text" id="edit_name" name="name" class="form-input" required>
             </div>
-            <form id="editForm" method="POST" class="form-stack">
-                <div class="form-group">
-                    <label class="form-label" for="edit_name">Package Name</label>
-                    <input type="text" id="edit_name" name="name" class="form-input" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="edit_price_kes">Price (KES)</label>
-                    <input type="number" id="edit_price_kes" name="price_kes" class="form-input" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="edit_duration_minutes">Duration (Minutes)</label>
-                    <input type="number" id="edit_duration_minutes" name="duration_minutes" class="form-input" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="edit_download_speed_kbps">Download Speed (Mbps)</label>
-                    <input type="number" step="0.1" id="edit_download_speed_kbps" name="download_speed_kbps" class="form-input" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="edit_upload_speed_kbps">Upload Speed (Mbps)</label>
-                    <input type="number" step="0.1" id="edit_upload_speed_kbps" name="upload_speed_kbps" class="form-input" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="edit_description">Description (optional)</label>
-                    <input type="text" id="edit_description" name="description" class="form-input" placeholder="Short description...">
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Save Changes</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Create Package Modal -->
-    <div class="modal-overlay" id="createModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title">Create New Package</h3>
-                <button class="modal-close" onclick="closeCreateModal()">✕</button>
+            <div class="form-group">
+                <label class="form-label" for="edit_price_kes">Price (KES)</label>
+                <input type="number" id="edit_price_kes" name="price_kes" class="form-input" required>
             </div>
-            <form action="{{ url_for('admin_packages_new') }}" method="POST" class="form-stack">
-                <div class="form-group">
-                    <label class="form-label" for="name">Package Name</label>
-                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g. 2 Hour Premium" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="price_kes">Price (KES)</label>
-                    <input type="number" id="price_kes" name="price_kes" class="form-input" value="50" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="duration_minutes">Duration (Minutes)</label>
-                    <input type="number" id="duration_minutes" name="duration_minutes" class="form-input" value="120" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="download_speed_kbps">Download Speed (Mbps)</label>
-                    <input type="number" id="download_speed_kbps" name="download_speed_kbps" class="form-input" value="2" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="upload_speed_kbps">Upload Speed (Mbps)</label>
-                    <input type="number" id="upload_speed_kbps" name="upload_speed_kbps" class="form-input" value="1" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="description">Description (optional)</label>
-                    <input type="text" id="description" name="description" class="form-input" placeholder="Short description...">
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Create Package</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_duration_minutes">Duration (Minutes)</label>
+                <input type="number" id="edit_duration_minutes" name="duration_minutes" class="form-input" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_download_speed_kbps">Download Speed (Mbps)</label>
+                <input type="number" step="0.1" id="edit_download_speed_kbps" name="download_speed_kbps" class="form-input" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_upload_speed_kbps">Upload Speed (Mbps)</label>
+                <input type="number" step="0.1" id="edit_upload_speed_kbps" name="upload_speed_kbps" class="form-input" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_description">Description (optional)</label>
+                <input type="text" id="edit_description" name="description" class="form-input" placeholder="Short description...">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Save Changes</button>
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+            </div>
+        </form>
     </div>
+</div>
 
-    <script>
-        const BASE_EDIT_URL = "{{ url_for('admin_packages_edit', plan_id=0) }}";
+<!-- Create Package Modal -->
+<div class="modal-overlay" id="createModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 class="modal-title">Create New Package</h3>
+            <button class="modal-close" onclick="closeCreateModal()">✕</button>
+        </div>
+        <form action="{{ url_for('admin_packages_new') }}" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="name">Package Name</label>
+                <input type="text" id="name" name="name" class="form-input" placeholder="e.g. 2 Hour Premium" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="price_kes">Price (KES)</label>
+                <input type="number" id="price_kes" name="price_kes" class="form-input" value="50" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="duration_minutes">Duration (Minutes)</label>
+                <input type="number" id="duration_minutes" name="duration_minutes" class="form-input" value="120" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="download_speed_kbps">Download Speed (Mbps)</label>
+                <input type="number" step="0.1" id="download_speed_kbps" name="download_speed_kbps" class="form-input" value="5.0" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="upload_speed_kbps">Upload Speed (Mbps)</label>
+                <input type="number" step="0.1" id="upload_speed_kbps" name="upload_speed_kbps" class="form-input" value="5.0" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="description">Description (optional)</label>
+                <input type="text" id="description" name="description" class="form-input" placeholder="Short description...">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Create Package</button>
+                <button type="button" class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-        function openEditModal(id, name, price, duration, download, upload, desc) {
-            const modal = document.getElementById('editModal');
-            const form = document.getElementById('editForm');
+<script>
+(function() {
+    const BASE_EDIT_URL = "{{ url_for('admin_packages_edit', plan_id=0) }}";
 
-            form.action = BASE_EDIT_URL.replace('/0/', `/${id}/`);
+    window.openEditModal = function(id, name, price, duration, download, upload, desc) {
+        const modal = document.getElementById('editModal');
+        const form = document.getElementById('editForm');
+        if (!modal || !form) return;
 
-            document.getElementById('edit_name').value = name;
-            document.getElementById('edit_price_kes').value = price;
-            document.getElementById('edit_duration_minutes').value = duration;
-            document.getElementById('edit_download_speed_kbps').value = download;
-            document.getElementById('edit_upload_speed_kbps').value = upload;
-            document.getElementById('edit_description').value = desc;
+        form.action = BASE_EDIT_URL.replace('/0/', `/${id}/`);
 
-            modal.classList.add('open');
-        }
+        const nameEl = document.getElementById('edit_name');
+        if (nameEl) nameEl.value = name;
+        const priceEl = document.getElementById('edit_price_kes');
+        if (priceEl) priceEl.value = price;
+        const durEl = document.getElementById('edit_duration_minutes');
+        if (durEl) durEl.value = duration;
+        const dlEl = document.getElementById('edit_download_speed_kbps');
+        if (dlEl) dlEl.value = download;
+        const ulEl = document.getElementById('edit_upload_speed_kbps');
+        if (ulEl) ulEl.value = upload;
+        const descEl = document.getElementById('edit_description');
+        if (descEl) descEl.value = desc;
 
-        function closeEditModal() {
-            document.getElementById('editModal').classList.remove('open');
-        }
+        modal.classList.add('open');
+    };
 
-        function openCreateModal() {
-            document.getElementById('createModal').classList.add('open');
-        }
+    window.closeEditModal = function() {
+        const modal = document.getElementById('editModal');
+        if (modal) modal.classList.remove('open');
+    };
 
-        function closeCreateModal() {
-            document.getElementById('createModal').classList.remove('open');
-        }
+    window.openCreateModal = function() {
+        const modal = document.getElementById('createModal');
+        if (modal) modal.classList.add('open');
+    };
 
-        document.getElementById('editModal').addEventListener('click', function(e) {
-            if (e.target === this) closeEditModal();
+    window.closeCreateModal = function() {
+        const modal = document.getElementById('createModal');
+        if (modal) modal.classList.remove('open');
+    };
+
+    const editM = document.getElementById('editModal');
+    if (editM) {
+        editM.addEventListener('click', function(e) {
+            if (e.target === this) window.closeEditModal();
         });
+    }
 
-        document.getElementById('createModal').addEventListener('click', function(e) {
-            if (e.target === this) closeCreateModal();
+    const createM = document.getElementById('createModal');
+    if (createM) {
+        createM.addEventListener('click', function(e) {
+            if (e.target === this) window.closeCreateModal();
         });
+    }
 
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeEditModal();
-                closeCreateModal();
-            }
-        });
-    </script>
-</body>
-</html>
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.closeEditModal();
+            window.closeCreateModal();
+        }
+    });
+})();
+</script>
+{% endblock %}

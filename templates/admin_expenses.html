@@ -1,445 +1,368 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Site Operating Expenses — OnSpot Pro</title>
-    <meta name="description" content="Track site operating expenses, host leases, ISP bills, and equipment costs.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-    <style>
-        .filter-bar {
-            display: flex;
-            align-items: center;
-            gap: var(--sp-3);
-            flex-wrap: wrap;
-            margin-bottom: var(--sp-6);
-            background: var(--admin-card);
-            border: 1px solid var(--admin-border);
-            border-radius: var(--radius-lg);
-            padding: var(--sp-3) var(--sp-4);
-        }
-        .filter-label {
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--admin-text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-right: 4px;
-        }
-        .filter-select {
-            background: var(--admin-bg);
-            border: 1px solid var(--admin-border);
-            border-radius: var(--radius-md);
-            color: var(--admin-text);
-            padding: 6px 12px;
-            font-size: 13px;
-            font-family: inherit;
-            cursor: pointer;
-        }
-        .filter-select:focus {
-            outline: none;
-            border-color: var(--admin-accent);
-        }
-        .category-badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 8px;
-            border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 600;
-            text-transform: capitalize;
-        }
-        .cat-internet { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
-        .cat-lease { background: rgba(139, 92, 246, 0.15); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
-        .cat-equipment { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
-        .cat-repairs { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
-        .cat-other { background: rgba(107, 114, 128, 0.15); color: #9ca3af; border: 1px solid rgba(107, 114, 128, 0.3); }
-    </style>
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+{% extends "admin_base.html" %}
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
-            </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
-                </span>
-                <a href="{{ url_for('admin_expenses') }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
-            </div>
+{% block title %}Expenses & Operating Costs — OnSpot Pro{% endblock %}
+{% block page_title %}Expenses{% endblock %}
+
+{% block content %}
+<!-- Expense KPI Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Operating Costs (This Month)</div>
+        <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(summary.month_total or 0) }}</div>
+        <div class="metric-sub">Paid so far: Ksh {{ "{:,.0f}".format(summary.month_paid or 0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Pending Payments Due</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(summary.total_pending or 0) }}</div>
+        <div class="metric-sub">{{ summary.pending_count or 0 }} upcoming bill{{ 's' if summary.pending_count != 1 else '' }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Overdue Bills</div>
+        <div class="metric-value" style="color: {% if summary.total_overdue > 0 %}var(--admin-danger){% else %}var(--admin-text){% endif %};">
+            Ksh {{ "{:,.0f}".format(summary.total_overdue or 0) }}
         </div>
-
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
-            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link active">Expenses</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
-
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <!-- Expense KPI Cards -->
-        <div class="metric-grid mb-6">
-            <div class="metric-card">
-                <div class="metric-label">Operating Costs (This Month)</div>
-                <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(summary.month_total or 0) }}</div>
-                <div class="metric-sub">Paid so far: Ksh {{ "{:,.0f}".format(summary.month_paid or 0) }}</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Pending Payments Due</div>
-                <div class="metric-value">Ksh {{ "{:,.0f}".format(summary.total_pending or 0) }}</div>
-                <div class="metric-sub">{{ summary.pending_count or 0 }} upcoming bill{{ 's' if summary.pending_count != 1 else '' }}</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Overdue Bills</div>
-                <div class="metric-value" style="color: {% if summary.total_overdue > 0 %}var(--admin-danger){% else %}var(--admin-text){% endif %};">
-                    Ksh {{ "{:,.0f}".format(summary.total_overdue or 0) }}
-                </div>
-                <div class="metric-sub">
-                    {% if summary.overdue_count > 0 %}
-                    <span style="color: var(--admin-danger); font-weight: 500;">⚠️ {{ summary.overdue_count }} overdue invoice{{ 's' if summary.overdue_count != 1 else '' }}</span>
-                    {% else %}
-                    No overdue bills
-                    {% endif %}
-                </div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Owned Sites Tracked</div>
-                <div class="metric-value">{{ sites|length }}</div>
-                <div class="metric-sub">Locations incurring operational costs</div>
-            </div>
-        </div>
-
-        <!-- Section Header -->
-        <div class="section-header mb-4">
-            <div>
-                <h1 class="section-title" style="font-size: 20px; margin: 0;">Site Cost Management</h1>
-                <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
-                    Log and track ISP fiber bills, host lease fees, and hardware maintenance
-                </div>
-            </div>
-            <button type="button" class="btn btn-primary" onclick="openAddModal()">+ Log Expense</button>
-        </div>
-
-        <!-- Filter Toolbar -->
-        <form method="GET" action="{{ url_for('admin_expenses') }}" class="filter-bar" id="filterForm">
-            <span class="filter-label">Filter By:</span>
-            
-            <select name="site_id" class="filter-select" onchange="document.getElementById('filterForm').submit()">
-                <option value="">All Sites ({{ sites|length }})</option>
-                {% for s in sites %}
-                <option value="{{ s.id }}" {% if current_site_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.location }})</option>
-                {% endfor %}
-            </select>
-
-            <select name="status" class="filter-select" onchange="document.getElementById('filterForm').submit()">
-                <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Statuses</option>
-                <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>Pending</option>
-                <option value="overdue" {% if current_status == 'overdue' %}selected{% endif %}>Overdue</option>
-                <option value="paid" {% if current_status == 'paid' %}selected{% endif %}>Paid</option>
-            </select>
-
-            <select name="category" class="filter-select" onchange="document.getElementById('filterForm').submit()">
-                <option value="all" {% if current_category == 'all' %}selected{% endif %}>All Categories</option>
-                <option value="internet" {% if current_category == 'internet' %}selected{% endif %}>Internet / ISP</option>
-                <option value="lease" {% if current_category == 'lease' %}selected{% endif %}>Host Lease Fee</option>
-                <option value="equipment" {% if current_category == 'equipment' %}selected{% endif %}>Equipment / Hardware</option>
-                <option value="repairs" {% if current_category == 'repairs' %}selected{% endif %}>Repairs & Maintenance</option>
-                <option value="other" {% if current_category == 'other' %}selected{% endif %}>Other</option>
-            </select>
-
-            {% if current_site_id or (current_status and current_status != 'all') or (current_category and current_category != 'all') %}
-            <a href="{{ url_for('admin_expenses') }}" class="btn btn-secondary btn-sm" style="margin-left: auto;">Reset Filters</a>
+        <div class="metric-sub">
+            {% if summary.overdue_count > 0 %}
+            <span style="color: var(--admin-danger); font-weight: 500;">⚠️ {{ summary.overdue_count }} overdue invoice{{ 's' if summary.overdue_count != 1 else '' }}</span>
+            {% else %}
+            No overdue bills
             {% endif %}
-        </form>
+        </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Owned Sites Tracked</div>
+        <div class="metric-value">{{ sites|length }}</div>
+        <div class="metric-sub">Locations incurring operational costs</div>
+    </div>
+</div>
 
-        <!-- Expenses Table -->
-        <div class="card-flush mb-8">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Site / Location</th>
-                        <th>Category</th>
-                        <th>Amount</th>
-                        <th>Frequency</th>
-                        <th>Due Date</th>
-                        <th>Status</th>
-                        <th>Note</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for e in expenses %}
-                    <tr>
-                        <td>
-                            <a href="{{ url_for('admin_site_detail', router_id=e.site_id) }}" class="cell-primary" style="text-decoration: none; font-weight: 600; color: var(--admin-text);">
-                                {{ e.site_name }}
-                            </a>
-                            <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ e.site_location or 'Unassigned' }}</div>
-                        </td>
-                        <td>
-                            <span class="category-badge cat-{{ e.category }}">
-                                {{ e.category }}
-                            </span>
-                        </td>
-                        <td class="cell-accent" style="font-weight: 600; font-size: 14px;">
-                            Ksh {{ "{:,.0f}".format(e.amount) }}
-                        </td>
-                        <td>
-                            <span class="plan-pill">
-                                {{ 'Monthly Recurring' if e.frequency == 'recurring_monthly' else 'One-Off' }}
-                            </span>
-                        </td>
-                        <td>
-                            <div style="font-size: 13px; font-weight: 500;">
-                                {{ e.due_date.strftime('%b %d, %Y') if e.due_date and e.due_date.strftime else e.due_date }}
-                            </div>
-                            {% if e.paid_date %}
-                            <div style="font-size: 11px; color: var(--admin-accent); margin-top: 2px;">
-                                Paid: {{ e.paid_date.strftime('%b %d, %Y') if e.paid_date.strftime else e.paid_date }}
-                            </div>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if e.status == 'paid' %}
-                            <span class="badge badge-success">
-                                <span class="status-dot status-dot--online"></span> Paid
-                            </span>
-                            {% elif e.status == 'overdue' %}
-                            <span class="badge badge-danger">
-                                <span class="status-dot status-dot--danger status-dot--pulse"></span> Overdue
-                            </span>
-                            {% else %}
-                            <span class="badge badge-warning">
-                                <span class="status-dot status-dot--warning"></span> Pending
-                            </span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div style="font-size: 12px; color: var(--admin-text-secondary); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ e.note }}">
-                                {{ e.note or '—' }}
-                            </div>
-                        </td>
-                        <td>
-                            <div style="display: flex; gap: var(--sp-2); align-items: center;">
-                                {% if e.status != 'paid' %}
-                                <form action="{{ url_for('admin_expenses_pay', expense_id=e.id) }}" method="POST" style="margin: 0;">
-                                    <button type="submit" class="btn btn-primary btn-xs">Mark Paid</button>
-                                </form>
-                                {% endif %}
-                                <button type="button" class="btn btn-secondary btn-xs" onclick='openEditModal({{ e|tojson }})'>Edit</button>
-                                <form action="{{ url_for('admin_expenses_delete', expense_id=e.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Delete this expense record?');">
-                                    <button type="submit" class="btn btn-danger btn-xs">Delete</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
+<!-- Section Header -->
+<div class="section-header mb-4">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Site Cost Management</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Log and track ISP fiber bills, host lease fees, and hardware maintenance
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openAddModal()">+ Log Expense</button>
+</div>
+
+<!-- Filter Toolbar -->
+<form method="GET" action="{{ url_for('admin_expenses') }}" class="filter-bar" id="filterForm">
+    <span class="filter-label">Filter By:</span>
+    
+    <select name="site_id" class="filter-select" onchange="document.getElementById('filterForm').submit()">
+        <option value="">All Sites ({{ sites|length }})</option>
+        {% for s in sites %}
+        <option value="{{ s.id }}" {% if current_site_id == s.id %}selected{% endif %}>{{ s.name }} ({{ s.location }})</option>
+        {% endfor %}
+    </select>
+
+    <select name="status" class="filter-select" onchange="document.getElementById('filterForm').submit()">
+        <option value="all" {% if current_status == 'all' %}selected{% endif %}>All Statuses</option>
+        <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>Pending</option>
+        <option value="overdue" {% if current_status == 'overdue' %}selected{% endif %}>Overdue</option>
+        <option value="paid" {% if current_status == 'paid' %}selected{% endif %}>Paid</option>
+    </select>
+
+    <select name="category" class="filter-select" onchange="document.getElementById('filterForm').submit()">
+        <option value="all" {% if current_category == 'all' %}selected{% endif %}>All Categories</option>
+        <option value="internet" {% if current_category == 'internet' %}selected{% endif %}>Internet / ISP</option>
+        <option value="lease" {% if current_category == 'lease' %}selected{% endif %}>Host Lease Fee</option>
+        <option value="equipment" {% if current_category == 'equipment' %}selected{% endif %}>Equipment / Hardware</option>
+        <option value="repairs" {% if current_category == 'repairs' %}selected{% endif %}>Repairs & Maintenance</option>
+        <option value="other" {% if current_category == 'other' %}selected{% endif %}>Other</option>
+    </select>
+
+    {% if current_site_id or (current_status and current_status != 'all') or (current_category and current_category != 'all') %}
+    <a href="{{ url_for('admin_expenses') }}" class="btn btn-secondary btn-sm" style="margin-left: auto;" data-spa>Reset Filters</a>
+    {% endif %}
+</form>
+
+<!-- Expenses Table -->
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Site / Location</th>
+                <th>Category</th>
+                <th>Amount</th>
+                <th>Frequency</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Note</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for e in expenses %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('admin_site_detail', router_id=e.site_id) }}" class="cell-primary" style="text-decoration: none; font-weight: 600; color: var(--admin-text);" data-spa>
+                        {{ e.site_name }}
+                    </a>
+                    <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ e.site_location or 'Unassigned' }}</div>
+                </td>
+                <td>
+                    <span class="category-badge cat-{{ e.category }}">
+                        {{ e.category }}
+                    </span>
+                </td>
+                <td class="cell-accent" style="font-weight: 600; font-size: 14px;">
+                    Ksh {{ "{:,.0f}".format(e.amount) }}
+                </td>
+                <td>
+                    <span class="plan-pill">
+                        {{ 'Monthly Recurring' if e.frequency == 'recurring_monthly' else 'One-Off' }}
+                    </span>
+                </td>
+                <td>
+                    <div style="font-size: 13px; font-weight: 500;">
+                        {{ e.due_date.strftime('%b %d, %Y') if e.due_date and e.due_date.strftime else e.due_date }}
+                    </div>
+                    {% if e.paid_date %}
+                    <div style="font-size: 11px; color: var(--admin-accent); margin-top: 2px;">
+                        Paid: {{ e.paid_date.strftime('%b %d, %Y') if e.paid_date.strftime else e.paid_date }}
+                    </div>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if e.status == 'paid' %}
+                    <span class="badge badge-success">
+                        <span class="status-dot status-dot--online"></span> Paid
+                    </span>
+                    {% elif e.status == 'overdue' %}
+                    <span class="badge badge-danger">
+                        <span class="status-dot status-dot--danger status-dot--pulse"></span> Overdue
+                    </span>
                     {% else %}
-                    <tr>
-                        <td colspan="8">
-                            <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                <div class="empty-state-title">No expenses found</div>
-                                <div class="empty-state-sub">No site expenses match your selected filters. Click "+ Log Expense" above to add one.</div>
-                            </div>
-                        </td>
-                    </tr>
+                    <span class="badge badge-warning">
+                        <span class="status-dot status-dot--warning"></span> Pending
+                    </span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div style="font-size: 12px; color: var(--admin-text-secondary); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ e.note }}">
+                        {{ e.note or '—' }}
+                    </div>
+                </td>
+                <td>
+                    <div style="display: flex; gap: var(--sp-2); align-items: center;">
+                        {% if e.status != 'paid' %}
+                        <form action="{{ url_for('admin_expenses_pay', expense_id=e.id) }}" method="POST" style="margin: 0;">
+                            <button type="submit" class="btn btn-primary btn-xs">Mark Paid</button>
+                        </form>
+                        {% endif %}
+                        <button type="button" class="btn btn-secondary btn-xs" onclick='openEditModal({{ e|tojson }})'>Edit</button>
+                        <form action="{{ url_for('admin_expenses_delete', expense_id=e.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Delete this expense record?');">
+                            <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="8">
+                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                        <div class="empty-state-title">No expenses found</div>
+                        <div class="empty-state-sub">No site expenses match your selected filters. Click "+ Log Expense" above to add one.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Add Expense Modal -->
+<div class="modal-overlay" id="addModal">
+    <div class="modal-box" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3 class="modal-title">Log Site Expense</h3>
+            <button class="modal-close" onclick="closeAddModal()">✕</button>
+        </div>
+        <form action="{{ url_for('admin_expenses_new') }}" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="add_site_id">Site / Location</label>
+                <select id="add_site_id" name="site_id" class="form-input" required>
+                    <option value="">-- Select Owned Site --</option>
+                    {% for s in sites %}
+                    <option value="{{ s.id }}">{{ s.name }} ({{ s.location }})</option>
                     {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-    </div>
-
-    <!-- Add Expense Modal -->
-    <div class="modal-overlay" id="addModal">
-        <div class="modal-box" style="max-width: 520px;">
-            <div class="modal-header">
-                <h3 class="modal-title">Log Site Expense</h3>
-                <button class="modal-close" onclick="closeAddModal()">✕</button>
+                </select>
             </div>
-            <form action="{{ url_for('admin_expenses_new') }}" method="POST" class="form-stack">
-                <div class="form-group">
-                    <label class="form-label" for="add_site_id">Site / Location</label>
-                    <select id="add_site_id" name="site_id" class="form-input" required>
-                        <option value="">-- Select Owned Site --</option>
-                        {% for s in sites %}
-                        <option value="{{ s.id }}">{{ s.name }} ({{ s.location }})</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="add_category">Expense Category</label>
-                    <select id="add_category" name="category" class="form-input" required>
-                        <option value="internet">Internet / ISP (Fiber / 4G)</option>
-                        <option value="lease">Host Lease Fee (Site Partner)</option>
-                        <option value="equipment">Equipment (Router, Cabling, POE)</option>
-                        <option value="repairs">Repairs & Maintenance</option>
-                        <option value="other">Other Operational Cost</option>
-                    </select>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
-                    <div class="form-group">
-                        <label class="form-label" for="add_amount">Amount (KES)</label>
-                        <input type="number" step="0.01" min="1" id="add_amount" name="amount" class="form-input" placeholder="e.g. 3500" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="add_frequency">Frequency</label>
-                        <select id="add_frequency" name="frequency" class="form-input" required>
-                            <option value="recurring_monthly">Recurring Monthly</option>
-                            <option value="one_off">One-Off</option>
-                        </select>
-                    </div>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
-                    <div class="form-group">
-                        <label class="form-label" for="add_due_date">Due Date</label>
-                        <input type="date" id="add_due_date" name="due_date" class="form-input" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="add_status">Initial Status</label>
-                        <select id="add_status" name="status" class="form-input">
-                            <option value="pending" selected>Pending</option>
-                            <option value="paid">Already Paid</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="add_note">Description / Note</label>
-                    <input type="text" id="add_note" name="note" class="form-input" placeholder="e.g. Safaricom 50Mbps fiber — Account #12345">
-                </div>
-                <div class="form-actions" style="margin-top: var(--sp-4);">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Save Expense</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Edit Expense Modal -->
-    <div class="modal-overlay" id="editModal">
-        <div class="modal-box" style="max-width: 520px;">
-            <div class="modal-header">
-                <h3 class="modal-title">Edit Expense</h3>
-                <button class="modal-close" onclick="closeEditModal()">✕</button>
+            <div class="form-group">
+                <label class="form-label" for="add_category">Expense Category</label>
+                <select id="add_category" name="category" class="form-input" required>
+                    <option value="internet">Internet / ISP (Fiber / 4G)</option>
+                    <option value="lease">Host Lease Fee (Site Partner)</option>
+                    <option value="equipment">Equipment (Router, Cabling, POE)</option>
+                    <option value="repairs">Repairs & Maintenance</option>
+                    <option value="other">Other Operational Cost</option>
+                </select>
             </div>
-            <form id="editForm" method="POST" class="form-stack">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
                 <div class="form-group">
-                    <label class="form-label">Site</label>
-                    <input type="text" id="edit_site_display" class="form-input" disabled style="opacity: 0.75;">
+                    <label class="form-label" for="add_amount">Amount (KES)</label>
+                    <input type="number" step="0.01" min="1" id="add_amount" name="amount" class="form-input" placeholder="e.g. 3500" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="edit_category">Expense Category</label>
-                    <select id="edit_category" name="category" class="form-input" required>
-                        <option value="internet">Internet / ISP (Fiber / 4G)</option>
-                        <option value="lease">Host Lease Fee (Site Partner)</option>
-                        <option value="equipment">Equipment (Router, Cabling, POE)</option>
-                        <option value="repairs">Repairs & Maintenance</option>
-                        <option value="other">Other Operational Cost</option>
+                    <label class="form-label" for="add_frequency">Frequency</label>
+                    <select id="add_frequency" name="frequency" class="form-input" required>
+                        <option value="recurring_monthly">Recurring Monthly</option>
+                        <option value="one_off">One-Off</option>
                     </select>
                 </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
-                    <div class="form-group">
-                        <label class="form-label" for="edit_amount">Amount (KES)</label>
-                        <input type="number" step="0.01" min="1" id="edit_amount" name="amount" class="form-input" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="edit_frequency">Frequency</label>
-                        <select id="edit_frequency" name="frequency" class="form-input" required>
-                            <option value="recurring_monthly">Recurring Monthly</option>
-                            <option value="one_off">One-Off</option>
-                        </select>
-                    </div>
-                </div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
-                    <div class="form-group">
-                        <label class="form-label" for="edit_due_date">Due Date</label>
-                        <input type="date" id="edit_due_date" name="due_date" class="form-input" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label" for="edit_status">Status</label>
-                        <select id="edit_status" name="status" class="form-input">
-                            <option value="pending">Pending</option>
-                            <option value="paid">Paid</option>
-                            <option value="overdue">Overdue</option>
-                        </select>
-                    </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
+                <div class="form-group">
+                    <label class="form-label" for="add_due_date">Due Date</label>
+                    <input type="date" id="add_due_date" name="due_date" class="form-input" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="edit_note">Description / Note</label>
-                    <input type="text" id="edit_note" name="note" class="form-input">
+                    <label class="form-label" for="add_status">Initial Status</label>
+                    <select id="add_status" name="status" class="form-input">
+                        <option value="pending" selected>Pending</option>
+                        <option value="paid">Already Paid</option>
+                    </select>
                 </div>
-                <div class="form-actions" style="margin-top: var(--sp-4);">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Update Expense</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="add_note">Description / Note</label>
+                <input type="text" id="add_note" name="note" class="form-input" placeholder="e.g. Safaricom 50Mbps fiber — Account #12345">
+            </div>
+            <div class="form-actions" style="margin-top: var(--sp-4);">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Save Expense</button>
+                <button type="button" class="btn btn-secondary" onclick="closeAddModal()">Cancel</button>
+            </div>
+        </form>
     </div>
+</div>
 
-    <script>
-        // Set default due date to today
-        document.getElementById('add_due_date').value = new Date().toISOString().split('T')[0];
+<!-- Edit Expense Modal -->
+<div class="modal-overlay" id="editModal">
+    <div class="modal-box" style="max-width: 520px;">
+        <div class="modal-header">
+            <h3 class="modal-title">Edit Expense</h3>
+            <button class="modal-close" onclick="closeEditModal()">✕</button>
+        </div>
+        <form id="editForm" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label">Site</label>
+                <input type="text" id="edit_site_display" class="form-input" disabled style="opacity: 0.75;">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_category">Expense Category</label>
+                <select id="edit_category" name="category" class="form-input" required>
+                    <option value="internet">Internet / ISP (Fiber / 4G)</option>
+                    <option value="lease">Host Lease Fee (Site Partner)</option>
+                    <option value="equipment">Equipment (Router, Cabling, POE)</option>
+                    <option value="repairs">Repairs & Maintenance</option>
+                    <option value="other">Other Operational Cost</option>
+                </select>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
+                <div class="form-group">
+                    <label class="form-label" for="edit_amount">Amount (KES)</label>
+                    <input type="number" step="0.01" min="1" id="edit_amount" name="amount" class="form-input" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit_frequency">Frequency</label>
+                    <select id="edit_frequency" name="frequency" class="form-input" required>
+                        <option value="recurring_monthly">Recurring Monthly</option>
+                        <option value="one_off">One-Off</option>
+                    </select>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);">
+                <div class="form-group">
+                    <label class="form-label" for="edit_due_date">Due Date</label>
+                    <input type="date" id="edit_due_date" name="due_date" class="form-input" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="edit_status">Status</label>
+                    <select id="edit_status" name="status" class="form-input">
+                        <option value="pending">Pending</option>
+                        <option value="paid">Paid</option>
+                        <option value="overdue">Overdue</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="edit_note">Description / Note</label>
+                <input type="text" id="edit_note" name="note" class="form-input">
+            </div>
+            <div class="form-actions" style="margin-top: var(--sp-4);">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Update Expense</button>
+                <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
 
-        function openAddModal() {
-            document.getElementById('addModal').classList.add('open');
-        }
+<script>
+(function() {
+    const addDateEl = document.getElementById('add_due_date');
+    if (addDateEl && !addDateEl.value) {
+        addDateEl.value = new Date().toISOString().split('T')[0];
+    }
 
-        function closeAddModal() {
-            document.getElementById('addModal').classList.remove('open');
-        }
+    window.openAddModal = function() {
+        const modal = document.getElementById('addModal');
+        if (modal) modal.classList.add('open');
+    };
 
-        function openEditModal(expense) {
-            document.getElementById('editForm').action = `/admin/expenses/${expense.id}/edit`;
-            document.getElementById('edit_site_display').value = `${expense.site_name} (${expense.site_location || 'Unassigned'})`;
-            document.getElementById('edit_category').value = expense.category;
-            document.getElementById('edit_amount').value = expense.amount;
-            document.getElementById('edit_frequency').value = expense.frequency;
-            document.getElementById('edit_due_date').value = expense.due_date ? expense.due_date.split('T')[0] : '';
-            document.getElementById('edit_status').value = expense.status;
-            document.getElementById('edit_note').value = expense.note || '';
-            document.getElementById('editModal').classList.add('open');
-        }
+    window.closeAddModal = function() {
+        const modal = document.getElementById('addModal');
+        if (modal) modal.classList.remove('open');
+    };
 
-        function closeEditModal() {
-            document.getElementById('editModal').classList.remove('open');
-        }
+    window.openEditModal = function(expense) {
+        const form = document.getElementById('editForm');
+        if (form) form.action = `/admin/expenses/${expense.id}/edit`;
+        const siteDisplay = document.getElementById('edit_site_display');
+        if (siteDisplay) siteDisplay.value = `${expense.site_name} (${expense.site_location || 'Unassigned'})`;
+        const cat = document.getElementById('edit_category');
+        if (cat) cat.value = expense.category;
+        const amt = document.getElementById('edit_amount');
+        if (amt) amt.value = expense.amount;
+        const freq = document.getElementById('edit_frequency');
+        if (freq) freq.value = expense.frequency;
+        const due = document.getElementById('edit_due_date');
+        if (due) due.value = expense.due_date ? expense.due_date.split('T')[0] : '';
+        const stat = document.getElementById('edit_status');
+        if (stat) stat.value = expense.status;
+        const note = document.getElementById('edit_note');
+        if (note) note.value = expense.note || '';
+        const modal = document.getElementById('editModal');
+        if (modal) modal.classList.add('open');
+    };
 
-        document.getElementById('addModal').addEventListener('click', function(e) {
-            if (e.target === this) closeAddModal();
+    window.closeEditModal = function() {
+        const modal = document.getElementById('editModal');
+        if (modal) modal.classList.remove('open');
+    };
+
+    const addM = document.getElementById('addModal');
+    if (addM) {
+        addM.addEventListener('click', function(e) {
+            if (e.target === this) window.closeAddModal();
         });
+    }
 
-        document.getElementById('editModal').addEventListener('click', function(e) {
-            if (e.target === this) closeEditModal();
+    const editM = document.getElementById('editModal');
+    if (editM) {
+        editM.addEventListener('click', function(e) {
+            if (e.target === this) window.closeEditModal();
         });
+    }
 
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeAddModal();
-                closeEditModal();
-            }
-        });
-    </script>
-</body>
-</html>
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.closeAddModal();
+            window.closeEditModal();
+        }
+    });
+})();
+</script>
+{% endblock %}

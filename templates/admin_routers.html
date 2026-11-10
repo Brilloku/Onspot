@@ -1,268 +1,226 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Company Fleet Routers — OnSpot Pro</title>
-    <meta name="description" content="Manage and monitor Onspot Nexalink owned company router fleet.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+{% extends "admin_base.html" %}
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
-            </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
-                </span>
-                <a href="{{ url_for('admin_routers') }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
-            </div>
-        </div>
+{% block title %}Company Fleet Routers — OnSpot Pro{% endblock %}
+{% block page_title %}Routers{% endblock %}
 
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Routers</a>
-            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
+{% block content %}
+<!-- Fleet Overview Metric Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Company Fleet Routers</div>
+        <div class="metric-value metric-value--accent">{{ routers|length }}</div>
+        <div class="metric-sub">Owned hotspot infrastructure</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Fleet Online</div>
+        <div class="metric-value">{{ routers|selectattr('is_online')|list|length }} / {{ routers|length }}</div>
+        <div class="metric-sub">Live 3-minute heartbeat</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Active Client Connections</div>
+        <div class="metric-value">{{ routers|map(attribute='active_sessions_count')|sum }}</div>
+        <div class="metric-sub">Connected across all sites</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Fleet Hotspot Sales</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(routers|map(attribute='revenue')|sum) }}</div>
+        <div class="metric-sub">100% captured to Paystack</div>
+    </div>
+</div>
 
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <!-- Fleet Overview Metric Cards -->
-        <div class="metric-grid mb-6">
-            <div class="metric-card">
-                <div class="metric-label">Company Fleet Routers</div>
-                <div class="metric-value metric-value--accent">{{ routers|length }}</div>
-                <div class="metric-sub">Owned hotspot infrastructure</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Fleet Online</div>
-                <div class="metric-value">{{ routers|selectattr('is_online')|list|length }} / {{ routers|length }}</div>
-                <div class="metric-sub">Live 3-minute heartbeat</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Active Client Connections</div>
-                <div class="metric-value">{{ routers|map(attribute='active_sessions_count')|sum }}</div>
-                <div class="metric-sub">Connected across all sites</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Fleet Hotspot Sales</div>
-                <div class="metric-value">Ksh {{ "{:,.0f}".format(routers|map(attribute='revenue')|sum) }}</div>
-                <div class="metric-sub">100% captured to Paystack</div>
-            </div>
-        </div>
-
-        <!-- Page Header -->
-        <div class="section-header mb-6">
-            <div>
-                <h1 class="section-title" style="font-size: 20px; margin: 0;">Owned Router Fleet</h1>
-                <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
-                    Monitor router heartbeats, live user sessions, and site sales
-                </div>
-            </div>
-            <button type="button" class="btn btn-primary" onclick="openRegisterModal()">+ Register Router</button>
-        </div>
-
-        <!-- Routers Table -->
-        <div class="card-flush mb-8">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Router / Site</th>
-                        <th>Heartbeat & Status</th>
-                        <th>Active Clients</th>
-                        <th>Hotspot Revenue</th>
-                        <th>Net Profit (Month)</th>
-                        <th>Fleet Type</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for r in routers %}
-                    <tr>
-                        <td>
-                            <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="cell-primary" style="font-weight: 600; text-decoration: none; color: var(--admin-text);">
-                                {{ r.name }} →
-                            </a>
-                            <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ r.location or 'Unassigned Site' }}</div>
-                            <div style="font-size: 11px; font-family: var(--admin-mono); color: var(--admin-text-secondary); margin-top: 4px;">
-                                Poll Key: <span id="key-{{ r.id }}">{{ r.poll_key }}</span>
-                                <button type="button" class="btn btn-xs btn-secondary" style="margin-left: 6px; padding: 2px 6px;" onclick="copyText('key-{{ r.id }}')">Copy</button>
-                            </div>
-                        </td>
-                        <td>
-                            <span class="badge {% if r.is_online %}badge-success{% else %}badge-neutral{% endif %}">
-                                <span class="status-dot {% if r.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
-                                {{ 'Online' if r.is_online else 'Offline' }}
-                            </span>
-                            <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 4px;">
-                                {% if r.last_seen %}
-                                    Seen: {{ r.last_seen.strftime('%Y-%m-%d %H:%M') if r.last_seen.strftime else r.last_seen }}
-                                {% else %}
-                                    Never connected
-                                {% endif %}
-                            </div>
-                        </td>
-                        <td>
-                            <span class="badge badge-info" style="font-size: 13px;">
-                                {{ r.active_sessions_count or 0 }} Active
-                            </span>
-                        </td>
-                        <td>
-                            <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(r.today_revenue or 0) }} <span style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">today</span></div>
-                            <div style="font-size: 11px; color: var(--admin-text-secondary); margin-top: 2px;">Total: Ksh {{ "{:,.0f}".format(r.revenue or 0) }}</div>
-                        </td>
-                        <td style="font-weight: 600; color: {% if r.month_net >= 0 %}var(--admin-accent){% else %}var(--admin-danger){% endif %};">
-                            {% if r.month_net >= 0 %}+{% endif %}Ksh {{ "{:,.0f}".format(r.month_net) }}
-                            <div style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">Costs: Ksh {{ "{:,.0f}".format(r.month_expenses or 0) }}</div>
-                        </td>
-                        <td>
-                            <span class="badge badge-success">Company Owned</span>
-                        </td>
-                        <td>
-                            <div class="action-group" style="display: flex; gap: var(--sp-2);">
-                                <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="btn btn-secondary btn-sm" style="text-decoration: none;">Details</a>
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="showConfigModal('{{ r.name }}', '{{ r.id }}', '{{ r.poll_key }}')">Poller</button>
-                                <form action="{{ url_for('admin_routers_delete', router_id=r.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Remove \'{{ r.name }}\' from company fleet?');">
-                                    <button type="submit" class="btn btn-danger btn-sm">Remove</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="7">
-                            <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                <div class="empty-state-title">No company routers registered yet</div>
-                                <div class="empty-state-sub">Click "+ Register Router" above to add your first company-owned MikroTik site.</div>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Integration Guide -->
-        <div class="info-card">
-            <div class="info-card-title" style="color: var(--admin-accent);">Company Router Deployment Guide</div>
-            <p style="margin-bottom: 8px; line-height: 1.5;">
-                Company routers run under the owned-fleet model: Onspot Nexalink owns the hardware, collects 100% of hotspot sales via Paystack, and monitors device heartbeats directly.
-            </p>
-            <div style="margin: var(--sp-3) 0;">
-                <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">1. MikroTik Poller Script Header:</p>
-                <code>X-Poll-Key: &lt;router_poll_key&gt;</code>
-            </div>
-            <div style="margin: var(--sp-3) 0;">
-                <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">2. Hotspot Captive Portal Redirection URL Parameter:</p>
-                <code>?router_id=&lt;router_id&gt;</code>
-            </div>
+<!-- Page Header -->
+<div class="section-header mb-6">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Owned Router Fleet</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Monitor router heartbeats, live user sessions, and site sales
         </div>
     </div>
+    <button type="button" class="btn btn-primary" onclick="openRegisterModal()">+ Register Router</button>
+</div>
 
-    <!-- Register Router Modal -->
-    <div class="modal-overlay" id="registerModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title">Register Company Router</h3>
-                <button class="modal-close" onclick="closeRegisterModal()">✕</button>
-            </div>
-            <form action="{{ url_for('admin_routers_new') }}" method="POST" class="form-stack">
-                <div class="form-group">
-                    <label class="form-label" for="name">Router / Site Identifier</label>
-                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Main Hub - hEX S" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="location">Site Location / Host Details</label>
-                    <input type="text" id="location" name="location" class="form-input" placeholder="e.g., Westlands Food Court - Site #1" required>
-                </div>
-                <div class="form-actions" style="margin-top: var(--sp-4);">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Add to Fleet</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Poller Setup Modal -->
-    <div class="modal-overlay" id="configModal">
-        <div class="modal-box" style="max-width: 600px;">
-            <div class="modal-header">
-                <h3 class="modal-title" id="modalConfigTitle">MikroTik Setup Instructions</h3>
-                <button class="modal-close" onclick="closeConfigModal()">✕</button>
-            </div>
-            <div style="margin-bottom: var(--sp-4);">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); flex-wrap: wrap; gap: 8px;">
-                    <span style="font-size: 13px; font-weight: 500; color: var(--admin-text);">Select RouterOS Version:</span>
-                    <div style="display: flex; gap: 6px;">
-                        <button type="button" id="v7TabBtn" class="btn btn-primary btn-sm" onclick="setPollerVersion('v7')">RouterOS v7 (Default)</button>
-                        <button type="button" id="v6TabBtn" class="btn btn-secondary btn-sm" onclick="setPollerVersion('v6')">RouterOS v6</button>
+<!-- Routers Table -->
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Router / Site</th>
+                <th>Heartbeat & Status</th>
+                <th>Active Clients</th>
+                <th>Hotspot Revenue</th>
+                <th>Net Profit (Month)</th>
+                <th>Fleet Type</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in routers %}
+            <tr>
+                <td>
+                    <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="cell-primary" style="font-weight: 600; text-decoration: none; color: var(--admin-text);" data-spa>
+                        {{ r.name }} →
+                    </a>
+                    <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ r.location or 'Unassigned Site' }}</div>
+                    <div style="font-size: 11px; font-family: var(--admin-mono); color: var(--admin-text-secondary); margin-top: 4px;">
+                        Poll Key: <span id="key-{{ r.id }}">{{ r.poll_key }}</span>
+                        <button type="button" class="btn btn-xs btn-secondary" style="margin-left: 6px; padding: 2px 6px;" onclick="copyText('key-{{ r.id }}')">Copy</button>
                     </div>
-                </div>
-                <p style="font-size: 13px; color: var(--admin-text-secondary); margin-bottom: var(--sp-3);">
-                    Paste this command into the MikroTik terminal to run automated setup (configures SSID, Hotspot server, captive portal, and poller):
-                </p>
-                <div style="position: relative;">
-                    <pre id="configCommand" style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); font-family: var(--admin-mono); font-size: 12px; color: var(--admin-text); word-break: break-all; white-space: pre-wrap; margin: 0;"></pre>
+                </td>
+                <td>
+                    <span class="badge {% if r.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                        <span class="status-dot {% if r.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                        {{ 'Online' if r.is_online else 'Offline' }}
+                    </span>
+                    <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 4px;">
+                        {% if r.last_seen %}
+                            Seen: {{ r.last_seen.strftime('%Y-%m-%d %H:%M') if r.last_seen.strftime else r.last_seen }}
+                        {% else %}
+                            Never connected
+                        {% endif %}
+                    </div>
+                </td>
+                <td>
+                    <span class="badge badge-info" style="font-size: 13px;">
+                        {{ r.active_sessions_count or 0 }} Active
+                    </span>
+                </td>
+                <td>
+                    <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(r.today_revenue or 0) }} <span style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">today</span></div>
+                    <div style="font-size: 11px; color: var(--admin-text-secondary); margin-top: 2px;">Total: Ksh {{ "{:,.0f}".format(r.revenue or 0) }}</div>
+                </td>
+                <td style="font-weight: 600; color: {% if r.month_net >= 0 %}var(--admin-accent){% else %}var(--admin-danger){% endif %};">
+                    {% if r.month_net >= 0 %}+{% endif %}Ksh {{ "{:,.0f}".format(r.month_net) }}
+                    <div style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">Costs: Ksh {{ "{:,.0f}".format(r.month_expenses or 0) }}</div>
+                </td>
+                <td>
+                    <span class="badge badge-success">Company Owned</span>
+                </td>
+                <td>
+                    <div class="action-group" style="display: flex; gap: var(--sp-2);">
+                        <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="btn btn-secondary btn-sm" style="text-decoration: none;" data-spa>Details</a>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="showConfigModal('{{ r.name }}', '{{ r.id }}', '{{ r.poll_key }}')">Poller</button>
+                        <form action="{{ url_for('admin_routers_delete', router_id=r.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Remove \'{{ r.name }}\' from company fleet?');">
+                            <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7">
+                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                        <div class="empty-state-title">No company routers registered yet</div>
+                        <div class="empty-state-sub">Click "+ Register Router" above to add your first company-owned MikroTik site.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Integration Guide -->
+<div class="info-card">
+    <div class="info-card-title" style="color: var(--admin-accent);">Company Router Deployment Guide</div>
+    <p style="margin-bottom: 8px; line-height: 1.5;">
+        Company routers run under the owned-fleet model: Onspot Nexalink owns the hardware, collects 100% of hotspot sales via Paystack, and monitors device heartbeats directly.
+    </p>
+    <div style="margin: var(--sp-3) 0;">
+        <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">1. MikroTik Poller Script Header:</p>
+        <code>X-Poll-Key: &lt;router_poll_key&gt;</code>
+    </div>
+    <div style="margin: var(--sp-3) 0;">
+        <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">2. Hotspot Captive Portal Redirection URL Parameter:</p>
+        <code>?router_id=&lt;router_id&gt;</code>
+    </div>
+</div>
+
+<!-- Register Router Modal -->
+<div class="modal-overlay" id="registerModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 class="modal-title">Register Company Router</h3>
+            <button class="modal-close" onclick="closeRegisterModal()">✕</button>
+        </div>
+        <form action="{{ url_for('admin_routers_new') }}" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="name">Router / Site Identifier</label>
+                <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Main Hub - hEX S" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="location">Site Location / Host Details</label>
+                <input type="text" id="location" name="location" class="form-input" placeholder="e.g., Westlands Food Court - Site #1" required>
+            </div>
+            <div class="form-actions" style="margin-top: var(--sp-4);">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Add to Fleet</button>
+                <button type="button" class="btn btn-secondary" onclick="closeRegisterModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Poller Setup Modal -->
+<div class="modal-overlay" id="configModal">
+    <div class="modal-box" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3 class="modal-title" id="modalConfigTitle">MikroTik Setup Instructions</h3>
+            <button class="modal-close" onclick="closeConfigModal()">✕</button>
+        </div>
+        <div style="margin-bottom: var(--sp-4);">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); flex-wrap: wrap; gap: 8px;">
+                <span style="font-size: 13px; font-weight: 500; color: var(--admin-text);">Select RouterOS Version:</span>
+                <div style="display: flex; gap: 6px;">
+                    <button type="button" id="v7TabBtn" class="btn btn-primary btn-sm" onclick="setPollerVersion('v7')">RouterOS v7 (Default)</button>
+                    <button type="button" id="v6TabBtn" class="btn btn-secondary btn-sm" onclick="setPollerVersion('v6')">RouterOS v6</button>
                 </div>
             </div>
-            <div class="form-actions">
-                <button type="button" class="btn btn-primary" onclick="copyConfigCommand()" id="copyCommandBtn">Copy Terminal Command</button>
-                <button type="button" class="btn btn-secondary" onclick="closeConfigModal()">Close</button>
+            <p style="font-size: 13px; color: var(--admin-text-secondary); margin-bottom: var(--sp-3);">
+                Paste this command into the MikroTik terminal to run automated setup (configures SSID, Hotspot server, captive portal, and poller):
+            </p>
+            <div style="position: relative;">
+                <pre id="configCommand" style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); font-family: var(--admin-mono); font-size: 12px; color: var(--admin-text); word-break: break-all; white-space: pre-wrap; margin: 0;"></pre>
             </div>
         </div>
+        <div class="form-actions">
+            <button type="button" class="btn btn-primary" onclick="copyConfigCommand()" id="copyCommandBtn">Copy Terminal Command</button>
+            <button type="button" class="btn btn-secondary" onclick="closeConfigModal()">Close</button>
+        </div>
     </div>
+</div>
 
-    <script>
-        let currentRouterPollKey = '';
-        let currentRouterId = '';
-        let currentRouterName = '';
-        let currentVersion = 'v7';
+<script>
+(function() {
+    let currentRouterPollKey = '';
+    let currentRouterId = '';
+    let currentRouterName = '';
+    let currentVersion = 'v7';
 
-        function openRegisterModal() {
-            document.getElementById('registerModal').classList.add('open');
-        }
+    window.openRegisterModal = function() {
+        const modal = document.getElementById('registerModal');
+        if (modal) modal.classList.add('open');
+    };
 
-        function closeRegisterModal() {
-            document.getElementById('registerModal').classList.remove('open');
-        }
+    window.closeRegisterModal = function() {
+        const modal = document.getElementById('registerModal');
+        if (modal) modal.classList.remove('open');
+    };
 
-        function showConfigModal(name, id, pollKey) {
-            currentRouterName = name;
-            currentRouterId = id;
-            currentRouterPollKey = pollKey;
-            document.getElementById('modalConfigTitle').innerText = name + ' (Router #' + id + ') Setup';
-            setPollerVersion('v7');
-            document.getElementById('configModal').classList.add('open');
-        }
+    window.showConfigModal = function(name, id, pollKey) {
+        currentRouterName = name;
+        currentRouterId = id;
+        currentRouterPollKey = pollKey;
+        const titleEl = document.getElementById('modalConfigTitle');
+        if (titleEl) titleEl.innerText = name + ' (Router #' + id + ') Setup';
+        window.setPollerVersion('v7');
+        const modal = document.getElementById('configModal');
+        if (modal) modal.classList.add('open');
+    };
 
-        function setPollerVersion(version) {
-            currentVersion = version;
-            const v7Btn = document.getElementById('v7TabBtn');
-            const v6Btn = document.getElementById('v6TabBtn');
+    window.setPollerVersion = function(version) {
+        currentVersion = version;
+        const v7Btn = document.getElementById('v7TabBtn');
+        const v6Btn = document.getElementById('v6TabBtn');
+        if (v7Btn && v6Btn) {
             if (version === 'v7') {
                 v7Btn.className = 'btn btn-primary btn-sm';
                 v6Btn.className = 'btn btn-secondary btn-sm';
@@ -270,60 +228,74 @@
                 v7Btn.className = 'btn btn-secondary btn-sm';
                 v6Btn.className = 'btn btn-primary btn-sm';
             }
-            const origin = window.location.origin.includes('localhost')
-                ? 'https://onspot-3hq4.onrender.com'
-                : window.location.origin;
-            const configPath = version === 'v7'
-                ? `/setup/router-config-v7/${currentRouterPollKey}.rsc`
-                : `/setup/router-config/${currentRouterPollKey}.rsc`;
-            const cmd = `/tool fetch url="${origin}${configPath}" dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; /file remove [find name=onspot-setup.rsc]`;
-            document.getElementById('configCommand').innerText = cmd;
         }
+        const origin = window.location.origin.includes('localhost')
+            ? 'https://onspot-3hq4.onrender.com'
+            : window.location.origin;
+        const configPath = version === 'v7'
+            ? `/setup/router-config-v7/${currentRouterPollKey}.rsc`
+            : `/setup/router-config/${currentRouterPollKey}.rsc`;
+        const cmd = `/tool fetch url="${origin}${configPath}" dst-path=onspot-setup.rsc; :delay 2; /import file-name=onspot-setup.rsc; :delay 1; /file remove [find name=onspot-setup.rsc]`;
+        const cmdEl = document.getElementById('configCommand');
+        if (cmdEl) cmdEl.innerText = cmd;
+    };
 
-        function closeConfigModal() {
-            document.getElementById('configModal').classList.remove('open');
-        }
+    window.closeConfigModal = function() {
+        const modal = document.getElementById('configModal');
+        if (modal) modal.classList.remove('open');
+    };
 
-        function copyConfigCommand() {
-            const cmd = document.getElementById('configCommand').innerText;
-            navigator.clipboard.writeText(cmd).then(() => {
-                const btn = document.getElementById('copyCommandBtn');
+    window.copyConfigCommand = function() {
+        const cmdEl = document.getElementById('configCommand');
+        const cmd = cmdEl ? cmdEl.innerText : '';
+        navigator.clipboard.writeText(cmd).then(() => {
+            const btn = document.getElementById('copyCommandBtn');
+            if (btn) {
                 const orig = btn.innerText;
                 btn.innerText = 'Copied to Clipboard!';
                 setTimeout(() => { btn.innerText = orig; }, 2000);
-            });
-        }
-
-        document.getElementById('registerModal').addEventListener('click', function(e) {
-            if (e.target === this) closeRegisterModal();
-        });
-
-        document.getElementById('configModal').addEventListener('click', function(e) {
-            if (e.target === this) closeConfigModal();
-        });
-
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeRegisterModal();
-                closeConfigModal();
             }
         });
+    };
 
-        function copyText(elementId) {
-            const text = document.getElementById(elementId).innerText.trim();
-            navigator.clipboard.writeText(text).then(() => {
-                const button = event.target;
-                const originalText = button.innerText;
-                button.innerText = 'Copied!';
-                button.style.color = 'var(--admin-accent)';
-                setTimeout(() => {
-                    button.innerText = originalText;
-                    button.style.color = '';
-                }, 2000);
-            }).catch(err => {
-                alert('Could not copy: ' + err);
-            });
+    const regModal = document.getElementById('registerModal');
+    if (regModal) {
+        regModal.addEventListener('click', function(e) {
+            if (e.target === this) window.closeRegisterModal();
+        });
+    }
+
+    const confModal = document.getElementById('configModal');
+    if (confModal) {
+        confModal.addEventListener('click', function(e) {
+            if (e.target === this) window.closeConfigModal();
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.closeRegisterModal();
+            window.closeConfigModal();
         }
-    </script>
-</body>
-</html>
+    });
+
+    window.copyText = function(elementId) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        const text = el.innerText.trim();
+        navigator.clipboard.writeText(text).then(() => {
+            const btn = event.target;
+            const originalText = btn.innerText;
+            btn.innerText = 'Copied!';
+            btn.style.color = 'var(--admin-accent)';
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.color = '';
+            }, 2000);
+        }).catch(err => {
+            alert('Could not copy: ' + err);
+        });
+    };
+})();
+</script>
+{% endblock %}

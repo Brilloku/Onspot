@@ -1,406 +1,366 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OnSpot Pro Dashboard</title>
-    <meta name="description" content="OnSpot Wi-Fi network management dashboard — monitor revenue, routers, and business performance.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='redesign.css') }}">
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+{% extends "admin_base.html" %}
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
+{% block title %}OnSpot Pro Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block topbar_actions %}
+<button type="button" id="autoRefreshBtn" class="auto-refresh-btn" title="Toggle automatic 30-second refresh">
+    <span class="status-dot status-dot--online" id="autoRefreshDot"></span>
+    <span id="autoRefreshText">Auto-Refresh (30s)</span>
+</button>
+<button type="button" class="btn btn-secondary btn-sm" onclick="reloadCurrentPage()">Refresh</button>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard-intro">
+    <p class="eyebrow">OVERVIEW</p>
+    <h1>Dashboard</h1>
+    <p>Your hotspot network, activity, and business performance at a glance.</p>
+</div>
+
+<!-- Platform & Network Summary Banner -->
+<div class="summary-banner mb-6">
+    <div class="summary-banner-inner">
+        <div>
+            <div class="summary-group-label">Fleet Online</div>
+            <div class="summary-badges">
+                <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
             </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
+        </div>
+        <div>
+            <div class="summary-group-label">Hotspot Client Sessions</div>
+            <div class="summary-badges">
+                <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.session_health.active_count or 0 }} Connected</span>
+                <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> {{ stats.session_health.pending_count or 0 }} Pending</span>
+                <span class="badge badge-neutral">{{ stats.session_health.expired_count or 0 }} Expired</span>
+            </div>
+        </div>
+        <div>
+            <div class="summary-group-label">Router Heartbeat</div>
+            <div class="summary-badges">
+                <span class="badge {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}badge-success{% else %}badge-warning{% endif %}">
+                    <span class="status-dot {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}status-dot--online{% else %}status-dot--warning{% endif %}"></span>
+                    {{ 'All Systems Normal' if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 else 'Attention Needed' }}
                 </span>
-                <button type="button" id="autoRefreshBtn" class="auto-refresh-btn" title="Toggle automatic 30-second refresh">
-                    <span class="status-dot status-dot--online" id="autoRefreshDot"></span>
-                    <span id="autoRefreshText">Auto-Refresh (30s)</span>
-                </button>
-                <a href="{{ url_for('admin') }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
             </div>
         </div>
-
-        <div class="dashboard-intro">
-            <p class="eyebrow">OVERVIEW</p>
-            <h1>Dashboard</h1>
-            <p>Your hotspot network, activity, and business performance at a glance.</p>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link active">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
-            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
-
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <!-- Platform & Network Summary Banner -->
-        <div class="summary-banner mb-6">
-            <div class="summary-banner-inner">
-                <div>
-                    <div class="summary-group-label">Fleet Online</div>
-                    <div class="summary-badges">
-                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.sys_overview.online_routers or 0 }} / {{ stats.sys_overview.total_routers or 0 }} Online</span>
-                    </div>
-                </div>
-                <div>
-                    <div class="summary-group-label">Hotspot Client Sessions</div>
-                    <div class="summary-badges">
-                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> {{ stats.session_health.active_count or 0 }} Connected</span>
-                        <span class="badge badge-warning"><span class="status-dot status-dot--warning"></span> {{ stats.session_health.pending_count or 0 }} Pending</span>
-                        <span class="badge badge-neutral">{{ stats.session_health.expired_count or 0 }} Expired</span>
-                    </div>
-                </div>
-                <div>
-                    <div class="summary-group-label">Router Heartbeat</div>
-                    <div class="summary-badges">
-                        <span class="badge {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}badge-success{% else %}badge-warning{% endif %}">
-                            <span class="status-dot {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}status-dot--online{% else %}status-dot--warning{% endif %}"></span>
-                            {{ 'All Systems Normal' if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 else 'Attention Needed' }}
-                        </span>
-                    </div>
-                </div>
-                <div>
-                    <div class="summary-group-label">Lease Payments Due</div>
-                    <div class="summary-badges">
-                        {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
-                        <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" class="badge badge-warning" style="text-decoration: none;">
-                            <span class="status-dot status-dot--warning status-dot--pulse"></span> Ksh {{ "{:,.0f}".format(stats.pending_lease_amount) }} Due ({{ stats.pending_lease_count }})
-                        </a>
-                        {% else %}
-                        <span class="badge badge-success"><span class="status-dot status-dot--online"></span> All Settled</span>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- KPI Metric Cards -->
-        <div class="metric-grid mb-8">
-            <div class="metric-card">
-                <div class="metric-label">Fleet Revenue (Today)</div>
-                <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
-                <div class="metric-sub">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">7-Day Hotspot Revenue</div>
-                <div class="metric-value">Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
-                <div class="metric-sub">This Month: Ksh {{ "{:,.0f}".format(stats.month_revenue or 0) }}</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Active Client Devices</div>
-                <div class="metric-value">{{ sessions|length }}</div>
-                <div class="metric-sub">Across {{ stats.sys_overview.online_routers or 0 }} active routers</div>
-            </div>
-            <div class="metric-card">
-                <div class="metric-label">Lease Payments Due</div>
-                <div class="metric-value" style="color: {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}var(--admin-warning){% else %}var(--admin-text){% endif %};">
-                    Ksh {{ "{:,.0f}".format(stats.pending_lease_amount or 0) }}
-                </div>
-                <div class="metric-sub">
-                    {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
-                    <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" style="color: var(--admin-warning); text-decoration: none;">
-                        {{ stats.pending_lease_count }} host lease{{ 's' if stats.pending_lease_count != 1 else '' }} pending →
-                    </a>
-                    {% else %}
-                    All host leases settled
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <!-- Router / Location Cards -->
-        <div class="section-header">
-            <h3 class="section-title">Location Performance</h3>
-            <a href="{{ url_for('admin_routers') }}" class="section-link">Manage Routers →</a>
-        </div>
-        <div class="grid-4 mb-8">
-            {% for rc in stats.router_cards %}
-            <div class="location-card">
-                <div class="location-card-header">
-                    <div class="location-card-name">{{ rc.name }}</div>
-                    <span class="badge {% if rc.is_online %}badge-success{% else %}badge-neutral{% endif %}">
-                        <span class="status-dot {% if rc.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
-                        {{ 'Online' if rc.is_online else 'Offline' }}
-                    </span>
-                </div>
-                <div class="location-card-sub">{{ rc.location or 'Unassigned Location' }}</div>
-                <div class="location-card-stats">
-                    <div>
-                        <div class="location-stat-label">Active Users</div>
-                        <div class="location-stat-value" style="color: var(--admin-info);">{{ rc.active_sessions }}</div>
-                    </div>
-                    <div style="text-align: right;">
-                        <div class="location-stat-label">Today's Sales</div>
-                        <div class="location-stat-value" style="color: {% if rc.today_revenue > 0 %}var(--admin-accent){% else %}var(--admin-text-muted){% endif %};">Ksh {{ rc.today_revenue }}</div>
-                    </div>
-                </div>
-            </div>
-            {% else %}
-            <div class="card" style="grid-column: 1 / -1;">
-                <div class="empty-state">
-                    <div class="empty-state-title">No routers registered yet</div>
-                    <div class="empty-state-sub"><a href="{{ url_for('admin_routers') }}">Add your first router</a> to start monitoring locations.</div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <!-- Charts & System Health -->
-        <div class="grid-2-1 mb-8">
-            <!-- Revenue Chart -->
-            <div class="card" style="padding: var(--sp-5); height: 380px; display: flex; flex-direction: column;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-4);">
-                    <h3 class="section-title" style="margin: 0;">7-Day Revenue Trends</h3>
-                    <div class="chart-legend">
-                        <span class="chart-legend-item"><span class="status-dot" style="background: #1D9E75;"></span> Hotspot Volume</span>
-                    </div>
-                </div>
-                <div class="chart-container">
-                    <canvas id="revenueChart"></canvas>
-                </div>
-            </div>
-
-            <!-- System Health -->
-            <div class="card">
-                <h3 class="section-title" style="margin-bottom: var(--sp-4);">System Health</h3>
-                <div class="health-list">
-                    <div class="health-row">
-                        <span class="health-label">Active Voucher Batches</span>
-                        <span class="health-value">{{ stats.voucher_stats.total_batches or 0 }}</span>
-                    </div>
-                    <div class="health-row">
-                        <span class="health-label">Unredeemed Vouchers</span>
-                        <span class="health-value health-value--accent">{{ stats.voucher_stats.active_vouchers or 0 }}</span>
-                    </div>
-                    <div class="health-row">
-                        <span class="health-label">Vouchers Redeemed</span>
-                        <span class="health-value">{{ stats.voucher_stats.redeemed_vouchers or 0 }}</span>
-                    </div>
-                    <div class="health-row">
-                        <span class="health-label">MikroTik Polling</span>
-                        <span class="health-value health-value--accent">
-                            <span class="status-dot status-dot--online"></span> Healthy (10s)
-                        </span>
-                    </div>
-                    <div class="health-row">
-                        <span class="health-label">Database</span>
-                        <span class="health-value health-value--accent">
-                            <span class="status-dot status-dot--online"></span> PostgreSQL SSL
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Live Connections & Recent Sales -->
-        <div class="grid-2 mb-8">
-            <!-- Live Connections -->
-            <div>
-                <div class="section-header">
-                    <h3 class="section-title">Live Device Connections</h3>
-                </div>
-                <div class="card-flush">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Device (MAC)</th>
-                                <th>Router / Site</th>
-                                <th>Plan</th>
-                                <th>Remaining</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for s in sessions %}
-                            <tr>
-                                <td class="cell-mono">{{ s.mac }}</td>
-                                <td>
-                                    <div class="cell-primary" style="font-size: 13px;">{{ s.router_name }}</div>
-                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.router_location or 'Main Site' }}</div>
-                                </td>
-                                <td><span class="plan-pill">{{ s.plan }}</span></td>
-                                <td class="countdown-timer">{{ s.remaining }}</td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="4">
-                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                        <div class="empty-state-title">No active clients connected</div>
-                                        <div class="empty-state-sub">Devices will appear here when users connect through your routers.</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Recent Sales -->
-            <div>
-                <div class="section-header">
-                    <h3 class="section-title">Recent Hotspot Sales</h3>
-                </div>
-                <div class="card-flush">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Amount</th>
-                                <th>Plan / Router</th>
-                                <th>Time</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for tx in stats.recent_transactions[:10] %}
-                            <tr>
-                                <td class="cell-accent">Ksh {{ tx.amount_kes }}</td>
-                                <td>
-                                    <div class="cell-primary" style="font-size: 13px;">{{ tx.plan_name or 'Direct' }}</div>
-                                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ tx.router_name or 'Default' }}</div>
-                                </td>
-                                <td>
-                                    <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ tx.created_at.split(' ')[1][:5] if ' ' in tx.created_at else tx.created_at }}</div>
-                                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ tx.created_at.split(' ')[0] if ' ' in tx.created_at else '' }}</div>
-                                </td>
-                                <td>
-                                    <span class="badge {% if tx.status == 'success' %}badge-success{% else %}badge-neutral{% endif %}">
-                                        {{ tx.status | upper }}
-                                    </span>
-                                </td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="4">
-                                    <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                        <div class="empty-state-title">No transactions recorded</div>
-                                        <div class="empty-state-sub">Sales will appear here as users purchase Wi-Fi access.</div>
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-
-        <!-- Billing Audit -->
-        <div class="mb-8">
-            <div class="section-header">
-                <h3 class="section-title">Subscription Billing Audit</h3>
-                <span style="font-size: 12px; color: var(--admin-text-muted);">Paystack Recurring / STK</span>
-            </div>
-            <div class="card-flush">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Router</th>
-                            <th>Method</th>
-                            <th>Amount</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for ba in stats.recent_billing_attempts %}
-                        <tr>
-                            <td>
-                                <div class="cell-primary" style="font-size: 13px;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
-                                <div style="font-size: 11px; color: var(--admin-text-muted);">{{ ba.attempt_at }}</div>
-                            </td>
-                            <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ ba.method }}</td>
-                            <td class="cell-accent">Ksh {{ ba.amount }}</td>
-                            <td>
-                                <span class="badge {% if ba.status == 'success' %}badge-success{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
-                                    {{ ba.status | upper }}
-                                </span>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td colspan="4">
-                                <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
-                                    <div class="empty-state-title">No billing activity yet</div>
-                                    <div class="empty-state-sub">Billing attempts will appear here once subscriptions begin processing.</div>
-                                </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Legacy License Account -->
-        {% if stats.legacy_licensee %}
-        <div class="section-header">
-            <h3 class="section-title">Legacy License Account</h3>
-            <a href="{{ url_for('admin_resellers') }}" class="section-link">Manage Licensee & Payouts →</a>
-        </div>
-        <div class="legacy-card mb-8">
-            <div class="legacy-card-info">
-                <div class="legacy-card-title">{{ stats.legacy_licensee.reseller_name }} — {{ stats.legacy_licensee.business_name or stats.legacy_licensee.router_name }}</div>
-                <div class="legacy-card-sub">Platform License: Ksh 500/mo &bull; Location: {{ stats.legacy_licensee.location or 'Police Canteen' }}</div>
-            </div>
-            <div class="legacy-card-meta">
-                {% if stats.pending_payouts_count and stats.pending_payouts_count > 0 %}
-                <a href="{{ url_for('admin_resellers') }}" class="badge badge-danger" style="text-decoration: none;">
-                    <span class="status-dot status-dot--danger status-dot--pulse"></span>
-                    {{ stats.pending_payouts_count }} Pending Payout Request{{ 's' if stats.pending_payouts_count > 1 else '' }}
+        <div>
+            <div class="summary-group-label">Lease Payments Due</div>
+            <div class="summary-badges">
+                {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
+                <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" class="badge badge-warning" style="text-decoration: none;">
+                    <span class="status-dot status-dot--warning status-dot--pulse"></span> Ksh {{ "{:,.0f}".format(stats.pending_lease_amount) }} Due ({{ stats.pending_lease_count }})
                 </a>
+                {% else %}
+                <span class="badge badge-success"><span class="status-dot status-dot--online"></span> All Settled</span>
                 {% endif %}
-                <span class="badge {% if stats.legacy_licensee.subscription_status == 'active' %}badge-success{% elif stats.legacy_licensee.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
-                    <span class="status-dot {% if stats.legacy_licensee.subscription_status == 'active' %}status-dot--online{% elif stats.legacy_licensee.subscription_status == 'past_due' %}status-dot--warning{% else %}status-dot--danger{% endif %}"></span>
-                    License: {{ (stats.legacy_licensee.subscription_status or 'Active') | title }}
-                </span>
-                <span style="font-size: 12px; color: var(--admin-text-muted);">
-                    {% if stats.legacy_licensee.last_paid_at %}Last Paid: {{ stats.legacy_licensee.last_paid_at.strftime('%b %d, %Y') if stats.legacy_licensee.last_paid_at.strftime else stats.legacy_licensee.last_paid_at }}{% endif %}
-                    {% if stats.legacy_licensee.next_billing_date %} &bull; Next Due: {{ stats.legacy_licensee.next_billing_date.strftime('%b %d, %Y') if stats.legacy_licensee.next_billing_date.strftime else stats.legacy_licensee.next_billing_date }}{% endif %}
-                </span>
             </div>
         </div>
-        {% endif %}
+    </div>
+</div>
 
+<!-- KPI Metric Cards -->
+<div class="metric-grid mb-8">
+    <div class="metric-card">
+        <div class="metric-label">Fleet Revenue (Today)</div>
+        <div class="metric-value metric-value--accent">Ksh {{ "{:,.0f}".format(stats.today_revenue or 0) }}</div>
+        <div class="metric-sub">7 Days: Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">7-Day Hotspot Revenue</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(stats.week_revenue or 0) }}</div>
+        <div class="metric-sub">This Month: Ksh {{ "{:,.0f}".format(stats.month_revenue or 0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Active Client Devices</div>
+        <div class="metric-value">{{ sessions|length }}</div>
+        <div class="metric-sub">Across {{ stats.sys_overview.online_routers or 0 }} active routers</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Lease Payments Due</div>
+        <div class="metric-value" style="color: {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}var(--admin-warning){% else %}var(--admin-text){% endif %};">
+            Ksh {{ "{:,.0f}".format(stats.pending_lease_amount or 0) }}
+        </div>
+        <div class="metric-sub">
+            {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
+            <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" style="color: var(--admin-warning); text-decoration: none;">
+                {{ stats.pending_lease_count }} host lease{{ 's' if stats.pending_lease_count != 1 else '' }} pending →
+            </a>
+            {% else %}
+            All host leases settled
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Router / Location Cards -->
+<div class="section-header">
+    <h3 class="section-title">Location Performance</h3>
+    <a href="{{ url_for('admin_routers') }}" class="section-link">Manage Routers →</a>
+</div>
+<div class="grid-4 mb-8">
+    {% for rc in stats.router_cards %}
+    <div class="location-card">
+        <div class="location-card-header">
+            <div class="location-card-name">{{ rc.name }}</div>
+            <span class="badge {% if rc.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                <span class="status-dot {% if rc.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                {{ 'Online' if rc.is_online else 'Offline' }}
+            </span>
+        </div>
+        <div class="location-card-sub">{{ rc.location or 'Unassigned Location' }}</div>
+        <div class="location-card-stats">
+            <div>
+                <div class="location-stat-label">Active Users</div>
+                <div class="location-stat-value" style="color: var(--admin-info);">{{ rc.active_sessions }}</div>
+            </div>
+            <div style="text-align: right;">
+                <div class="location-stat-label">Today's Sales</div>
+                <div class="location-stat-value" style="color: {% if rc.today_revenue > 0 %}var(--admin-accent){% else %}var(--admin-text-muted){% endif %};">Ksh {{ rc.today_revenue }}</div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="card" style="grid-column: 1 / -1;">
+        <div class="empty-state">
+            <div class="empty-state-title">No routers registered yet</div>
+            <div class="empty-state-sub"><a href="{{ url_for('admin_routers') }}">Add your first router</a> to start monitoring locations.</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Charts & System Health -->
+<div class="grid-2-1 mb-8">
+    <!-- Revenue Chart -->
+    <div class="card" style="padding: var(--sp-5); height: 380px; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-4);">
+            <h3 class="section-title" style="margin: 0;">7-Day Revenue Trends</h3>
+            <div class="chart-legend">
+                <span class="chart-legend-item"><span class="status-dot" style="background: #1D9E75;"></span> Hotspot Volume</span>
+            </div>
+        </div>
+        <div class="chart-container" style="position: relative; flex: 1; min-height: 0;">
+            <canvas id="revenueChart"></canvas>
+        </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const ctx = document.getElementById('revenueChart').getContext('2d');
+    <!-- System Health -->
+    <div class="card">
+        <h3 class="section-title" style="margin-bottom: var(--sp-4);">System Health</h3>
+        <div class="health-list">
+            <div class="health-row">
+                <span class="health-label">Active Voucher Batches</span>
+                <span class="health-value">{{ stats.voucher_stats.total_batches or 0 }}</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Unredeemed Vouchers</span>
+                <span class="health-value health-value--accent">{{ stats.voucher_stats.active_vouchers or 0 }}</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Vouchers Redeemed</span>
+                <span class="health-value">{{ stats.voucher_stats.redeemed_vouchers or 0 }}</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">MikroTik Polling</span>
+                <span class="health-value health-value--accent">
+                    <span class="status-dot status-dot--online"></span> Healthy (10s)
+                </span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Database</span>
+                <span class="health-value health-value--accent">
+                    <span class="status-dot status-dot--online"></span> PostgreSQL SSL
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Live Connections & Recent Sales -->
+<div class="grid-2 mb-8">
+    <!-- Live Connections -->
+    <div>
+        <div class="section-header">
+            <h3 class="section-title">Live Device Connections</h3>
+        </div>
+        <div class="card-flush">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Device (MAC)</th>
+                        <th>Router / Site</th>
+                        <th>Plan</th>
+                        <th>Remaining</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in sessions %}
+                    <tr>
+                        <td class="cell-mono">{{ s.mac }}</td>
+                        <td>
+                            <div class="cell-primary" style="font-size: 13px;">{{ s.router_name }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.router_location or 'Main Site' }}</div>
+                        </td>
+                        <td><span class="plan-pill">{{ s.plan }}</span></td>
+                        <td class="countdown-timer">{{ s.remaining }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                <div class="empty-state-title">No active clients connected</div>
+                                <div class="empty-state-sub">Devices will appear here when users connect through your routers.</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Sales -->
+    <div>
+        <div class="section-header">
+            <h3 class="section-title">Recent Hotspot Sales</h3>
+        </div>
+        <div class="card-flush">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Amount</th>
+                        <th>Plan / Router</th>
+                        <th>Time</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in stats.recent_transactions[:10] %}
+                    <tr>
+                        <td class="cell-accent">Ksh {{ tx.amount_kes }}</td>
+                        <td>
+                            <div class="cell-primary" style="font-size: 13px;">{{ tx.plan_name or 'Direct' }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ tx.router_name or 'Default' }}</div>
+                        </td>
+                        <td>
+                            <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ tx.created_at.split(' ')[1][:5] if ' ' in tx.created_at else tx.created_at }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">{{ tx.created_at.split(' ')[0] if ' ' in tx.created_at else '' }}</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if tx.status == 'success' %}badge-success{% else %}badge-neutral{% endif %}">
+                                {{ tx.status | upper }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                                <div class="empty-state-title">No transactions recorded</div>
+                                <div class="empty-state-sub">Sales will appear here as users purchase Wi-Fi access.</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Billing Audit -->
+<div class="mb-8">
+    <div class="section-header">
+        <h3 class="section-title">Subscription Billing Audit</h3>
+        <span style="font-size: 12px; color: var(--admin-text-muted);">Paystack Recurring / STK</span>
+    </div>
+    <div class="card-flush">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Router</th>
+                    <th>Method</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ba in stats.recent_billing_attempts %}
+                <tr>
+                    <td>
+                        <div class="cell-primary" style="font-size: 13px;">{{ ba.router_name or 'Router #' ~ ba.router_id }}</div>
+                        <div style="font-size: 11px; color: var(--admin-text-muted);">{{ ba.attempt_at }}</div>
+                    </td>
+                    <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ ba.method }}</td>
+                    <td class="cell-accent">Ksh {{ ba.amount }}</td>
+                    <td>
+                        <span class="badge {% if ba.status == 'success' %}badge-success{% elif ba.status == 'failed' %}badge-danger{% else %}badge-warning{% endif %}">
+                            {{ ba.status | upper }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4">
+                        <div class="empty-state" style="padding: var(--sp-8) var(--sp-4);">
+                            <div class="empty-state-title">No billing activity yet</div>
+                            <div class="empty-state-sub">Billing attempts will appear here once subscriptions begin processing.</div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Legacy License Account -->
+{% if stats.legacy_licensee %}
+<div class="section-header">
+    <h3 class="section-title">Legacy License Account</h3>
+    <a href="{{ url_for('admin_resellers') }}" class="section-link">Manage Licensee & Payouts →</a>
+</div>
+<div class="legacy-card mb-8">
+    <div class="legacy-card-info">
+        <div class="legacy-card-title">{{ stats.legacy_licensee.reseller_name }} — {{ stats.legacy_licensee.business_name or stats.legacy_licensee.router_name }}</div>
+        <div class="legacy-card-sub">Platform License: Ksh 500/mo &bull; Location: {{ stats.legacy_licensee.location or 'Police Canteen' }}</div>
+    </div>
+    <div class="legacy-card-meta">
+        {% if stats.pending_payouts_count and stats.pending_payouts_count > 0 %}
+        <a href="{{ url_for('admin_resellers') }}" class="badge badge-danger" style="text-decoration: none;">
+            <span class="status-dot status-dot--danger status-dot--pulse"></span>
+            {{ stats.pending_payouts_count }} Pending Payout Request{{ 's' if stats.pending_payouts_count > 1 else '' }}
+        </a>
+        {% endif %}
+        <span class="badge {% if stats.legacy_licensee.subscription_status == 'active' %}badge-success{% elif stats.legacy_licensee.subscription_status == 'past_due' %}badge-warning{% else %}badge-danger{% endif %}">
+            <span class="status-dot {% if stats.legacy_licensee.subscription_status == 'active' %}status-dot--online{% elif stats.legacy_licensee.subscription_status == 'past_due' %}status-dot--warning{% else %}status-dot--danger{% endif %}"></span>
+            License: {{ (stats.legacy_licensee.subscription_status or 'Active') | title }}
+        </span>
+        <span style="font-size: 12px; color: var(--admin-text-muted);">
+            {% if stats.legacy_licensee.last_paid_at %}Last Paid: {{ stats.legacy_licensee.last_paid_at.strftime('%b %d, %Y') if stats.legacy_licensee.last_paid_at.strftime else stats.legacy_licensee.last_paid_at }}{% endif %}
+            {% if stats.legacy_licensee.next_billing_date %} &bull; Next Due: {{ stats.legacy_licensee.next_billing_date.strftime('%b %d, %Y') if stats.legacy_licensee.next_billing_date.strftime else stats.legacy_licensee.next_billing_date }}{% endif %}
+        </span>
+    </div>
+</div>
+{% endif %}
+
+<!-- Dashboard Page Scripts -->
+<script>
+(function() {
+    // Destroy previous Chart instance if re-entering dashboard
+    if (window.adminRevenueChart) {
+        try { window.adminRevenueChart.destroy(); } catch(e) {}
+        window.adminRevenueChart = null;
+    }
+
+    const chartCanvas = document.getElementById('revenueChart');
+    if (chartCanvas) {
+        const ctx = chartCanvas.getContext('2d');
         const labels = {{ stats.chart_labels | tojson }};
         const hotspotData = {{ stats.chart_hotspot_data | tojson }};
-        const subData = {{ stats.chart_subscription_data | tojson }};
 
-        new Chart(ctx, {
+        window.adminRevenueChart = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
@@ -457,61 +417,72 @@
                 }
             }
         });
+    }
 
-        // Countdown Logic for Active Connections
-        function updateTimers() {
-            document.querySelectorAll('.countdown-timer').forEach(timer => {
-                let text = timer.innerText.trim();
-                let parts = text.split(':');
-                if (parts.length !== 3) return;
-                let total = parseInt(parts[0])*3600 + parseInt(parts[1])*60 + parseInt(parts[2]);
-                if (total > 0) {
-                    total--;
-                    let h = Math.floor(total/3600);
-                    let m = Math.floor((total%3600)/60);
-                    let s = total%60;
-                    timer.innerText = `${h}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
-                } else {
-                    timer.innerHTML = '<span style="color: var(--admin-danger);">Expired</span>';
-                }
-            });
-        }
-        setInterval(updateTimers, 1000);
-
-        // Auto-refresh logic (30 seconds)
-        const autoRefreshBtn = document.getElementById('autoRefreshBtn');
-        const autoRefreshDot = document.getElementById('autoRefreshDot');
-        const autoRefreshText = document.getElementById('autoRefreshText');
-        let refreshInterval = null;
-        let isAutoRefresh = localStorage.getItem('onspot-admin-auto-refresh') === 'true';
-
-        function applyAutoRefreshState() {
-            if (isAutoRefresh) {
-                autoRefreshBtn.classList.add('active');
-                autoRefreshDot.className = 'status-dot status-dot--online';
-                autoRefreshText.innerText = 'Auto-Refresh: ON (30s)';
-                if (!refreshInterval) {
-                    refreshInterval = setInterval(() => { window.location.reload(); }, 30000);
-                }
+    // Countdown Logic for Active Connections
+    function updateTimers() {
+        document.querySelectorAll('.countdown-timer').forEach(timer => {
+            let text = timer.innerText.trim();
+            let parts = text.split(':');
+            if (parts.length !== 3) return;
+            let total = parseInt(parts[0])*3600 + parseInt(parts[1])*60 + parseInt(parts[2]);
+            if (total > 0) {
+                total--;
+                let h = Math.floor(total/3600);
+                let m = Math.floor((total%3600)/60);
+                let s = total%60;
+                timer.innerText = `${h}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
             } else {
-                autoRefreshBtn.classList.remove('active');
-                autoRefreshDot.className = 'status-dot status-dot--offline';
-                autoRefreshText.innerText = 'Auto-Refresh: OFF';
-                if (refreshInterval) {
-                    clearInterval(refreshInterval);
-                    refreshInterval = null;
+                timer.innerHTML = '<span style="color: var(--admin-danger);">Expired</span>';
+            }
+        });
+    }
+
+    const timerInt = setInterval(updateTimers, 1000);
+    if (window.setPageCountdownInterval) {
+        window.setPageCountdownInterval(timerInt);
+    }
+
+    // Auto-refresh logic (30 seconds)
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+    const autoRefreshDot = document.getElementById('autoRefreshDot');
+    const autoRefreshText = document.getElementById('autoRefreshText');
+    let isAutoRefresh = localStorage.getItem('onspot-admin-auto-refresh') === 'true';
+
+    function applyAutoRefreshState() {
+        if (!autoRefreshBtn) return;
+        if (isAutoRefresh) {
+            autoRefreshBtn.classList.add('active');
+            if (autoRefreshDot) autoRefreshDot.className = 'status-dot status-dot--online';
+            if (autoRefreshText) autoRefreshText.innerText = 'Auto-Refresh: ON (30s)';
+            const rInt = setInterval(() => {
+                if (window.reloadCurrentPage) {
+                    window.reloadCurrentPage();
+                } else {
+                    window.location.reload();
                 }
+            }, 30000);
+            if (window.setPageRefreshInterval) {
+                window.setPageRefreshInterval(rInt);
+            }
+        } else {
+            autoRefreshBtn.classList.remove('active');
+            if (autoRefreshDot) autoRefreshDot.className = 'status-dot status-dot--offline';
+            if (autoRefreshText) autoRefreshText.innerText = 'Auto-Refresh: OFF';
+            if (window.setPageRefreshInterval) {
+                window.setPageRefreshInterval(null);
             }
         }
+    }
 
+    if (autoRefreshBtn) {
         autoRefreshBtn.addEventListener('click', function() {
             isAutoRefresh = !isAutoRefresh;
             localStorage.setItem('onspot-admin-auto-refresh', isAutoRefresh);
             applyAutoRefreshState();
         });
-
         applyAutoRefreshState();
-    });
-    </script>
-</body>
-</html>
+    }
+})();
+</script>
+{% endblock %}

@@ -34,3 +34,15 @@ class Config:
     MIKROTIK_HOST = os.getenv('MIKROTIK_HOST', '192.168.88.1')
     MIKROTIK_USER = os.getenv('MIKROTIK_USER', 'admin')
     MIKROTIK_PASSWORD = os.getenv('MIKROTIK_PASSWORD', 'content0')
+
+    FINOQ_BASE_URL = os.getenv('FINOQ_BASE_URL', 'https://api.finoq.africa').rstrip('/')
+    FINOQ_API_USERNAME = os.getenv('FINOQ_API_USERNAME', '')
+    FINOQ_API_PASSWORD = os.getenv('FINOQ_API_PASSWORD', '')
+    FINOQ_API_KEY = os.getenv('FINOQ_API_KEY', '')
+    FINOQ_API_SECRET = os.getenv('FINOQ_API_SECRET', '')
+    FINOQ_CHANNEL_ID = os.getenv('FINOQ_CHANNEL_ID', '')
+    FINOQ_CALLBACK_URL = os.getenv(
+        'FINOQ_CALLBACK_URL',
+        'https://onspot-3hq4.onrender.com/pay/finoq/callback'
+    )
+    FINOQ_WEBHOOK_SECRET = os.getenv('FINOQ_WEBHOOK_SECRET', '')

@@ -146,6 +146,9 @@ def init_db():
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS subaccount_code TEXT')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS payout_method TEXT DEFAULT \'mpesa\'')
     cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS mpesa_number TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS portal_name TEXT')
+    cursor.execute('ALTER TABLE resellers ADD COLUMN IF NOT EXISTS portal_welcome TEXT')
+    cursor.execute("ALTER TABLE resellers ADD COLUMN IF NOT EXISTS portal_primary_color TEXT DEFAULT '#1D9E75'")
 
     # Router custom additions
     cursor.execute('ALTER TABLE routers ADD COLUMN IF NOT EXISTS reseller_id INTEGER REFERENCES resellers(id)')
@@ -906,6 +909,60 @@ def update_transaction_daraja_failed(checkout_request_id):
     conn.commit()
     conn.close()
 
+def update_transaction_finoq_initiated(reference, finoq_reference=None, checkout_request_id=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE transactions
+        SET checkout_request_id = COALESCE(%s, checkout_request_id),
+            merchant_request_id = COALESCE(%s, merchant_request_id)
+        WHERE paystack_reference = %s
+    ''', (checkout_request_id or finoq_reference, finoq_reference, reference))
+    conn.commit()
+    conn.close()
+
+def update_transaction_finoq_success(reference, mpesa_receipt_number=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    if mpesa_receipt_number:
+        cursor.execute(
+            "UPDATE transactions SET status = 'success', mpesa_receipt_number = %s WHERE paystack_reference = %s",
+            (mpesa_receipt_number, reference)
+        )
+    else:
+        cursor.execute(
+            "UPDATE transactions SET status = 'success' WHERE paystack_reference = %s",
+            (reference,)
+        )
+    conn.commit()
+    conn.close()
+
+def update_transaction_finoq_failed(reference):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE transactions SET status = 'failed' WHERE paystack_reference = %s",
+        (reference,)
+    )
+    conn.commit()
+    conn.close()
+
+def get_transaction_by_finoq_reference(finoq_reference):
+    if not finoq_reference:
+        return None
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT * FROM transactions
+        WHERE paystack_reference = %s
+           OR checkout_request_id = %s
+           OR merchant_request_id = %s
+        LIMIT 1
+    ''', (finoq_reference, finoq_reference, finoq_reference))
+    tx = cursor.fetchone()
+    conn.close()
+    return tx
+
 def create_pending_session(transaction_id, mac, ip, plan_name, duration, mikrotik_username, router_id=None, reseller_id=None, download_speed_kbps=1024, upload_speed_kbps=512):
     conn = get_db()
     cursor = conn.cursor()
@@ -1284,6 +1341,18 @@ def get_reseller_by_id(reseller_id):
     reseller = cursor.fetchone()
     conn.close()
     return reseller
+
+def update_reseller_portal_settings(reseller_id, portal_name, portal_welcome, portal_primary_color):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        '''UPDATE resellers
+           SET portal_name = %s, portal_welcome = %s, portal_primary_color = %s
+           WHERE id = %s''',
+        (portal_name, portal_welcome, portal_primary_color, reseller_id)
+    )
+    conn.commit()
+    conn.close()
 
 def update_reseller_password(reseller_id, password_hash):
     conn = get_db()

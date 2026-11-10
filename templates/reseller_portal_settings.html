@@ -1,0 +1,74 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}Portal Appearance — Onspot{% endblock %}
+
+{% block content %}
+<div style="max-width: 1000px; margin: 0 auto; padding: 2rem 1rem 3rem;">
+    <div style="margin-bottom: 1.5rem;">
+        <h2 style="margin:0; font-size: 1.4rem;">Portal Appearance</h2>
+        <p style="margin: 0.3rem 0 0; color: var(--text-secondary);">Customize the welcome message and accent color customers see when they connect.</p>
+    </div>
+
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; align-items:start;">
+        <section class="card" style="padding: 1.5rem;">
+            <form method="POST" action="{{ url_for('reseller_portal_settings') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <div class="form-group">
+                    <label for="portal_name">Portal name</label>
+                    <input type="text" id="portal_name" name="portal_name" maxlength="60"
+                           value="{{ reseller.portal_name or '' }}" placeholder="{{ reseller.business_name or reseller.name }}">
+                    <small style="color: var(--text-muted);">Leave blank to use your business name.</small>
+                </div>
+                <div class="form-group">
+                    <label for="portal_welcome">Welcome message</label>
+                    <textarea id="portal_welcome" name="portal_welcome" maxlength="160" rows="3"
+                              placeholder="Select a plan to instantly connect.">{{ reseller.portal_welcome or '' }}</textarea>
+                    <small style="color: var(--text-muted);">Leave blank to use the default message. Up to 160 characters.</small>
+                </div>
+                <div class="form-group">
+                    <label for="portal_primary_color">Brand color</label>
+                    <input type="color" id="portal_primary_color" name="portal_primary_color"
+                           value="{{ portal_color }}" style="height: 48px; padding: 0.35rem;">
+                </div>
+                <button type="submit" class="btn btn-brand">Save appearance</button>
+            </form>
+        </section>
+
+        <section class="card" style="padding: 1.5rem;">
+            <h3 style="margin:0 0 1rem;">Preview</h3>
+            <div id="portalPreview" style="--preview-accent: {{ portal_color }}; padding: 1.5rem; border-radius: 16px; background: var(--bg); text-align: center;">
+                <div id="previewName" style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.6rem;">
+                    {{ reseller.portal_name or reseller.business_name or reseller.name }}
+                </div>
+                <p id="previewWelcome" style="color: var(--text-secondary); margin-bottom: 1rem;">
+                    {{ reseller.portal_welcome or 'Select a plan to instantly connect.' }}
+                </p>
+                <div style="padding: 1rem; border: 1px solid var(--border); border-radius: 12px; text-align:left;">
+                    <strong>1 Hour WiFi</strong>
+                    <div style="color: var(--preview-accent); font-weight:700; margin:0.5rem 0;">Ksh 10</div>
+                    <button type="button" class="btn btn-brand" style="width:100%; background:var(--preview-accent); border-color:var(--preview-accent);">Pay with M-Pesa</button>
+                </div>
+            </div>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin:1rem 0 0;">Your portal continues to use the existing Wi-Fi packages and payment flow.</p>
+        </section>
+    </div>
+</div>
+<script>
+    const portalNameInput = document.getElementById('portal_name');
+    const welcomeInput = document.getElementById('portal_welcome');
+    const colorInput = document.getElementById('portal_primary_color');
+    const previewName = document.getElementById('previewName');
+    const previewWelcome = document.getElementById('previewWelcome');
+    const portalPreview = document.getElementById('portalPreview');
+
+    portalNameInput.addEventListener('input', function () {
+        previewName.textContent = this.value.trim() || {{ (reseller.business_name or reseller.name)|tojson }};
+    });
+    welcomeInput.addEventListener('input', function () {
+        previewWelcome.textContent = this.value.trim() || 'Select a plan to instantly connect.';
+    });
+    colorInput.addEventListener('input', function () {
+        portalPreview.style.setProperty('--preview-accent', this.value);
+    });
+</script>
+{% endblock %}

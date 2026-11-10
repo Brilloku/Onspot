@@ -1,0 +1,101 @@
+import base64
+import hashlib
+import hmac
+import logging
+import requests
+from config import Config
+
+logger = logging.getLogger(__name__)
+
+def format_finoq_phone(phone):
+    if not phone:
+        return ''
+    cleaned = ''.join(c for c in str(phone).strip() if c.isdigit())
+    if cleaned.startswith('254') and len(cleaned) == 12:
+        return '0' + cleaned[3:]
+    if len(cleaned) == 9 and (cleaned.startswith('7') or cleaned.startswith('1')):
+        return '0' + cleaned
+    return cleaned
+
+def get_finoq_auth_header():
+    username = (Config.FINOQ_API_USERNAME or Config.FINOQ_API_KEY or '').strip()
+    password = (Config.FINOQ_API_PASSWORD or Config.FINOQ_API_SECRET or '').strip()
+    if not username or not password:
+        return None
+    raw = f"{username}:{password}"
+    encoded = base64.b64encode(raw.encode('utf-8')).decode('utf-8')
+    return f"Basic {encoded}"
+
+def initiate_stk_push(phone, amount, reference, channel_id=None, customer_name=None, callback_url=None):
+    phone_formatted = format_finoq_phone(phone)
+    if not phone_formatted or len(phone_formatted) != 10:
+        return {
+            'ok': False,
+            'error': 'Invalid phone number. Please enter a valid 10-digit Safaricom/Airtel number (e.g. 0712345678).'
+        }
+
+    auth_header = get_finoq_auth_header()
+    target_channel = channel_id or Config.FINOQ_CHANNEL_ID
+    cb_url = callback_url or Config.FINOQ_CALLBACK_URL
+    base_url = Config.FINOQ_BASE_URL.rstrip('/')
+    url = f"{base_url}/api/v2/payments"
+
+    headers = {'Content-Type': 'application/json'}
+    if auth_header:
+        headers['Authorization'] = auth_header
+
+    payload = {
+        'amount': float(amount),
+        'phone_number': phone_formatted,
+        'channel_id': int(target_channel) if str(target_channel).isdigit() else target_channel,
+        'provider': 'm-pesa',
+        'external_reference': str(reference),
+        'customer_name': customer_name or 'Hotspot Customer',
+        'callback_url': cb_url
+    }
+
+    try:
+        resp = requests.post(url, json=payload, headers=headers, timeout=30)
+        data = resp.json() if resp.content else {}
+
+        if resp.status_code in (200, 201) and (data.get('success') or str(data.get('status', '')).upper() in ['QUEUED', 'SUCCESS', 'PENDING']):
+            return {
+                'ok': True,
+                'reference': data.get('reference'),
+                'checkout_request_id': data.get('CheckoutRequestID'),
+                'status': data.get('status'),
+                'raw': data
+            }
+
+        err_msg = data.get('message') or data.get('error') or f"HTTP {resp.status_code}"
+        logger.error(f"FinoQ payment initiation rejected: {err_msg}")
+        return {'ok': False, 'error': str(err_msg), 'raw': data}
+    except Exception as e:
+        logger.error(f"FinoQ initiate exception: {e}")
+        return {'ok': False, 'error': str(e)}
+
+def verify_webhook_signature(payload_bytes, signature_header):
+    secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
+    if not secret:
+        return True
+    if not signature_header:
+        return False
+    computed = hmac.new(secret.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
+    clean_sig = signature_header.strip()
+    if clean_sig.startswith('sha256='):
+        clean_sig = clean_sig[7:]
+    return hmac.compare_digest(computed.lower(), clean_sig.lower())
+
+def extract_callback_data(payload):
+    if not isinstance(payload, dict):
+        return None, None, None, False, 'Invalid payload'
+    inner = payload.get('response') or payload.get('data') or payload
+    ext_ref = inner.get('external_reference') or inner.get('external_ref') or payload.get('external_reference')
+    finoq_ref = inner.get('reference') or payload.get('reference')
+    prov_ref = inner.get('provider_reference') or inner.get('transaction_id') or inner.get('CheckoutRequestID')
+    status_str = str(inner.get('status') or payload.get('status', '')).lower()
+    success_val = inner.get('success') if 'success' in inner else payload.get('success')
+    is_success = (success_val is True) or (status_str in ['success', 'successful', 'completed'])
+    message = inner.get('message') or payload.get('message', '')
+    return ext_ref, finoq_ref, prov_ref, is_success, message
+
