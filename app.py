@@ -231,6 +231,10 @@ def portal():
 
 @app.route('/pay/initiate', methods=['POST'])
 def pay_initiate():
+    gateway = getattr(Config, 'PAYMENT_GATEWAY', 'paystack')
+    if gateway == 'finoq' or (getattr(Config, 'FINOQ_CHANNEL_ID', None) and gateway != 'paystack'):
+        return pay_finoq_initiate()
+
     plan_id = request.form.get('plan_id')
     phone = request.form.get('phone', '').strip()
 
@@ -373,6 +377,26 @@ def process_subscription_success(reference):
 def pay_callback():
     reference = request.args.get('reference') or session.get('reference')
     if not reference:
+        return redirect(url_for('error'))
+
+    tx = database.get_transaction_by_reference(reference)
+    if not tx:
+        tx = database.get_transaction_by_finoq_reference(reference)
+
+    if tx and tx['status'] == 'success':
+        plan = database.get_plan_by_id(tx['plan_id'])
+        if plan:
+            session['plan_name'] = plan['name']
+            session['duration'] = plan['duration_minutes']
+        session.pop('reference', None)
+        return redirect(url_for('success'))
+
+    gateway = getattr(Config, 'PAYMENT_GATEWAY', 'paystack')
+    if gateway == 'finoq' or (getattr(Config, 'FINOQ_CHANNEL_ID', None) and gateway != 'paystack'):
+        if tx and tx['status'] == 'pending':
+            flash("Payment is still being processed. Please wait a moment.")
+            return redirect(url_for('portal'))
+        session.pop('reference', None)
         return redirect(url_for('error'))
 
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
