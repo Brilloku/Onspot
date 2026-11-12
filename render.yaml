@@ -27,6 +27,22 @@ services:
         sync: false
       - key: DARAJA_CALLBACK_URL
         value: https://onspot-3hq4.onrender.com/pay/daraja/callback
+      - key: PAYMENT_GATEWAY
+        value: finoq
+      - key: FINOQ_BASE_URL
+        value: https://api.finoq.africa
+      - key: FINOQ_API_USERNAME
+        sync: false
+      - key: FINOQ_API_PASSWORD
+        sync: false
+      - key: FINOQ_CHANNEL_ID
+        sync: false
+      - key: FINOQ_API_SECRET
+        sync: false
+      - key: FINOQ_CALLBACK_URL
+        value: https://onspot-3hq4.onrender.com/pay/finoq/callback
+      - key: FINOQ_WEBHOOK_SECRET
+        sync: false
     disk:
       name: onspot-data
       mountPath: /data
