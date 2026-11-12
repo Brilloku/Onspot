@@ -11,6 +11,7 @@ import logging
 from functools import wraps
 from config import Config
 import database
+import finoq
 from database import VoucherError
 
 import hmac
@@ -67,6 +68,10 @@ def _csrf_required():
 app.jinja_env.globals['csrf_token'] = _csrf_token
 
 _MAC_RE = re.compile(r'^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$')
+_HEX_COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
+
+def _portal_color_or_default(value):
+    return value if isinstance(value, str) and _HEX_COLOR_RE.fullmatch(value) else '#1D9E75'
 
 def _valid_mac(mac):
     return bool(mac and _MAC_RE.match(mac))
@@ -219,11 +224,17 @@ def portal():
         except Exception as e:
             logger.error(f"Trusted device check error: {e}")
 
+    reseller = database.get_reseller_by_id(session.get('portal_reseller_id')) if session.get('portal_reseller_id') else None
     plans = database.get_plans_for_reseller(session.get('portal_reseller_id'))
-    return render_template('portal.html', plans=plans)
+    portal_color = _portal_color_or_default((reseller or {}).get('portal_primary_color'))
+    return render_template('portal.html', plans=plans, portal_reseller=reseller, portal_color=portal_color)
 
 @app.route('/pay/initiate', methods=['POST'])
 def pay_initiate():
+    gateway = getattr(Config, 'PAYMENT_GATEWAY', 'paystack')
+    if gateway == 'finoq' or (getattr(Config, 'FINOQ_CHANNEL_ID', None) and gateway != 'paystack'):
+        return pay_finoq_initiate()
+
     plan_id = request.form.get('plan_id')
     phone = request.form.get('phone', '').strip()
 
@@ -366,6 +377,26 @@ def process_subscription_success(reference):
 def pay_callback():
     reference = request.args.get('reference') or session.get('reference')
     if not reference:
+        return redirect(url_for('error'))
+
+    tx = database.get_transaction_by_reference(reference)
+    if not tx:
+        tx = database.get_transaction_by_finoq_reference(reference)
+
+    if tx and tx['status'] == 'success':
+        plan = database.get_plan_by_id(tx['plan_id'])
+        if plan:
+            session['plan_name'] = plan['name']
+            session['duration'] = plan['duration_minutes']
+        session.pop('reference', None)
+        return redirect(url_for('success'))
+
+    gateway = getattr(Config, 'PAYMENT_GATEWAY', 'paystack')
+    if gateway == 'finoq' or (getattr(Config, 'FINOQ_CHANNEL_ID', None) and gateway != 'paystack'):
+        if tx and tx['status'] == 'pending':
+            flash("Payment is still being processed. Please wait a moment.")
+            return redirect(url_for('portal'))
+        session.pop('reference', None)
         return redirect(url_for('error'))
 
     headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
@@ -566,6 +597,150 @@ def pay_daraja_c2b_confirmation():
             "ResultCode": 0,
             "ResultDesc": "Accepted"
         }), 200
+
+@app.route('/pay/finoq/initiate', methods=['POST'])
+def pay_finoq_initiate():
+    is_json = request.is_json
+    payload = request.get_json(silent=True) or {} if is_json else {}
+
+    plan_id = payload.get('plan_id') if is_json else request.form.get('plan_id')
+    phone = (payload.get('phone') if is_json else request.form.get('phone', '')) or ''
+    phone = str(phone).strip()
+
+    req_mac = payload.get('mac') if is_json else request.form.get('mac')
+    if req_mac and _valid_mac(req_mac):
+        mac = req_mac
+    else:
+        mac = session.get('mac', '00:00:00:00:00:00')
+
+    ip = (payload.get('ip') if is_json else request.form.get('ip')) or session.get('ip', '0.0.0.0')
+
+    plan = database.get_plan_by_id(plan_id)
+    if not plan:
+        if is_json:
+            return jsonify({'status': 'error', 'message': 'Invalid plan selected'}), 400
+        flash("Invalid plan selected")
+        return redirect(url_for('portal'))
+
+    if phone.startswith('0'):
+        phone_formatted = '+254' + phone[1:]
+    elif phone.startswith('+'):
+        phone_formatted = phone
+    elif phone.startswith('254'):
+        phone_formatted = '+' + phone
+    else:
+        phone_formatted = '+254' + phone
+
+    email = f"{phone_formatted.lstrip('+')}@onspot.com"
+    reference = str(uuid.uuid4())
+
+    reseller_id = (payload.get('reseller_id') if is_json else request.form.get('reseller_id')) or session.get('portal_reseller_id')
+    router_id = (payload.get('router_id') if is_json else request.form.get('router_id')) or session.get('router_id')
+
+    if reseller_id and not router_id:
+        routers = database.get_reseller_routers(reseller_id)
+        if routers:
+            router_id = routers[0]['id']
+
+    if not database.try_create_transaction(reference, plan['price_kes'], plan_id, phone, email, mac, ip, reseller_id=reseller_id, router_id=router_id):
+        if is_json:
+            return jsonify({'status': 'error', 'message': 'Payment already in progress. Please wait before retrying.'}), 409
+        flash("You already have a payment in progress. Please check your phone and wait a moment before trying again.")
+        return redirect(url_for('portal'))
+
+    res = finoq.initiate_stk_push(
+        phone=phone,
+        amount=plan['price_kes'],
+        reference=reference,
+        customer_name='Hotspot Customer'
+    )
+
+    if res.get('ok'):
+        database.update_transaction_finoq_initiated(
+            reference,
+            finoq_reference=res.get('reference'),
+            checkout_request_id=res.get('checkout_request_id')
+        )
+        session['reference'] = reference
+        session['plan_name'] = plan['name']
+        session['duration'] = plan['duration_minutes']
+
+        if is_json:
+            return jsonify({
+                'status': 'queued',
+                'reference': reference,
+                'finoq_reference': res.get('reference'),
+                'checkout_request_id': res.get('checkout_request_id'),
+                'message': 'STK push initiated'
+            }), 200
+
+        flash("STK push sent to your phone. Please enter your M-Pesa PIN to complete payment.", "info")
+        return redirect(url_for('portal'))
+    else:
+        database.update_transaction_finoq_failed(reference)
+        err = res.get('error', 'Payment initiation failed')
+        logger.error("FinoQ charge error: %s", _sanitize_log(err))
+        if is_json:
+            return jsonify({'status': 'error', 'message': err}), 400
+        flash("Payment failed. Please check your phone number and try again.")
+        return redirect(url_for('portal'))
+
+@app.route('/pay/finoq/callback', methods=['POST'])
+def pay_finoq_callback():
+    payload_raw = request.get_data()
+    sig = request.headers.get('x-signature') or request.headers.get('x-finoq-signature') or request.headers.get('x-payhero-signature')
+    if not finoq.verify_webhook_signature(payload_raw, sig):
+        logger.warning("FinoQ webhook signature verification failed")
+        return jsonify({'status': 'error', 'message': 'Invalid signature'}), 400
+
+    data = request.get_json(force=True, silent=True) or {}
+    logger.info("FinoQ callback received: %s", _sanitize_log(list(data.keys())))
+
+    ext_ref, finoq_ref, prov_ref, is_success, msg = finoq.extract_callback_data(data)
+
+    tx = None
+    if ext_ref:
+        tx = database.get_transaction_by_reference(ext_ref)
+    if not tx and finoq_ref:
+        tx = database.get_transaction_by_finoq_reference(finoq_ref)
+    if not tx and prov_ref:
+        tx = database.get_transaction_by_finoq_reference(prov_ref)
+
+    if not tx:
+        logger.warning("FinoQ callback for unknown transaction: ext_ref=%s, finoq_ref=%s", _sanitize_log(ext_ref), _sanitize_log(finoq_ref))
+        return jsonify({'status': 'ok', 'warning': 'transaction_not_found'}), 200
+
+    ref = tx['paystack_reference']
+    if is_success:
+        database.update_transaction_finoq_success(ref, mpesa_receipt_number=prov_ref)
+        process_successful_payment(ref)
+        logger.info("FinoQ payment successful for transaction %s, receipt %s", _sanitize_log(tx['id']), _sanitize_log(prov_ref))
+    else:
+        database.update_transaction_finoq_failed(ref)
+        logger.info("FinoQ payment failed for transaction %s: %s", _sanitize_log(tx['id']), _sanitize_log(msg))
+
+    return jsonify({'status': 'ok'}), 200
+
+@app.route('/pay/finoq/status/<reference>', methods=['GET'])
+def pay_finoq_status(reference):
+    try:
+        safe_ref = _validate_reference(reference)
+    except ValueError:
+        return jsonify({'status': 'invalid_reference'}), 400
+
+    tx = database.get_transaction_by_reference(safe_ref)
+    if not tx:
+        tx = database.get_transaction_by_finoq_reference(safe_ref)
+
+    if not tx:
+        return jsonify({'status': 'not_found'}), 404
+
+    return jsonify({
+        'status': tx['status'],
+        'reference': tx['paystack_reference'],
+        'amount_kes': tx['amount_kes'],
+        'receipt_number': tx.get('mpesa_receipt_number')
+    }), 200
 
 def format_mpesa_phone(phone):
     phone = phone.strip()
@@ -1340,6 +1515,54 @@ def reseller_packages():
         return redirect(url_for('reseller_login'))
     plans = database.get_reseller_plans(reseller['id'])
     return render_template('reseller_packages.html', reseller=reseller, plans=plans)
+
+
+@app.route('/reseller/portal', methods=['GET', 'POST'])
+@reseller_login_required
+def reseller_portal_settings():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        session.pop('reseller_id', None)
+        return redirect(url_for('reseller_login'))
+
+    if request.method == 'POST':
+        if not _csrf_required():
+            flash('Your session expired. Please try again.')
+            return render_template(
+                'reseller_portal_settings.html',
+                reseller=reseller,
+                portal_color=_portal_color_or_default(reseller.get('portal_primary_color'))
+            ), 400
+
+        portal_name = request.form.get('portal_name', '').strip()
+        portal_welcome = request.form.get('portal_welcome', '').strip()
+        portal_color = request.form.get('portal_primary_color', '').strip()
+        if len(portal_name) > 60 or len(portal_welcome) > 160:
+            flash('Portal name must be 60 characters or fewer and welcome text 160 characters or fewer.')
+            return render_template(
+                'reseller_portal_settings.html',
+                reseller=reseller,
+                portal_color=_portal_color_or_default(reseller.get('portal_primary_color'))
+            ), 400
+        if not _HEX_COLOR_RE.fullmatch(portal_color):
+            flash('Choose a valid six-digit hex color.')
+            return render_template(
+                'reseller_portal_settings.html',
+                reseller=reseller,
+                portal_color=_portal_color_or_default(reseller.get('portal_primary_color'))
+            ), 400
+
+        database.update_reseller_portal_settings(
+            reseller['id'], portal_name or None, portal_welcome or None, portal_color
+        )
+        flash('Portal appearance saved.', 'success')
+        return redirect(url_for('reseller_portal_settings'))
+
+    return render_template(
+        'reseller_portal_settings.html',
+        reseller=reseller,
+        portal_color=_portal_color_or_default(reseller.get('portal_primary_color'))
+    )
 
 
 def _parse_speed_to_kbps(raw_value):

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onspot - Connect Instantly</title>
+    <title>{{ (portal_reseller and (portal_reseller.portal_name or portal_reseller.business_name or portal_reseller.name)) or 'Onspot' }} - Connect Instantly</title>
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
@@ -15,6 +15,9 @@
     <script src="{{ url_for('static', filename='theme.js') }}"></script>
 
   <link rel="stylesheet" href="{{ url_for('static', filename='redesign.css') }}">
+    <style>
+        body { --accent: {{ portal_color }}; }
+    </style>
 </head>
 <body>
     <div class="container" style="position: relative;">
@@ -23,9 +26,13 @@
         </button>
         <header class="header" style="margin-top: 1rem;">
             <div class="logo-pill">
+                {% if portal_reseller %}
+                <span style="font-size: 1.35rem; font-weight: 700;">{{ portal_reseller.portal_name or portal_reseller.business_name or portal_reseller.name }}</span>
+                {% else %}
                 <img src="{{ url_for('static', filename='Onspot.png') }}" alt="Onspot Logo" style="height: 42px; width: auto; object-fit: contain;">
+                {% endif %}
             </div>
-            <p style="opacity: 0.8;">Select a plan to instantly connect.</p>
+            <p style="opacity: 0.8;">{{ (portal_reseller and portal_reseller.portal_welcome) or 'Select a plan to instantly connect.' }}</p>
         </header>
 
         {% with messages = get_flashed_messages() %}

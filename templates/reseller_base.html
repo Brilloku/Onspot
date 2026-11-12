@@ -609,6 +609,12 @@
             <i class="ti ti-package"></i>
             <span>Packages</span>
         </a>
+        <a href="{{ url_for('reseller_portal_settings') }}"
+           class="nav-item {% if request.endpoint == 'reseller_portal_settings' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_portal_settings' %}aria-current="page"{% endif %}>
+            <i class="ti ti-palette"></i>
+            <span>Portal Appearance</span>
+        </a>
         <a href="{{ url_for('reseller_vouchers') }}"
            class="nav-item {% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}active{% endif %}"
            {% if request.endpoint in ['reseller_vouchers','reseller_voucher_detail','reseller_vouchers_generate'] %}aria-current="page"{% endif %}>

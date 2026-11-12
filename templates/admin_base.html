@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}OnSpot Admin{% endblock %}</title>
+    <meta name="description" content="OnSpot Wi-Fi network management dashboard — monitor revenue, routers, and business performance.">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='redesign.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        (function() {
+            try {
+                var state = localStorage.getItem('onspot-admin-sidebar');
+                if (state === 'collapsed') {
+                    document.documentElement.classList.add('sidebar-collapsed');
+                }
+            } catch(e) {}
+        })();
+    </script>
+</head>
+<body class="admin-page">
+    <!-- Top Progress Bar for SPA Navigation -->
+    <div class="spa-progress-bar" id="spaProgressBar"></div>
+
+    <div class="admin-layout" id="adminApp">
+        <!-- Retractable Left Sidebar -->
+        <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin Navigation">
+            <div class="sidebar-header">
+                <a href="{{ url_for('admin') }}" class="sidebar-brand" data-spa title="OnSpot Dashboard">
+                    <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo" class="brand-logo-full">
+                    <div class="brand-logo-collapsed" aria-hidden="true">
+                        <span>O</span>
+                    </div>
+                </a>
+                <button type="button" class="sidebar-toggle-btn sidebar-toggle-btn--sidebar" aria-label="Toggle Navigation Sidebar" title="Collapse sidebar">
+                    <svg class="toggle-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="sidebar-nav">
+                <a href="{{ url_for('admin') }}" class="sidebar-nav-item {% if active_page == 'dashboard' or request.path == '/admin' %}active{% endif %}" data-page="dashboard" data-tooltip="Dashboard" data-spa>
+                    <span class="nav-icon-wrap">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+                            <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+                            <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+                            <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+                        </svg>
+                    </span>
+                    <span class="nav-label">Dashboard</span>
+                </a>
+
+                <a href="{{ url_for('admin_routers') }}" class="sidebar-nav-item {% if active_page == 'routers' or request.path.startswith('/admin/routers') %}active{% endif %}" data-page="routers" data-tooltip="Routers" data-spa>
+                    <span class="nav-icon-wrap">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="13" width="20" height="8" rx="2"></rect>
+                            <path d="M6 17h.01M10 17h.01"></path>
+                            <path d="M7 9a5 5 0 0 1 10 0"></path>
+                            <path d="M4 6a9 9 0 0 1 16 0"></path>
+                        </svg>
+                    </span>
+                    <span class="nav-label">Routers</span>
+                </a>
+
+                <a href="{{ url_for('admin_expenses') }}" class="sidebar-nav-item {% if active_page == 'expenses' or request.path.startswith('/admin/expenses') %}active{% endif %}" data-page="expenses" data-tooltip="Expenses" data-spa>
+                    <span class="nav-icon-wrap">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="M14.8 9A2 2 0 0 0 13 8h-2a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4h-2a2 2 0 0 1-1.8-1"></path>
+                            <path d="M12 6v2m0 8v2"></path>
+                        </svg>
+                    </span>
+                    <span class="nav-label">Expenses</span>
+                </a>
+
+                <a href="{{ url_for('admin_packages') }}" class="sidebar-nav-item {% if active_page == 'packages' or request.path.startswith('/admin/packages') %}active{% endif %}" data-page="packages" data-tooltip="Packages" data-spa>
+                    <span class="nav-icon-wrap">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m16.5 9.4-9-5.2a1.8 1.8 0 0 0-1.8 0L2.5 6.1a1.8 1.8 0 0 0 0 3.1l9 5.2a1.8 1.8 0 0 0 1.8 0l9-5.2a1.8 1.8 0 0 0 0-3.1l-3.2-1.9"></path>
+                            <path d="m2.5 14.7 3.3 1.9a1.8 1.8 0 0 0 1.8 0l9-5.2"></path>
+                            <path d="m2.5 19.3 3.3 1.9a1.8 1.8 0 0 0 1.8 0l9-5.2"></path>
+                        </svg>
+                    </span>
+                    <span class="nav-label">Packages</span>
+                </a>
+
+                <a href="{{ url_for('admin_trusted_devices') }}" class="sidebar-nav-item {% if active_page == 'trusted_devices' or request.path.startswith('/admin/trusted-devices') %}active{% endif %}" data-page="trusted_devices" data-tooltip="Trusted Devices" data-spa>
+                    <span class="nav-icon-wrap">
+                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="m9 12 2 2 4-4"></path>
+                        </svg>
+                    </span>
+                    <span class="nav-label">Trusted Devices</span>
+                </a>
+            </nav>
+
+            <!-- Sidebar Operator Footer -->
+            <div class="sidebar-footer">
+                <div class="sidebar-user-pill">
+                    <div class="user-avatar" title="Platform Operator">A</div>
+                    <div class="user-info">
+                        <span class="user-name">Administrator</span>
+                        <span class="user-role">Platform Operator</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Mobile Sidebar Backdrop Overlay -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <!-- Main Content Area Wrapper -->
+        <div class="admin-main-wrapper">
+            <!-- Consistent Sticky Top Header -->
+            <header class="admin-topbar">
+                <div class="topbar-left">
+                    <button type="button" class="sidebar-toggle-btn sidebar-toggle-btn--collapsed" aria-label="Toggle Navigation Sidebar" title="Expand sidebar">
+                        <svg class="toggle-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <button type="button" class="sidebar-toggle-btn sidebar-toggle-btn--mobile" aria-label="Toggle Navigation Sidebar" title="Open navigation sidebar">
+                        <svg class="toggle-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <div class="topbar-page-info">
+                        <span class="topbar-page-title" id="topbarPageTitle">{% block page_title %}Dashboard{% endblock %}</span>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <span class="admin-system-status">
+                        <span class="status-dot status-dot--online status-dot--pulse"></span>
+                        <span class="status-text">System Online</span>
+                    </span>
+                    <div class="topbar-dynamic-actions" id="topbarDynamicActions">
+                        {% block topbar_actions %}
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="reloadCurrentPage()">Refresh</button>
+                        {% endblock %}
+                    </div>
+                    <a href="{{ url_for('admin_logout') }}" class="btn btn-danger btn-sm topbar-logout-btn">Logout</a>
+                </div>
+            </header>
+
+            <!-- Main Scrollable Content Area -->
+            <main class="admin-main-content" id="adminMainContent">
+                <div class="admin-content-inner">
+                    <!-- Flash Messages -->
+                    {% with messages = get_flashed_messages(with_categories=true) %}
+                      {% if messages %}
+                        <div class="flash-messages-container">
+                          {% for category, message in messages %}
+                            <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
+                              {{ message }}
+                            </div>
+                          {% endfor %}
+                        </div>
+                      {% endif %}
+                    {% endwith %}
+
+                    {% block content %}{% endblock %}
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Client-side SPA & Navigation Controller -->
+    <script>
+    (function() {
+        let activeRefreshInterval = null;
+        let activeCountdownInterval = null;
+
+        window.onspotCleanup = function() {
+            if (activeRefreshInterval) {
+                clearInterval(activeRefreshInterval);
+                activeRefreshInterval = null;
+            }
+            if (activeCountdownInterval) {
+                clearInterval(activeCountdownInterval);
+                activeCountdownInterval = null;
+            }
+        };
+
+        window.setPageRefreshInterval = function(intervalId) {
+            if (activeRefreshInterval) clearInterval(activeRefreshInterval);
+            activeRefreshInterval = intervalId;
+        };
+
+        window.setPageCountdownInterval = function(intervalId) {
+            if (activeCountdownInterval) clearInterval(activeCountdownInterval);
+            activeCountdownInterval = intervalId;
+        };
+
+        function initSidebarToggle() {
+            const toggleBtns = document.querySelectorAll('.sidebar-toggle-btn');
+            const overlay = document.getElementById('sidebarOverlay');
+            const html = document.documentElement;
+
+            if (toggleBtns.length) {
+                toggleBtns.forEach(function(toggleBtn) {
+                    toggleBtn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        if (window.innerWidth <= 900) {
+                            document.body.classList.toggle('sidebar-open');
+                        } else {
+                            html.classList.toggle('sidebar-collapsed');
+                            const isCollapsed = html.classList.contains('sidebar-collapsed');
+                            try {
+                                localStorage.setItem('onspot-admin-sidebar', isCollapsed ? 'collapsed' : 'expanded');
+                            } catch(err) {}
+                        }
+                    });
+                });
+            }
+
+            if (overlay) {
+                overlay.addEventListener('click', function() {
+                    document.body.classList.remove('sidebar-open');
+                });
+            }
+        }
+
+        function updateActiveNavLink(pathname) {
+            const links = document.querySelectorAll('.sidebar-nav-item');
+            links.forEach(link => {
+                const href = link.getAttribute('href');
+                let isMatch = false;
+                if (href === '/admin' && (pathname === '/admin' || pathname === '/admin/')) {
+                    isMatch = true;
+                } else if (href !== '/admin' && pathname.startsWith(href)) {
+                    isMatch = true;
+                }
+                if (isMatch) {
+                    link.classList.add('active');
+                } else {
+                    link.classList.remove('active');
+                }
+            });
+        }
+
+        function runInjectedScripts(container) {
+            const scripts = container.querySelectorAll('script');
+            scripts.forEach(oldScript => {
+                const newScript = document.createElement('script');
+                Array.from(oldScript.attributes).forEach(attr => {
+                    newScript.setAttribute(attr.name, attr.value);
+                });
+                newScript.textContent = oldScript.textContent;
+                oldScript.parentNode.replaceChild(newScript, oldScript);
+            });
+        }
+
+        let isNavigating = false;
+        async function navigateSPA(url, pushState = true) {
+            if (isNavigating) return;
+            isNavigating = true;
+
+            const mainContent = document.getElementById('adminMainContent');
+            const topbarTitle = document.getElementById('topbarPageTitle');
+            const topbarActions = document.getElementById('topbarDynamicActions');
+            const progressBar = document.getElementById('spaProgressBar');
+
+            if (progressBar) {
+                progressBar.style.width = '35%';
+                progressBar.classList.add('loading');
+            }
+
+            if (mainContent) {
+                mainContent.classList.add('content-fading-out');
+            }
+
+            try {
+                const response = await fetch(url, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                if (!response.ok || (response.redirected && response.url.includes('/admin/login'))) {
+                    window.location.href = response.url || url;
+                    return;
+                }
+
+                const htmlText = await response.text();
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(htmlText, 'text/html');
+
+                const incomingMain = doc.getElementById('adminMainContent');
+                if (!incomingMain) {
+                    window.location.href = url;
+                    return;
+                }
+
+                if (progressBar) progressBar.style.width = '75%';
+
+                if (window.onspotCleanup) window.onspotCleanup();
+
+                if (doc.title) {
+                    document.title = doc.title;
+                }
+
+                const incomingTitle = doc.getElementById('topbarPageTitle');
+                if (topbarTitle && incomingTitle) {
+                    topbarTitle.innerHTML = incomingTitle.innerHTML;
+                }
+
+                const incomingActions = doc.getElementById('topbarDynamicActions');
+                if (topbarActions && incomingActions) {
+                    topbarActions.innerHTML = incomingActions.innerHTML;
+                }
+
+                if (mainContent) {
+                    mainContent.innerHTML = incomingMain.innerHTML;
+                }
+
+                const parsedUrl = new URL(url, window.location.origin);
+                updateActiveNavLink(parsedUrl.pathname);
+
+                document.body.classList.remove('sidebar-open');
+                window.scrollTo({ top: 0, behavior: 'instant' });
+
+                if (pushState) {
+                    history.pushState({ url: url }, '', url);
+                }
+
+                if (mainContent) {
+                    runInjectedScripts(mainContent);
+                }
+
+                if (mainContent) {
+                    mainContent.classList.remove('content-fading-out');
+                    mainContent.classList.add('content-fading-in');
+                    setTimeout(() => {
+                        mainContent.classList.remove('content-fading-in');
+                    }, 220);
+                }
+
+                if (progressBar) {
+                    progressBar.style.width = '100%';
+                    setTimeout(() => {
+                        progressBar.classList.remove('loading');
+                        progressBar.style.width = '0%';
+                    }, 220);
+                }
+            } catch (err) {
+                console.error('SPA navigation failed, falling back:', err);
+                window.location.href = url;
+            } finally {
+                isNavigating = false;
+            }
+        }
+
+        window.navigateSPA = navigateSPA;
+        window.reloadCurrentPage = function() {
+            navigateSPA(window.location.pathname + window.location.search, false);
+        };
+
+        document.addEventListener('click', function(e) {
+            const link = e.target.closest('a');
+            if (!link) return;
+
+            const href = link.getAttribute('href');
+            if (!href) return;
+
+            if (
+                link.hasAttribute('download') ||
+                link.getAttribute('target') === '_blank' ||
+                e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+                href.startsWith('#') ||
+                href.startsWith('javascript:') ||
+                href.includes('/admin/logout')
+            ) {
+                return;
+            }
+
+            if (href.startsWith('/admin') || link.hasAttribute('data-spa')) {
+                e.preventDefault();
+                navigateSPA(href, true);
+            }
+        });
+
+        window.addEventListener('popstate', function() {
+            navigateSPA(window.location.pathname + window.location.search, false);
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initSidebarToggle();
+            updateActiveNavLink(window.location.pathname);
+        });
+    })();
+    </script>
+</body>
+</html>

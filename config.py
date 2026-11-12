@@ -6,9 +6,17 @@ if os.path.exists(_env_file):
         with open(_env_file, 'r', encoding='utf-8') as _f:
             for _line in _f:
                 _line = _line.strip()
-                if _line and not _line.startswith('#') and '=' in _line:
-                    _k, _v = _line.split('=', 1)
-                    os.environ.setdefault(_k.strip(), _v.strip())
+                if not _line or _line.startswith('#') or '=' not in _line:
+                    continue
+                _k, _v = _line.split('=', 1)
+                _k = _k.strip()
+                _v = _v.strip()
+                if (_v.startswith('"') and _v.endswith('"')) or (_v.startswith("'") and _v.endswith("'")):
+                    _v = _v[1:-1]
+                elif ' #' in _v or '\t#' in _v:
+                    import re
+                    _v = re.split(r'\s+#', _v, maxsplit=1)[0].strip()
+                os.environ.setdefault(_k, _v)
     except Exception:
         pass
 
@@ -46,3 +54,19 @@ class Config:
     MIKROTIK_HOST = os.getenv('MIKROTIK_HOST', '192.168.88.1')
     MIKROTIK_USER = os.getenv('MIKROTIK_USER', 'admin')
     MIKROTIK_PASSWORD = os.getenv('MIKROTIK_PASSWORD', 'content0')
+
+    FINOQ_BASE_URL = os.getenv('FINOQ_BASE_URL', 'https://api.finoq.africa').rstrip('/')
+    FINOQ_API_USERNAME = os.getenv('FINOQ_API_USERNAME', '')
+    FINOQ_API_PASSWORD = os.getenv('FINOQ_API_PASSWORD', '')
+    FINOQ_API_KEY = os.getenv('FINOQ_API_KEY', '')
+    FINOQ_API_SECRET = os.getenv('FINOQ_API_SECRET', '')
+    FINOQ_CHANNEL_ID = os.getenv('FINOQ_CHANNEL_ID', '')
+    FINOQ_CALLBACK_URL = os.getenv(
+        'FINOQ_CALLBACK_URL',
+        'https://onspot-3hq4.onrender.com/pay/finoq/callback'
+    )
+    FINOQ_WEBHOOK_SECRET = os.getenv('FINOQ_WEBHOOK_SECRET', '')
+    PAYMENT_GATEWAY = os.getenv(
+        'PAYMENT_GATEWAY',
+        'finoq' if (os.getenv('FINOQ_CHANNEL_ID') or os.getenv('FINOQ_API_KEY') or os.getenv('FINOQ_API_USERNAME')) else 'paystack'
+    ).lower()
