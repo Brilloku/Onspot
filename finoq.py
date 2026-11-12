@@ -40,7 +40,11 @@ def initiate_stk_push(phone, amount, reference, channel_id=None, customer_name=N
     base_url = Config.FINOQ_BASE_URL.rstrip('/')
     url = f"{base_url}/api/v2/payments"
 
-    headers = {'Content-Type': 'application/json'}
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Accept-Encoding': 'identity'
+    }
     if auth_header:
         headers['Authorization'] = auth_header
 
@@ -67,12 +71,31 @@ def initiate_stk_push(phone, amount, reference, channel_id=None, customer_name=N
                 'raw': data
             }
 
-        err_msg = data.get('message') or data.get('error') or f"HTTP {resp.status_code}"
+        err_msg = data.get('error_message') or data.get('message') or data.get('error') or f"HTTP {resp.status_code}"
         logger.error(f"FinoQ payment initiation rejected: {err_msg}")
         return {'ok': False, 'error': str(err_msg), 'raw': data}
     except Exception as e:
         logger.error(f"FinoQ initiate exception: {e}")
         return {'ok': False, 'error': str(e)}
+
+def get_service_wallet_balance():
+    auth_header = get_finoq_auth_header()
+    if not auth_header:
+        return None
+    base_url = Config.FINOQ_BASE_URL.rstrip('/')
+    url = f"{base_url}/api/v2/wallets"
+    headers = {
+        'Accept': 'application/json',
+        'Accept-Encoding': 'identity',
+        'Authorization': auth_header
+    }
+    try:
+        resp = requests.get(url, headers=headers, timeout=15)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception as e:
+        logger.error(f"Failed to check FinoQ wallet balance: {e}")
+    return None
 
 def verify_webhook_signature(payload_bytes, signature_header):
     secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
@@ -98,4 +121,3 @@ def extract_callback_data(payload):
     is_success = (success_val is True) or (status_str in ['success', 'successful', 'completed'])
     message = inner.get('message') or payload.get('message', '')
     return ext_ref, finoq_ref, prov_ref, is_success, message
-
