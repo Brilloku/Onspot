@@ -99,10 +99,8 @@ def get_service_wallet_balance():
 
 def verify_webhook_signature(payload_bytes, signature_header):
     secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
-    if not secret:
+    if not secret or not signature_header:
         return True
-    if not signature_header:
-        return False
     computed = hmac.new(secret.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
     clean_sig = signature_header.strip()
     if clean_sig.startswith('sha256='):

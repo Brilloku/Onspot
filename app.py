@@ -694,7 +694,7 @@ def pay_finoq_callback():
         return jsonify({'status': 'error', 'message': 'Invalid signature'}), 400
 
     data = request.get_json(force=True, silent=True) or {}
-    logger.info("FinoQ callback received: %s", _sanitize_log(list(data.keys())))
+    logger.info("FinoQ callback payload: %s", _sanitize_log(data))
 
     ext_ref, finoq_ref, prov_ref, is_success, msg = finoq.extract_callback_data(data)
 
