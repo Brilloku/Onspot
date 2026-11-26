@@ -37,7 +37,7 @@ def initiate_stk_push(phone, amount, reference, channel_id=None, customer_name=N
     auth_header = get_finoq_auth_header()
     target_channel = channel_id or Config.FINOQ_CHANNEL_ID
     cb_url = callback_url or Config.FINOQ_CALLBACK_URL
-    base_url = Config.FINOQ_BASE_URL.rstrip('/')
+    base_url = (Config.FINOQ_BASE_URL or 'https://backend.payhero.co.ke').rstrip('/')
     url = f"{base_url}/api/v2/payments"
 
     headers = {
@@ -82,7 +82,7 @@ def get_service_wallet_balance():
     auth_header = get_finoq_auth_header()
     if not auth_header:
         return None
-    base_url = Config.FINOQ_BASE_URL.rstrip('/')
+    base_url = (Config.FINOQ_BASE_URL or 'https://backend.payhero.co.ke').rstrip('/')
     url = f"{base_url}/api/v2/wallets"
     headers = {
         'Accept': 'application/json',
