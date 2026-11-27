@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}Onspot Reseller{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -829,6 +830,41 @@
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape' && sidebar && sidebar.classList.contains('sidebar-open')) closeMobileSidebar();
     });
+
+    document.addEventListener('submit', function(e) {
+        const form = e.target;
+        if (!form || !form.method || form.method.toUpperCase() !== 'POST') return;
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (!meta) return;
+        if (!form.querySelector('input[name="_csrf_token"]')) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = '_csrf_token';
+            input.value = meta.content;
+            form.appendChild(input);
+        }
+    }, true);
+
+    const _origFetch = window.fetch;
+    window.fetch = function(input, init) {
+        const opts = init ? Object.assign({}, init) : {};
+        const method = (opts.method || 'GET').toUpperCase();
+        if (method !== 'GET' && method !== 'HEAD') {
+            const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+            const parsed = new URL(urlStr, window.location.origin);
+            if (parsed.origin === window.location.origin) {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) {
+                    const headers = new Headers(opts.headers || {});
+                    if (!headers.has('X-CSRF-Token')) {
+                        headers.set('X-CSRF-Token', meta.content);
+                    }
+                    opts.headers = headers;
+                }
+            }
+        }
+        return _origFetch.call(this, input, opts);
+    };
 
     initSidebarState();
 })();

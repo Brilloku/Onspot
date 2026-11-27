@@ -57,13 +57,14 @@
         <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/>
       </svg>
     </div>
-    <h3 style="margin-bottom: 1rem; font-size: 1.5rem;">Awaiting M-Pesa Payment</h3>
-    <p style="opacity: 0.7; margin-bottom: 2rem; font-size: 0.9rem;">Please check your phone for the M-Pesa prompt and enter your PIN to complete the transaction.</p>
-    <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 2rem;">
+    <h3 style="margin-bottom: 0.75rem; font-size: 1.5rem;">Awaiting M-Pesa Payment</h3>
+    <p id="paymentModalHint" style="opacity: 0.75; margin-bottom: 1.75rem; font-size: 0.9rem;">Please check your phone for the M-Pesa prompt and enter your PIN to complete the transaction.</p>
+    <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 1rem;">
       <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite;"></div>
       <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite 0.2s;"></div>
       <div style="width: 12px; height: 12px; background: #1D9E75; border-radius: 50%; animation: bounce 1.2s infinite 0.4s;"></div>
     </div>
+    <p id="paymentModalElapsed" style="opacity: 0.55; margin-bottom: 1.5rem; font-size: 0.8rem;"></p>
     <style>
       @keyframes bounce {
         0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
@@ -73,8 +74,18 @@
     <script>
       let pollCount = 0;
       const maxPolls = 60;
+      const pollStartedAt = Date.now();
       const pollInterval = setInterval(() => {
           pollCount++;
+          const elapsedSec = Math.floor((Date.now() - pollStartedAt) / 1000);
+          const elapsedEl = document.getElementById('paymentModalElapsed');
+          const hintEl = document.getElementById('paymentModalHint');
+          if (elapsedEl) {
+              elapsedEl.textContent = 'Checking status... (' + elapsedSec + 's)';
+          }
+          if (elapsedSec >= 25 && hintEl) {
+              hintEl.textContent = "Still waiting for confirmation. If you didn't receive the M-Pesa prompt, tap Cancel Payment below and try again.";
+          }
           if (pollCount > maxPolls) {
               clearInterval(pollInterval);
               window.location.href = "{{ url_for('portal') }}";
@@ -128,7 +139,7 @@
                     <input type="hidden" name="plan_id" value="{{ plan.id }}">
 
                     <div class="form-group">
-                        <input type="tel" name="phone" placeholder="M-Pesa Phone Number" required>
+                        <input type="tel" name="phone" inputmode="tel" autocomplete="tel" placeholder="07XX XXX XXX" required>
                     </div>
 
                     <button type="submit" class="btn-pay">Pay with M-Pesa</button>

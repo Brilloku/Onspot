@@ -29,6 +29,10 @@ app.config.from_object(Config)
 app.secret_key = Config.SECRET_KEY
 # Persist reseller / admin sessions for 7 days (instead of browser-session lifetime)
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+if os.environ.get('FLASK_DEBUG', '').lower() not in ('1', 'true', 'yes', 'on') and os.environ.get('SESSION_COOKIE_SECURE', '').lower() not in ('0', 'false', 'no'):
+    app.config['SESSION_COOKIE_SECURE'] = True
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -62,10 +66,38 @@ def _csrf_token():
 
 def _csrf_required():
     token = session.get('_csrf_token')
-    submitted = request.form.get('_csrf_token', '')
-    return bool(token) and hmac.compare_digest(token, submitted)
+    submitted = request.form.get('_csrf_token') or request.headers.get('X-CSRF-Token', '')
+    return bool(token) and hmac.compare_digest(token, str(submitted))
 
 app.jinja_env.globals['csrf_token'] = _csrf_token
+
+_EXPLICIT_CSRF_ROUTES = frozenset({
+    '/admin/login',
+    '/reseller/login',
+    '/reseller/signup',
+    '/reseller/onboarding',
+    '/reseller/portal',
+})
+
+@app.before_request
+def _enforce_csrf_on_admin_and_reseller():
+    if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        return None
+    if not (request.path.startswith('/admin/') or request.path.startswith('/reseller/')):
+        return None
+    if request.path in _EXPLICIT_CSRF_ROUTES:
+        return None
+    if _csrf_required():
+        return None
+    if (
+        request.is_json
+        or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or request.headers.get('X-CSRF-Token') is not None
+        or 'application/json' in (request.headers.get('Accept') or '')
+    ):
+        return jsonify({'error': 'Session expired. Please refresh and try again.'}), 400
+    flash('Your session expired. Please try again.', 'error')
+    return redirect(request.referrer or url_for('admin_login' if request.path.startswith('/admin') else 'reseller_login'))
 
 _MAC_RE = re.compile(r'^([0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}$')
 _HEX_COLOR_RE = re.compile(r'^#[0-9A-Fa-f]{6}$')
@@ -112,11 +144,16 @@ def nairobi_time(value, fmt="%Y-%m-%d %H:%M:%S"):
     return str(value)
 
 # --- Helpers ---
+def _poll_key_matches(provided):
+    if not provided or not Config.POLL_SECRET_KEY:
+        return False
+    return hmac.compare_digest(str(provided), str(Config.POLL_SECRET_KEY))
+
 def require_poll_key(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         key = request.headers.get('X-Poll-Key')
-        if not key or key != Config.POLL_SECRET_KEY:
+        if not _poll_key_matches(key):
             return jsonify({"error": "Forbidden"}), 403
         return f(*args, **kwargs)
     return decorated_function
@@ -154,7 +191,7 @@ def admin_login():
             flash('Too many login attempts. Please wait a few minutes and try again.')
             return render_template('admin_login.html'), 429
         password = request.form.get('password', '')
-        if password == Config.ADMIN_PASSWORD:
+        if hmac.compare_digest(password.encode('utf-8'), Config.ADMIN_PASSWORD.encode('utf-8')):
             session['admin_logged_in'] = True
             session.permanent = True
             return redirect(url_for('admin'))
@@ -786,7 +823,7 @@ def api_pending():
     
     if not router:
         # Fallback to shared poll key for backward compatibility
-        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+        if not _poll_key_matches(poll_key):
             logger.warning('Pending-sessions request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         pending = database.get_pending_sessions()
@@ -900,7 +937,7 @@ def session_activated():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
-        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+        if not _poll_key_matches(poll_key):
             logger.warning('Session-activated request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         logger.info("Session activated using shared POLL_SECRET_KEY")
@@ -941,7 +978,7 @@ def session_cleaned():
     poll_key = request.headers.get('X-Poll-Key') or request.args.get('key')
     router = database.get_router_by_poll_key(poll_key)
     if not router:
-        if not poll_key or poll_key != Config.POLL_SECRET_KEY:
+        if not _poll_key_matches(poll_key):
             logger.warning('Session-cleaned request rejected: invalid poll key %s', _sanitize_log(poll_key))
             return jsonify({"error": "Forbidden"}), 403
         router = None
@@ -2629,23 +2666,63 @@ def initiate_subscription_charge(router):
                                      response_message=str(e))
         return False
 
+def _run_with_advisory_lock(lock_name, fn):
+    """Ensure only one worker runs a scheduled job at a time via Postgres advisory lock."""
+    conn = None
+    acquired = False
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT pg_try_advisory_lock(hashtext(%s)) AS locked", (lock_name,))
+        row = cur.fetchone()
+        acquired = bool(row['locked']) if isinstance(row, dict) else bool(row[0])
+        if not acquired:
+            return
+        fn()
+    except Exception as e:
+        logger.error("Scheduler Job Error in %s: %s", lock_name, e)
+    finally:
+        if conn is not None:
+            try:
+                if acquired:
+                    cur = conn.cursor()
+                    cur.execute("SELECT pg_advisory_unlock(hashtext(%s))", (lock_name,))
+            except Exception:
+                pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+
 def expire_sessions():
     """Mark sessions as expired when their expires_at has passed."""
+    _run_with_advisory_lock('scheduler:expire_sessions', _expire_sessions_impl)
+
+def _expire_sessions_impl():
     logger.info("Scheduler Job: Checking for expired sessions...")
     database.expire_old_sessions()
 
 def cleanup_old_records():
     """Delete transactions and sessions older than 30 days."""
+    _run_with_advisory_lock('scheduler:cleanup_old_records', _cleanup_old_records_impl)
+
+def _cleanup_old_records_impl():
     logger.info("Scheduler Job: Running old records cleanup...")
     database.cleanup_old_records()
 
 def check_router_status():
     """Set routers to 'offline' if last_seen is older than 3 minutes."""
+    _run_with_advisory_lock('scheduler:check_router_status', _check_router_status_impl)
+
+def _check_router_status_impl():
     logger.info("Scheduler Job: Checking router status updates...")
     database.set_inactive_routers_offline()
 
 def expire_vouchers_job():
     """Flip unused-but-expired vouchers to 'expired' status."""
+    _run_with_advisory_lock('scheduler:expire_vouchers_job', _expire_vouchers_job_impl)
+
+def _expire_vouchers_job_impl():
     logger.info("Scheduler Job: Expiring old vouchers...")
     database.expire_old_vouchers()
 
@@ -2653,6 +2730,9 @@ def cleanup_abandoned_pending_routers_job():
     """Delete routers created during onboarding that were never paid for
     (subscription_status='pending') older than 24 hours. Prevents abandoned
     signups from littering the admin dashboard and duplicate router records."""
+    _run_with_advisory_lock('scheduler:cleanup_abandoned_pending_routers_job', _cleanup_abandoned_pending_routers_job_impl)
+
+def _cleanup_abandoned_pending_routers_job_impl():
     logger.info("Scheduler Job: Cleaning up abandoned onboarding routers...")
     deleted = database.delete_abandoned_pending_routers(hours=24)
     if deleted:
@@ -2663,6 +2743,9 @@ def process_subscriptions_job():
     - Attempts a charge for routers whose next_billing_date has passed.
     - After a 3-day grace period, suspends the router (blocks MikroTik polling).
     """
+    _run_with_advisory_lock('scheduler:process_subscriptions_job', _process_subscriptions_job_impl)
+
+def _process_subscriptions_job_impl():
     logger.info("Scheduler Job: Processing router subscriptions...")
     due_routers = database.get_routers_due_for_billing()
     now = datetime.now()
@@ -2688,11 +2771,17 @@ def process_subscriptions_job():
 
 def expire_stale_pending_transactions_job():
     """Safety net for missed charge.failed webhooks -- see database.py for details."""
+    _run_with_advisory_lock('scheduler:expire_stale_pending_transactions_job', _expire_stale_pending_transactions_job_impl)
+
+def _expire_stale_pending_transactions_job_impl():
     updated = database.expire_stale_pending_transactions(minutes=10)
     if updated:
         logger.info("Scheduler Job: Marked %s stale pending transaction(s) as failed", updated)
 
 def process_expenses_job():
+    _run_with_advisory_lock('scheduler:process_expenses_job', _process_expenses_job_impl)
+
+def _process_expenses_job_impl():
     try:
         overdue, rollover = database.process_expense_cycles()
         if overdue or rollover:
@@ -2722,4 +2811,5 @@ if __name__ == '__main__':
     if not scheduler.running:
         scheduler.start()
         logger.info("APScheduler Background Scheduler started in main process.")
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    debug_mode = os.environ.get('FLASK_DEBUG', '').lower() in ('1', 'true', 'yes', 'on')
+    app.run(host='0.0.0.0', port=5000, debug=debug_mode)

@@ -206,6 +206,12 @@
 {% endif %}
 
 <script>
+function setCopyBtnState(btn, iconClass, label) {
+    const icon = document.createElement('i');
+    icon.className = 'ti ' + iconClass;
+    btn.replaceChildren(icon, document.createTextNode(' ' + label));
+}
+
 function copyAllUnused() {
     const btn = document.getElementById('copyAllBtn');
     const codes = [];
@@ -213,13 +219,13 @@ function copyAllUnused() {
         codes.push(el.textContent.trim());
     });
     if (codes.length === 0) {
-        btn.innerHTML = '<i class="ti ti-x"></i> No unused codes';
-        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2000);
+        setCopyBtnState(btn, 'ti-x', 'No unused codes');
+        setTimeout(() => { setCopyBtnState(btn, 'ti-copy', 'Copy Unused Codes'); }, 2000);
         return;
     }
     navigator.clipboard.writeText(codes.join('\n')).then(() => {
-        btn.innerHTML = '<i class="ti ti-check"></i> Copied ' + codes.length + ' code(s)!';
-        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2500);
+        setCopyBtnState(btn, 'ti-check', 'Copied ' + codes.length + ' code(s)!');
+        setTimeout(() => { setCopyBtnState(btn, 'ti-copy', 'Copy Unused Codes'); }, 2500);
     }).catch(() => {
         // Fallback
         const ta = document.createElement('textarea');
@@ -228,8 +234,8 @@ function copyAllUnused() {
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        btn.innerHTML = '<i class="ti ti-check"></i> Copied!';
-        setTimeout(() => { btn.innerHTML = '<i class="ti ti-copy"></i> Copy Unused Codes'; }, 2500);
+        setCopyBtnState(btn, 'ti-check', 'Copied!');
+        setTimeout(() => { setCopyBtnState(btn, 'ti-copy', 'Copy Unused Codes'); }, 2500);
     });
 }
 </script>

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}OnSpot Admin{% endblock %}</title>
     <meta name="description" content="OnSpot Wi-Fi network management dashboard — monitor revenue, routers, and business performance.">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
@@ -270,8 +271,19 @@
             });
         }
 
+        function replaceElementChildren(target, source) {
+            const imported = Array.from(source.childNodes, node => document.importNode(node, true));
+            target.replaceChildren(...imported);
+        }
+
         let isNavigating = false;
         async function navigateSPA(url, pushState = true) {
+            const parsedUrl = new URL(url, window.location.origin);
+            if (parsedUrl.origin !== window.location.origin) {
+                window.location.href = url;
+                return;
+            }
+
             if (isNavigating) return;
             isNavigating = true;
 
@@ -290,7 +302,7 @@
             }
 
             try {
-                const response = await fetch(url, {
+                const response = await fetch(parsedUrl.pathname + parsedUrl.search, {
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
 
@@ -319,19 +331,18 @@
 
                 const incomingTitle = doc.getElementById('topbarPageTitle');
                 if (topbarTitle && incomingTitle) {
-                    topbarTitle.innerHTML = incomingTitle.innerHTML;
+                    topbarTitle.textContent = incomingTitle.textContent;
                 }
 
                 const incomingActions = doc.getElementById('topbarDynamicActions');
                 if (topbarActions && incomingActions) {
-                    topbarActions.innerHTML = incomingActions.innerHTML;
+                    replaceElementChildren(topbarActions, incomingActions);
                 }
 
                 if (mainContent) {
-                    mainContent.innerHTML = incomingMain.innerHTML;
+                    replaceElementChildren(mainContent, incomingMain);
                 }
 
-                const parsedUrl = new URL(url, window.location.origin);
                 updateActiveNavLink(parsedUrl.pathname);
 
                 document.body.classList.remove('sidebar-open');
@@ -400,6 +411,41 @@
         window.addEventListener('popstate', function() {
             navigateSPA(window.location.pathname + window.location.search, false);
         });
+
+        document.addEventListener('submit', function(e) {
+            const form = e.target;
+            if (!form || !form.method || form.method.toUpperCase() !== 'POST') return;
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            if (!meta) return;
+            if (!form.querySelector('input[name="_csrf_token"]')) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = '_csrf_token';
+                input.value = meta.content;
+                form.appendChild(input);
+            }
+        }, true);
+
+        const _origFetch = window.fetch;
+        window.fetch = function(input, init) {
+            const opts = init ? Object.assign({}, init) : {};
+            const method = (opts.method || 'GET').toUpperCase();
+            if (method !== 'GET' && method !== 'HEAD') {
+                const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+                const parsed = new URL(urlStr, window.location.origin);
+                if (parsed.origin === window.location.origin) {
+                    const meta = document.querySelector('meta[name="csrf-token"]');
+                    if (meta) {
+                        const headers = new Headers(opts.headers || {});
+                        if (!headers.has('X-CSRF-Token')) {
+                            headers.set('X-CSRF-Token', meta.content);
+                        }
+                        opts.headers = headers;
+                    }
+                }
+            }
+            return _origFetch.call(this, input, opts);
+        };
 
         document.addEventListener('DOMContentLoaded', function() {
             initSidebarToggle();

@@ -12,12 +12,6 @@
 {% endblock %}
 
 {% block content %}
-<div class="dashboard-intro">
-    <p class="eyebrow">OVERVIEW</p>
-    <h1>Dashboard</h1>
-    <p>Your hotspot network, activity, and business performance at a glance.</p>
-</div>
-
 <!-- Platform & Network Summary Banner -->
 <div class="summary-banner mb-6">
     <div class="summary-banner-inner">
@@ -42,18 +36,6 @@
                     <span class="status-dot {% if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 %}status-dot--online{% else %}status-dot--warning{% endif %}"></span>
                     {{ 'All Systems Normal' if stats.sys_overview.online_routers == stats.sys_overview.total_routers and stats.sys_overview.total_routers > 0 else 'Attention Needed' }}
                 </span>
-            </div>
-        </div>
-        <div>
-            <div class="summary-group-label">Lease Payments Due</div>
-            <div class="summary-badges">
-                {% if stats.pending_lease_amount and stats.pending_lease_amount > 0 %}
-                <a href="{{ url_for('admin_expenses', category='lease', status='pending') }}" class="badge badge-warning" style="text-decoration: none;">
-                    <span class="status-dot status-dot--warning status-dot--pulse"></span> Ksh {{ "{:,.0f}".format(stats.pending_lease_amount) }} Due ({{ stats.pending_lease_count }})
-                </a>
-                {% else %}
-                <span class="badge badge-success"><span class="status-dot status-dot--online"></span> All Settled</span>
-                {% endif %}
             </div>
         </div>
     </div>
