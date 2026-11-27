@@ -1,120 +1,79 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ router.name }} — Site Details — OnSpot Pro</title>
-    <meta name="description" content="Site performance, financials, net profitability, and router configuration.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-    <style>
+{% extends "admin_base.html" %}
+
+{% block title %}{{ router.name }} — Site Details — OnSpot Pro{% endblock %}
+{% block page_title %}{{ router.name }}{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('admin_routers') }}" class="btn btn-secondary btn-sm" style="text-decoration: none;" data-spa>← All Routers</a>
+<button type="button" class="btn btn-secondary btn-sm" onclick="reloadCurrentPage()">Refresh</button>
+{% endblock %}
+
+{% block content %}
+<style>
+    .financial-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--sp-4);
+        margin-bottom: var(--sp-6);
+    }
+    @media (max-width: 768px) {
         .financial-summary-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: var(--sp-4);
-            margin-bottom: var(--sp-6);
+            grid-template-columns: 1fr;
         }
-        @media (max-width: 768px) {
-            .financial-summary-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-        .financial-card {
-            background: var(--admin-card);
-            border: 1px solid var(--admin-border);
-            border-radius: var(--radius-lg);
-            padding: var(--sp-5);
-            display: flex;
-            flex-direction: column;
-        }
-        .financial-card--net-positive {
-            border-left: 4px solid var(--admin-accent);
-        }
-        .financial-card--net-negative {
-            border-left: 4px solid var(--admin-danger);
-        }
-        .category-badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 8px;
-            border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 600;
-            text-transform: capitalize;
-        }
-        .cat-internet { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
-        .cat-lease { background: rgba(139, 92, 246, 0.15); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
-        .cat-equipment { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
-        .cat-repairs { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
-        .cat-other { background: rgba(107, 114, 128, 0.15); color: #9ca3af; border: 1px solid rgba(107, 114, 128, 0.3); }
-    </style>
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+    }
+    .financial-card {
+        background: var(--admin-card);
+        border: 1px solid var(--admin-border);
+        border-radius: var(--radius-lg);
+        padding: var(--sp-5);
+        display: flex;
+        flex-direction: column;
+    }
+    .financial-card--net-positive {
+        border-left: 4px solid var(--admin-accent);
+    }
+    .financial-card--net-negative {
+        border-left: 4px solid var(--admin-danger);
+    }
+    .category-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: capitalize;
+    }
+    .cat-internet { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .cat-lease { background: rgba(139, 92, 246, 0.15); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
+    .cat-equipment { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .cat-repairs { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .cat-other { background: rgba(107, 114, 128, 0.15); color: #9ca3af; border: 1px solid rgba(107, 114, 128, 0.3); }
+</style>
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
-            </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
-                </span>
-                <a href="{{ url_for('admin_site_detail', router_id=router.id) }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
-            </div>
+<!-- Breadcrumb & Page Title -->
+<div style="margin-bottom: var(--sp-4);">
+    <a href="{{ url_for('admin_routers') }}" style="color: var(--admin-text-muted); text-decoration: none; font-size: 13px;" data-spa>
+        ← Back to Company Routers
+    </a>
+</div>
+
+<div class="section-header mb-6">
+    <div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <h1 class="section-title" style="font-size: 22px; margin: 0;">{{ router.name }}</h1>
+            <span class="badge {% if router.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                <span class="status-dot {% if router.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                {{ 'Live' if router.is_online else 'Offline' }}
+            </span>
+            <span class="badge badge-success">Company Owned</span>
         </div>
-
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link active">Routers</a>
-            <a href="{{ url_for('admin_expenses') }}" class="admin-nav-link">Expenses</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
-
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <!-- Breadcrumb & Page Title -->
-        <div style="margin-bottom: var(--sp-4);">
-            <a href="{{ url_for('admin_routers') }}" style="color: var(--admin-text-muted); text-decoration: none; font-size: 13px;">
-                ← Back to Company Routers
-            </a>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 4px;">
+            📍 {{ router.location or 'Unassigned Site' }} &bull; Router #{{ router.id }}
         </div>
-
-        <div class="section-header mb-6">
-            <div>
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <h1 class="section-title" style="font-size: 22px; margin: 0;">{{ router.name }}</h1>
-                    <span class="badge {% if router.is_online %}badge-success{% else %}badge-neutral{% endif %}">
-                        <span class="status-dot {% if router.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
-                        {{ 'Live' if router.is_online else 'Offline' }}
-                    </span>
-                    <span class="badge badge-success">Company Owned</span>
-                </div>
-                <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 4px;">
-                    📍 {{ router.location or 'Unassigned Site' }} &bull; Router #{{ router.id }}
-                </div>
-            </div>
-            <button type="button" class="btn btn-primary" onclick="openAddModal()">+ Log Expense for this Site</button>
-        </div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openAddModal()">+ Log Expense for this Site</button>
+</div>
 
         <!-- "This Month" Financial Performance Summary Block -->
         <div class="section-header mb-3">
@@ -244,8 +203,6 @@
             </div>
         </div>
 
-    </div>
-
     <!-- Add Expense Modal -->
     <div class="modal-overlay" id="addModal">
         <div class="modal-box" style="max-width: 520px;">
@@ -304,23 +261,30 @@
     </div>
 
     <script>
-        document.getElementById('add_due_date').value = new Date().toISOString().split('T')[0];
+    (function() {
+        const dueEl = document.getElementById('add_due_date');
+        if (dueEl) dueEl.value = new Date().toISOString().split('T')[0];
 
-        function openAddModal() {
-            document.getElementById('addModal').classList.add('open');
+        window.openAddModal = function() {
+            const m = document.getElementById('addModal');
+            if (m) m.classList.add('open');
+        };
+
+        window.closeAddModal = function() {
+            const m = document.getElementById('addModal');
+            if (m) m.classList.remove('open');
+        };
+
+        const addModal = document.getElementById('addModal');
+        if (addModal) {
+            addModal.addEventListener('click', function(e) {
+                if (e.target === this) window.closeAddModal();
+            });
         }
-
-        function closeAddModal() {
-            document.getElementById('addModal').classList.remove('open');
-        }
-
-        document.getElementById('addModal').addEventListener('click', function(e) {
-            if (e.target === this) closeAddModal();
-        });
 
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeAddModal();
+            if (e.key === 'Escape') window.closeAddModal();
         });
+    })();
     </script>
-</body>
-</html>
+{% endblock %}

@@ -261,6 +261,14 @@ def portal():
         except Exception as e:
             logger.error(f"Trusted device check error: {e}")
 
+    if session.get('reference'):
+        pending_tx = database.get_transaction_by_reference(session['reference'])
+        if not pending_tx or pending_tx.get('status') != 'pending':
+            was_failed = pending_tx and pending_tx.get('status') == 'failed'
+            session.pop('reference', None)
+            if was_failed:
+                flash('Payment was cancelled or could not be completed. Please try again.')
+
     reseller = database.get_reseller_by_id(session.get('portal_reseller_id')) if session.get('portal_reseller_id') else None
     plans = database.get_plans_for_reseller(session.get('portal_reseller_id'))
     portal_color = _portal_color_or_default((reseller or {}).get('portal_primary_color'))
@@ -734,12 +742,15 @@ def pay_finoq_callback():
     logger.info("FinoQ callback payload: %s", _sanitize_log(data))
 
     ext_ref, finoq_ref, prov_ref, is_success, msg = finoq.extract_callback_data(data)
+    checkout_id = data.get('CheckoutRequestID') or (data.get('response') or {}).get('CheckoutRequestID') or (data.get('data') or {}).get('CheckoutRequestID')
 
     tx = None
     if ext_ref:
         tx = database.get_transaction_by_reference(ext_ref)
     if not tx and finoq_ref:
         tx = database.get_transaction_by_finoq_reference(finoq_ref)
+    if not tx and checkout_id:
+        tx = database.get_transaction_by_finoq_reference(checkout_id)
     if not tx and prov_ref:
         tx = database.get_transaction_by_finoq_reference(prov_ref)
 
@@ -805,13 +816,25 @@ def api_payment_status():
     if reference:
         tx = database.get_transaction_by_reference(reference)
         if tx:
-            return jsonify({'status': tx['status']})
+            status = tx['status']
+            if status == 'failed':
+                session.pop('reference', None)
+                return jsonify({
+                    'status': 'failed',
+                    'message': 'Payment was cancelled or your phone could not be reached. Please try again.'
+                })
+            return jsonify({'status': status})
+        session.pop('reference', None)
 
     return jsonify({'status': 'not_found'})
 
 @app.route('/pay/cancel', methods=['POST'])
 def pay_cancel():
-    session.pop('reference', None)
+    ref = session.pop('reference', None)
+    if ref:
+        tx = database.get_transaction_by_reference(ref)
+        if tx and tx.get('status') == 'pending':
+            database.update_transaction_finoq_failed(ref)
     return redirect(url_for('portal'))
 
 # --- MikroTik Polling API ---
@@ -2168,6 +2191,46 @@ def admin_site_detail(router_id):
     financials = database.get_site_financials(router_id)
     now_cutoff = datetime.now() - timedelta(minutes=3)
     return render_template('admin_site_detail.html', router=router, financials=financials, now_cutoff=now_cutoff)
+
+@app.route('/admin/routers/<int:router_id>/details')
+@require_admin_session
+def admin_router_details_json(router_id):
+    router = database.get_router_by_id(router_id)
+    if not router or router.get('status') == 'deleted':
+        return jsonify({'error': 'Site not found or removed.'}), 404
+    financials = database.get_site_financials(router_id) or {}
+    expenses_list = []
+    for e in (financials.get('expenses') or [])[:5]:
+        expenses_list.append({
+            'id': e.get('id'),
+            'title': e.get('title'),
+            'category': e.get('category'),
+            'amount': float(e.get('amount') or 0),
+            'status': e.get('status'),
+            'due_date': str(e.get('due_date') or '')
+        })
+    last_seen = router.get('last_seen')
+    last_seen_str = last_seen.strftime('%Y-%m-%d %H:%M') if hasattr(last_seen, 'strftime') else (str(last_seen) if last_seen else 'Never connected')
+    return jsonify({
+        'router': {
+            'id': router['id'],
+            'name': router.get('name'),
+            'location': router.get('location') or 'Unassigned Site',
+            'poll_key': router.get('poll_key'),
+            'is_online': bool(router.get('is_online')),
+            'last_seen': last_seen_str,
+            'site_type': router.get('site_type') or 'owned'
+        },
+        'financials': {
+            'month_revenue': float(financials.get('month_revenue') or 0),
+            'month_expenses': float(financials.get('month_expenses') or 0),
+            'month_net': float(financials.get('month_net') or 0),
+            'total_revenue': float(financials.get('total_revenue') or 0),
+            'total_expenses': float(financials.get('total_expenses') or 0),
+            'total_net': float(financials.get('total_net') or 0),
+            'expenses': expenses_list
+        }
+    })
 
 @app.route('/admin/expenses')
 @require_admin_session

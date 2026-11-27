@@ -57,7 +57,7 @@
             {% for r in routers %}
             <tr>
                 <td>
-                    <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="cell-primary" style="font-weight: 600; text-decoration: none; color: var(--admin-text);" data-spa>
+                    <a href="javascript:void(0)" onclick="openRouterDetailsModal({{ r.id }})" class="cell-primary" style="font-weight: 600; text-decoration: none; color: var(--admin-text);">
                         {{ r.name }} →
                     </a>
                     <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ r.location or 'Unassigned Site' }}</div>
@@ -97,7 +97,7 @@
                 </td>
                 <td>
                     <div class="action-group" style="display: flex; gap: var(--sp-2);">
-                        <a href="{{ url_for('admin_site_detail', router_id=r.id) }}" class="btn btn-secondary btn-sm" style="text-decoration: none;" data-spa>Details</a>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="openRouterDetailsModal({{ r.id }})">Details</button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="showConfigModal('{{ r.name }}', '{{ r.id }}', '{{ r.poll_key }}')">Poller</button>
                         <form action="{{ url_for('admin_routers_delete', router_id=r.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Remove \'{{ r.name }}\' from company fleet?');">
                             <button type="submit" class="btn btn-danger btn-sm">Remove</button>
@@ -132,6 +132,73 @@
     <div style="margin: var(--sp-3) 0;">
         <p style="font-size: 12px; color: var(--admin-text-muted); margin-bottom: 4px;">2. Hotspot Captive Portal Redirection URL Parameter:</p>
         <code>?router_id=&lt;router_id&gt;</code>
+    </div>
+</div>
+
+<!-- Router / Site Details Modal -->
+<div class="modal-overlay" id="routerDetailsModal">
+    <div class="modal-box" style="max-width: 680px;">
+        <div class="modal-header">
+            <div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <h3 class="modal-title" id="rdName" style="margin: 0;">Router Details</h3>
+                    <span class="badge badge-neutral" id="rdStatusBadge">Loading...</span>
+                    <span class="badge badge-success" id="rdTypeBadge">Company Owned</span>
+                </div>
+                <div id="rdMeta" style="font-size: 12px; color: var(--admin-text-muted); margin-top: 4px;"></div>
+            </div>
+            <button type="button" class="modal-close" onclick="closeRouterDetailsModal()">✕</button>
+        </div>
+
+        <div id="rdLoading" style="padding: var(--sp-6); text-align: center; color: var(--admin-text-muted); font-size: 13px;">
+            Loading site metrics...
+        </div>
+
+        <div id="rdBody" style="display: none;">
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); margin-bottom: var(--sp-4);">
+                <div class="metric-card" style="padding: var(--sp-3);">
+                    <div class="metric-label">Month Revenue</div>
+                    <div class="metric-value" id="rdMonthRev" style="font-size: 18px; color: var(--admin-accent);">Ksh 0</div>
+                    <div class="metric-sub" id="rdTotalRev">All-time: Ksh 0</div>
+                </div>
+                <div class="metric-card" style="padding: var(--sp-3);">
+                    <div class="metric-label">Month Expenses</div>
+                    <div class="metric-value" id="rdMonthExp" style="font-size: 18px;">Ksh 0</div>
+                    <div class="metric-sub" id="rdTotalExp">All-time: Ksh 0</div>
+                </div>
+                <div class="metric-card" style="padding: var(--sp-3);">
+                    <div class="metric-label">Month Net</div>
+                    <div class="metric-value" id="rdMonthNet" style="font-size: 18px;">Ksh 0</div>
+                    <div class="metric-sub" id="rdTotalNet">All-time: Ksh 0</div>
+                </div>
+            </div>
+
+            <div style="background: var(--admin-bg); border: 1px solid var(--admin-border); border-radius: var(--radius-md); padding: var(--sp-3); margin-bottom: var(--sp-4); font-size: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap;">
+                    <span style="color: var(--admin-text-muted);">Poll Key: <code id="rdPollKey" style="font-family: var(--admin-mono);"></code></span>
+                    <button type="button" class="btn btn-xs btn-secondary" onclick="copyText('rdPollKey')">Copy Key</button>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--admin-text-muted);">
+                    <span>Portal Param: <code id="rdPortalParam"></code></span>
+                    <span id="rdLastSeen"></span>
+                </div>
+            </div>
+
+            <div style="margin-bottom: var(--sp-4);">
+                <div style="font-size: 12px; font-weight: 600; color: var(--admin-text-secondary); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em;">
+                    Recent Site Expenses
+                </div>
+                <div id="rdExpensesList" style="border: 1px solid var(--admin-border); border-radius: var(--radius-md); overflow: hidden; font-size: 12px;"></div>
+            </div>
+
+            <div class="form-actions" style="justify-content: space-between;">
+                <div style="display: flex; gap: var(--sp-2);">
+                    <button type="button" class="btn btn-secondary" id="rdPollerBtn">Poller Setup</button>
+                    <a href="#" id="rdFullPageLink" class="btn btn-primary" style="text-decoration: none;">Full Site Page →</a>
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="closeRouterDetailsModal()">Close</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -272,10 +339,105 @@
         });
     }
 
+    window.openRouterDetailsModal = function(routerId) {
+        const modal = document.getElementById('routerDetailsModal');
+        const loading = document.getElementById('rdLoading');
+        const body = document.getElementById('rdBody');
+        if (!modal) return;
+        loading.textContent = 'Loading site metrics...';
+        loading.style.display = 'block';
+        body.style.display = 'none';
+        modal.classList.add('open');
+
+        fetch('/admin/routers/' + routerId + '/details')
+            .then(res => res.json())
+            .then(data => {
+                if (data.error) {
+                    loading.textContent = data.error;
+                    return;
+                }
+                const r = data.router;
+                const f = data.financials;
+                const fmt = n => 'Ksh ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+                document.getElementById('rdName').textContent = r.name || 'Router #' + r.id;
+                document.getElementById('rdMeta').textContent = '📍 ' + r.location + ' • Router #' + r.id;
+
+                const statusBadge = document.getElementById('rdStatusBadge');
+                statusBadge.className = 'badge ' + (r.is_online ? 'badge-success' : 'badge-neutral');
+                statusBadge.textContent = r.is_online ? 'Online' : 'Offline';
+
+                document.getElementById('rdMonthRev').textContent = fmt(f.month_revenue);
+                document.getElementById('rdTotalRev').textContent = 'All-time: ' + fmt(f.total_revenue);
+                document.getElementById('rdMonthExp').textContent = fmt(f.month_expenses);
+                document.getElementById('rdTotalExp').textContent = 'All-time: ' + fmt(f.total_expenses);
+
+                const netEl = document.getElementById('rdMonthNet');
+                netEl.textContent = (f.month_net >= 0 ? '+' : '-') + fmt(Math.abs(f.month_net));
+                netEl.style.color = f.month_net >= 0 ? 'var(--admin-accent)' : 'var(--admin-danger)';
+                document.getElementById('rdTotalNet').textContent = 'All-time: ' + (f.total_net >= 0 ? '+' : '-') + fmt(Math.abs(f.total_net));
+
+                document.getElementById('rdPollKey').textContent = r.poll_key || '';
+                document.getElementById('rdPortalParam').textContent = '?router_id=' + r.id;
+                document.getElementById('rdLastSeen').textContent = 'Last seen: ' + r.last_seen;
+
+                const expContainer = document.getElementById('rdExpensesList');
+                if (!f.expenses || f.expenses.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.style.cssText = 'padding: 12px; text-align: center; color: var(--admin-text-muted);';
+                    empty.textContent = 'No site expenses logged yet.';
+                    expContainer.replaceChildren(empty);
+                } else {
+                    const rows = f.expenses.map(exp => {
+                        const row = document.createElement('div');
+                        row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--admin-border);';
+                        const left = document.createElement('div');
+                        const title = document.createElement('strong');
+                        title.textContent = exp.title || exp.category || 'Expense';
+                        const sub = document.createElement('span');
+                        sub.style.cssText = 'color: var(--admin-text-muted); margin-left: 8px;';
+                        sub.textContent = (exp.category || '') + (exp.status ? ' • ' + exp.status : '');
+                        left.append(title, sub);
+                        const right = document.createElement('span');
+                        right.style.fontWeight = '600';
+                        right.textContent = fmt(exp.amount);
+                        row.append(left, right);
+                        return row;
+                    });
+                    expContainer.replaceChildren(...rows);
+                }
+
+                document.getElementById('rdFullPageLink').href = '/admin/routers/' + r.id;
+                document.getElementById('rdPollerBtn').onclick = function() {
+                    window.closeRouterDetailsModal();
+                    window.showConfigModal(r.name, r.id, r.poll_key);
+                };
+
+                loading.style.display = 'none';
+                body.style.display = 'block';
+            })
+            .catch(() => {
+                loading.textContent = 'Failed to load site details.';
+            });
+    };
+
+    window.closeRouterDetailsModal = function() {
+        const m = document.getElementById('routerDetailsModal');
+        if (m) m.classList.remove('open');
+    };
+
+    const rdModal = document.getElementById('routerDetailsModal');
+    if (rdModal) {
+        rdModal.addEventListener('click', function(e) {
+            if (e.target === this) window.closeRouterDetailsModal();
+        });
+    }
+
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             window.closeRegisterModal();
             window.closeConfigModal();
+            window.closeRouterDetailsModal();
         }
     });
 

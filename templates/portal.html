@@ -97,9 +97,27 @@
                   if (data.status === 'success') {
                       clearInterval(pollInterval);
                       window.location.href = "{{ url_for('pay_callback') }}";
-                  } else if (data.status === 'failed') {
+                  } else if (data.status === 'failed' || data.status === 'not_found') {
                       clearInterval(pollInterval);
-                      window.location.href = "{{ url_for('portal') }}";
+                      const modal = document.getElementById('paymentModal');
+                      if (modal) modal.style.display = 'none';
+                      document.querySelectorAll('.pay-form .btn-pay').forEach(function(btn) {
+                          btn.disabled = false;
+                          btn.textContent = 'Pay with M-Pesa';
+                      });
+                      const container = document.querySelector('.container');
+                      if (container && !document.getElementById('autoCancelAlert')) {
+                          const alertBox = document.createElement('div');
+                          alertBox.id = 'autoCancelAlert';
+                          alertBox.style.cssText = 'background: rgba(239, 68, 68, 0.2); color: #fca5a5; padding: 1rem; border-radius: 12px; margin-bottom: 1.5rem; text-align: center; border: 1px solid rgba(239, 68, 68, 0.3);';
+                          alertBox.textContent = data.message || 'Payment was cancelled or could not be completed. Please try again.';
+                          const header = container.querySelector('header');
+                          if (header && header.nextSibling) {
+                              container.insertBefore(alertBox, header.nextSibling);
+                          } else {
+                              container.prepend(alertBox);
+                          }
+                      }
                   }
               })
               .catch(err => console.error('Polling error:', err));
