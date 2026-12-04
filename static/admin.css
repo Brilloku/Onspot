@@ -1,3 +1,4 @@
+/* Hallmark · checked: 2026-12-04 · genre: modern-minimal (inferred) · built: the project · redesign: polish */
 /* ============================================================
    OnSpot Admin Design System
    Professional SaaS/network-management styling
@@ -23,6 +24,7 @@
 
     /* Brand */
     --admin-accent: #1D9E75;
+    --admin-accent-ink: #00110c;
     --admin-accent-hover: #188562;
     --admin-accent-subtle: rgba(29, 158, 117, 0.12);
 
@@ -226,8 +228,8 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--admin-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
 }
 
 .metric-value {
@@ -285,8 +287,8 @@
     text-align: left;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: normal;
     color: var(--admin-text-muted);
     background: rgba(0, 0, 0, 0.15);
     border-bottom: 1px solid var(--admin-border);
@@ -332,8 +334,8 @@
     border-radius: var(--radius-full);
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    text-transform: none;
+    letter-spacing: normal;
     border: none;
 }
 
@@ -419,13 +421,18 @@
 }
 
 .admin-page .btn:focus-visible {
-    outline: 2px solid var(--admin-accent);
-    outline-offset: 2px;
+    outline: 3px solid var(--admin-accent);
+    outline-offset: 3px;
+}
+
+.admin-page :focus-visible {
+    outline: 3px solid var(--admin-accent);
+    outline-offset: 3px;
 }
 
 .btn-primary {
     background: var(--admin-accent);
-    color: #fff;
+    color: var(--admin-accent-ink);
 }
 
 .btn-primary:hover {
@@ -770,8 +777,8 @@ select.form-input {
 .location-stat-label {
     font-size: 11px;
     color: var(--admin-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    text-transform: none;
+    letter-spacing: normal;
 }
 
 .location-stat-value {
@@ -793,7 +800,7 @@ select.form-input {
     font-family: var(--admin-font);
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
 .auto-refresh-btn:hover {
@@ -1005,7 +1012,7 @@ select.form-input {
 .legacy-card {
     background: var(--admin-card);
     border: 1px solid var(--admin-border);
-    border-left: 3px solid var(--admin-text-muted);
+    border-left: 0;
     border-radius: var(--radius-lg);
     padding: var(--sp-4) var(--sp-5);
     display: flex;

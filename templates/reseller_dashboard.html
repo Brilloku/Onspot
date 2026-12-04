@@ -16,7 +16,12 @@
 
     .dashboard-title-group {
         flex: 1;
-        min-width: 260px;
+        min-width: 0;
+    }
+
+    .dashboard-title {
+        min-width: 0;
+        overflow-wrap: break-word;
     }
 
     .dashboard-eyebrow {
@@ -534,10 +539,6 @@
 <!-- Operations Overview Header -->
 <header class="dashboard-header">
     <div class="dashboard-title-group">
-        <div class="dashboard-eyebrow">
-            <span class="dashboard-eyebrow-dot"></span>
-            Operations Overview
-        </div>
         <h1 class="dashboard-title">{{ reseller.business_name or reseller.name }}</h1>
         <p class="dashboard-subtitle">Welcome back, {{ reseller.name|trim(', ') }}. Here is how your hotspot business is performing.</p>
     </div>

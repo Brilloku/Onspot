@@ -3150,9 +3150,11 @@ def queue_access_code_sms(reference):
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         cursor.execute('''
-            SELECT id, access_code, customer_phone, reseller_id
+            SELECT t.id, t.access_code, t.customer_phone, t.reseller_id,
+                   r.portal_name
             FROM transactions
-            WHERE paystack_reference = %s AND status = 'success'
+            LEFT JOIN resellers r ON r.id = transactions.reseller_id
+            WHERE transactions.paystack_reference = %s AND transactions.status = 'success'
             FOR UPDATE
         ''', (reference,))
         tx = cursor.fetchone()
@@ -3182,8 +3184,9 @@ def queue_access_code_sms(reference):
             conn.rollback()
             return 'limit'
 
+        brand = (tx.get('portal_name') or '').strip() or Config.SMS_BRAND
         message = (
-            f"{Config.SMS_BRAND}: your WiFi access code is {tx['access_code']}. "
+            f"{brand}: your WiFi access code is {tx['access_code']}. "
             "Use it on the login page to reconnect on another device while your plan lasts."
         )
         cursor.execute('''

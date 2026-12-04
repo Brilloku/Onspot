@@ -18,7 +18,7 @@
         }
 
         html {
-            transition: margin-left var(--sidebar-transition);
+            overflow-x: clip;
         }
 
         html.sidebar-collapsed {
@@ -35,6 +35,7 @@
 
         body {
             font-family: var(--font-sans);
+            overflow-x: clip;
             background-color: var(--bg);
             color: var(--text-primary);
             min-height: 100vh;
@@ -42,6 +43,15 @@
             flex-direction: column;
             -webkit-font-smoothing: antialiased;
             transition: background-color 150ms ease, color 150ms ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                scroll-behavior: auto !important;
+                transition-duration: 0.01ms !important;
+            }
         }
 
         /* --- Sidebar --- */
@@ -56,7 +66,7 @@
             display: flex;
             flex-direction: column;
             z-index: 200;
-            transition: width var(--sidebar-transition), transform var(--sidebar-transition);
+            transition: transform var(--sidebar-transition);
         }
 
         html.sidebar-collapsed .sidebar {

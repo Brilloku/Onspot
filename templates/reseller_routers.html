@@ -334,22 +334,22 @@
         margin-bottom: 1.15rem;
     }
 
-    .version-card {
+    .version-option {
         background: var(--surface-elevated);
         border: 1.5px solid var(--border);
         border-radius: var(--radius-control);
         padding: 0.85rem 1rem;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
         text-align: left;
     }
 
-    .version-card:hover {
+    .version-option:hover {
         border-color: var(--border-strong);
         background: var(--surface-hover);
     }
 
-    .version-card.active {
+    .version-option.active {
         border-color: var(--brand);
         background: var(--brand-surface);
         box-shadow: 0 0 0 1px var(--brand);
@@ -541,14 +541,14 @@
             Select RouterOS Version
         </label>
         <div class="version-selector-grid">
-            <div class="version-card active" id="v7Card" onclick="selectRouterVersion('7')">
+            <div class="version-option active" id="v7Card" onclick="selectRouterVersion('7')">
                 <div class="version-card__header">
                     <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v7</span>
                     <span class="version-badge recommended">Recommended</span>
                 </div>
                 <div class="version-desc">For MikroTik 7.x — fast stored poller with auto-updater</div>
             </div>
-            <div class="version-card" id="v6Card" onclick="selectRouterVersion('6')">
+            <div class="version-option" id="v6Card" onclick="selectRouterVersion('6')">
                 <div class="version-card__header">
                     <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v6</span>
                     <span class="version-badge legacy">Legacy</span>

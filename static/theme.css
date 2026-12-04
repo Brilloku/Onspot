@@ -1,3 +1,4 @@
+/* Hallmark · checked: 2026-12-04 · genre: modern-minimal (inferred) · built: the project · redesign: polish */
 :root,
 [data-theme="dark"] {
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -16,6 +17,7 @@
     --brand: #19D39A;
     --brand-hover: #20E2A5;
     --brand-dark: #087A5A;
+    --brand-ink: #04130E;
     --brand-surface: rgba(25, 211, 154, 0.10);
     --success: #19D39A;
     --success-surface: rgba(25, 211, 154, 0.10);
@@ -83,6 +85,7 @@
     --brand: #0FAF7A;
     --brand-hover: #0A9869;
     --brand-dark: #087A5A;
+    --brand-ink: #071A16;
     --brand-surface: #E8F8F2;
     --success: #0FAF7A;
     --success-surface: #E5F8F0;
@@ -135,6 +138,7 @@
 }
 
 html {
+    overflow-x: clip;
     font-size: 14px;
     background-color: var(--bg);
     color: var(--text-primary);
@@ -143,6 +147,7 @@ html {
 }
 
 body {
+    overflow-x: clip;
     font-family: var(--font-sans);
     background-color: var(--bg);
     color: var(--text-primary);
@@ -154,8 +159,8 @@ body {
 
 /* Theme Toggle Button */
 .theme-toggle {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: var(--radius-control);
     border: 1px solid var(--border);
     background: var(--surface);
@@ -175,6 +180,10 @@ body {
     background: var(--surface-hover);
 }
 
+[data-theme="light"] .theme-toggle:hover {
+    color: var(--brand-dark);
+}
+
 .theme-toggle .icon-sun { display: none; }
 .theme-toggle .icon-moon { display: block; }
 [data-theme="dark"] .theme-toggle .icon-sun { display: block; }
@@ -184,6 +193,14 @@ body {
 :focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
+    outline: none;
 }
 
 /* Reduced motion preference */

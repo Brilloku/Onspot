@@ -197,6 +197,7 @@
       cursor: pointer;
       text-decoration: none;
       transition: border-color 0.2s, background 0.2s;
+      white-space: nowrap;
     }
 
     .btn-secondary:hover {
@@ -342,8 +343,8 @@
     .plan-badge-tag {
       font-size: 11px;
       font-weight: 600;
-      background: var(--brand-light);
-      color: var(--brand-dark);
+      background: var(--brand-surface);
+      color: var(--text-primary);
       padding: 3px 10px;
       border-radius: 20px;
       display: inline-block;
@@ -359,7 +360,7 @@
     .plan-price {
       font-size: 28px;
       font-weight: 600;
-      color: var(--brand-dark);
+      color: var(--text-primary);
       margin-bottom: 0.25rem;
     }
 
@@ -475,8 +476,8 @@
     .landing-footer {
       padding: 1.5rem;
       text-align: center;
-      font-size: 13px;
-      color: var(--text-muted);
+      font-size: 12px;
+      color: var(--text-secondary);
       border-top: 0.5px solid var(--border);
       max-width: 960px;
       margin: 0 auto;
@@ -575,7 +576,7 @@
   <!-- Navigation -->
   <nav class="landing-nav" id="top">
     <a href="{{ url_for('index') }}" class="logo">
-      <svg width="28" height="28" viewBox="0 0 36 36">
+      <svg aria-hidden="true" width="28" height="28" viewBox="0 0 36 36">
         <circle cx="18" cy="18" r="7" fill="#1D9E75" />
         <circle cx="18" cy="18" r="13" fill="none" stroke="#1D9E75" stroke-width="1.8" opacity="0.55" />
         <circle cx="18" cy="18" r="18" fill="none" stroke="#1D9E75" stroke-width="1.2" opacity="0.28" />
@@ -598,11 +599,10 @@
 
   <!-- Hero -->
   <section class="hero" id="hero">
-    <div class="hero-badge"><span class="badge-dot"></span>Hotspot management, made simpler</div>
     <h1>Run your hotspot.<br><em>Not the hassle.</em></h1>
     <p>Manage routers, packages, customer sessions, and payments from one straightforward dashboard built for hotspot owners and resellers.</p>
     <div class="hero-btns">
-      <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Start with Onspot</a><a class="btn-secondary" href="#how-it-works">See how it works</a>
+      <a class="btn-primary" href="{{ url_for('reseller_signup') }}">Start with Onspot</a><a class="btn-secondary" href="#how-it-works">View setup steps</a>
     </div>
   </section>
 
@@ -624,7 +624,6 @@
 
   <!-- How It Works -->
   <section class="section" id="how-it-works">
-    <div class="section-label">GETTING STARTED</div>
     <h2>From router to running hotspot</h2>
     <p>Keep everyday operations clear, from setting up a location to tracking activity.</p>
     <div class="steps">
@@ -638,7 +637,6 @@
 
   <!-- Features -->
   <section class="section" id="pricing">
-    <div class="section-label">YOUR WORKSPACE</div>
     <h2>The essentials, without the clutter</h2>
     <p>Useful tools for running a hotspot business, organized in one place.</p>
     <div class="plans-grid">
@@ -649,7 +647,7 @@
 
   <!-- FAQ -->
   <section class="section" id="faq">
-    <div class="section-label">FAQ</div><h2>Questions from hotspot owners</h2><p>A few basics about getting started with Onspot.</p>
+    <h2>Questions from hotspot owners</h2><p>A few basics about getting started with Onspot.</p>
     <div class="faq-list">
       <details class="faq-item"><summary>Who is Onspot for?<span class="faq-icon">+</span></summary><p>Onspot is designed for hotspot owners and resellers who need a simpler way to manage routers, packages, sessions, and payments.</p></details>
       <details class="faq-item"><summary>What can I manage?<span class="faq-icon">+</span></summary><p>You can manage router locations and packages, view customer session activity, and review payment and sales records. Availability depends on your account setup.</p></details>

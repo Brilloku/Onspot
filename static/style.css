@@ -1,3 +1,4 @@
+/* Hallmark · checked: 2026-12-04 · genre: editorial (inferred) · built: the project · redesign: polish */
 :root {
     --primary: var(--brand-dark);
     --accent: var(--brand);
@@ -74,8 +75,10 @@ body {
 
 .plan-header {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
+    gap: 0.5rem;
     margin-bottom: 1.5rem;
 }
 
@@ -98,7 +101,7 @@ body {
 input {
     width: 100%;
     background: var(--input-bg);
-    border: 1px solid rgba(255,255,255,0.1);
+    border: 1px solid var(--text-muted);
     border-radius: 12px;
     padding: 1rem;
     color: var(--text-light);
@@ -109,6 +112,8 @@ input {
 
 input:focus {
     border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 input::placeholder {
@@ -119,7 +124,7 @@ input::placeholder {
 .btn-pay {
     width: 100%;
     background: var(--accent);
-    color: white;
+    color: var(--brand-ink);
     border: none;
     border-radius: 16px;
     padding: 1.125rem;
@@ -127,6 +132,7 @@ input::placeholder {
     font-weight: 700;
     cursor: pointer;
     margin-top: 0.5rem;
+    min-height: 44px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
     transition: transform 0.2s, box-shadow 0.2s;
 }
@@ -216,7 +222,7 @@ tr:hover td { background: rgba(29, 158, 117, 0.04); }
     flex-direction: column;
     justify-content: space-between;
     min-height: 110px;
-    border-left: 4px solid var(--accent);
+    border-left: 0;
 }
 
 .stat-val {

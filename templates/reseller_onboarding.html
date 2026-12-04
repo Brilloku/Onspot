@@ -42,7 +42,7 @@
         font-size: 14px;
         position: relative;
         z-index: 2;
-        transition: all 0.3s;
+        transition: background-color 0.3s, border-color 0.3s, color 0.3s, transform 0.3s;
     }
 
     .step-node.active {
@@ -96,22 +96,22 @@
         margin: 1rem 0 1.25rem;
     }
 
-    .version-card {
+    .version-option {
         background: var(--surface-elevated);
         border: 1.5px solid var(--border);
         border-radius: var(--radius-control);
         padding: 0.85rem 1rem;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
         text-align: left;
     }
 
-    .version-card:hover {
+    .version-option:hover {
         border-color: var(--border-strong);
         background: var(--surface-hover);
     }
 
-    .version-card.active {
+    .version-option.active {
         border-color: var(--brand);
         background: var(--brand-surface);
         box-shadow: 0 0 0 1px var(--brand);
@@ -259,7 +259,7 @@
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem;">
                     <label style="cursor: pointer;">
                         <input type="radio" name="install_type" value="self" style="display: none;" checked onclick="updateTotal(500)">
-                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="self_card">
+                        <div class="install-choice" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="self_card">
                             <h4 style="color: #fff; margin-bottom: 0.5rem;">Self Install</h4>
                             <p style="font-size: 12px; color: var(--text-secondary);">You handle the configuration yourself using the provided command.</p>
                             <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 500</div>
@@ -269,7 +269,7 @@
 
                     <label style="cursor: pointer;">
                         <input type="radio" name="install_type" value="pro" style="display: none;" onclick="updateTotal(1000)">
-                        <div class="card" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="pro_card">
+                        <div class="install-choice" style="border: 2px solid var(--border); padding: 1.25rem; height: 100%; transition: border-color 0.2s;" id="pro_card">
                             <h4 style="color: #fff; margin-bottom: 0.5rem;">Done For You</h4>
                             <p style="font-size: 12px; color: var(--text-secondary);">We handle device configuration, M-Pesa integration, login portal, and testing.</p>
                             <div style="margin-top: 1rem; font-weight: 700; color: var(--brand-accent);">KES 1,000</div>
@@ -379,14 +379,14 @@
                 Select RouterOS Version
             </label>
             <div class="version-selector-grid">
-                <div class="version-card active" id="onboardingV7Card" onclick="selectOnboardingVersion('7')">
+                <div class="version-option active" id="onboardingV7Card" onclick="selectOnboardingVersion('7')">
                     <div class="version-card__header">
                         <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v7</span>
                         <span class="version-badge recommended">Recommended</span>
                     </div>
                     <div class="version-desc">For MikroTik 7.x — fast stored poller with auto-updater</div>
                 </div>
-                <div class="version-card" id="onboardingV6Card" onclick="selectOnboardingVersion('6')">
+                <div class="version-option" id="onboardingV6Card" onclick="selectOnboardingVersion('6')">
                     <div class="version-card__header">
                         <span class="version-title"><i class="ti ti-cpu"></i> RouterOS v6</span>
                         <span class="version-badge legacy">Legacy</span>

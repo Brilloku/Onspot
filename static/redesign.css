@@ -1,22 +1,23 @@
+/* Hallmark · checked: 2026-12-04 · genre: modern-minimal (inferred) · built: the project · redesign: polish */
 /* Onspot visual refresh: minimal operator-focused landing page and balanced admin dashboard.
    Deliberately excludes the customer hotspot portal. */
 :root { --onspot-forest:#123d30; --onspot-green:#1b9b70; --onspot-green-soft:rgba(27,155,112,.10); }
 html { scroll-behavior:smooth; }
-:focus-visible { outline:3px solid #35c995; outline-offset:3px; }
+:focus-visible { outline:3px solid var(--brand); outline-offset:3px; }
 .landing-nav { padding:14px clamp(18px,4vw,56px)!important; border-bottom:1px solid var(--border)!important; backdrop-filter:blur(14px); }
 .logo { gap:7px!important; letter-spacing:-.045em; }
 .logo em { font-style:normal; color:var(--brand); }
 .nav-links { gap:clamp(16px,2.5vw,30px)!important; }
-.nav-cta { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 15px; border-radius:9px; background:var(--brand); color:#06271d!important; font-size:13px; font-weight:650; box-shadow:none!important; }
+.nav-cta { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 15px; border-radius:9px; background:var(--brand); color:var(--onspot-forest)!important; font-size:13px; font-weight:650; box-shadow:none!important; }
 .nav-cta:hover { background:var(--brand-hover); transform:translateY(-1px); }
 .hero { max-width:1000px!important; padding:clamp(64px,10vw,112px) 24px clamp(48px,7vw,76px)!important; align-items:flex-start!important; text-align:left!important; }
 .hero-badge { border:1px solid var(--border); background:var(--brand-surface); }
 .hero h1 { max-width:820px; font-size:clamp(42px,7vw,76px)!important; line-height:1.02!important; letter-spacing:-.065em!important; text-wrap:balance; }
-.hero h1 em { color:var(--brand); font-style:normal; }
+.hero h1 em { color:inherit; font-style:normal; }
 .hero p { max-width:630px!important; font-size:clamp(16px,2vw,18px)!important; line-height:1.7!important; }
 .hero-btns { justify-content:flex-start!important; gap:10px!important; }
 .hero-btns .btn-primary,.hero-btns .btn-secondary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:11px 16px!important; border-radius:9px!important; font-size:14px!important; font-weight:650!important; text-decoration:none; box-shadow:none!important; }
-.hero-btns .btn-primary { background:var(--brand); color:#06271d!important; }
+.hero-btns .btn-primary { background:var(--brand); color:var(--onspot-forest)!important; }
 .hero-btns .btn-primary:hover { background:var(--brand-hover); transform:translateY(-1px); }
 .hero-btns .btn-secondary { border:1px solid var(--border)!important; background:transparent; }
 .hero-btns .btn-secondary:hover { border-color:var(--brand)!important; }
@@ -45,6 +46,7 @@ html { scroll-behavior:smooth; }
 .landing-footer { max-width:1000px; padding:24px!important; }
 /* Admin hierarchy */
 .admin-page { background:var(--admin-bg,#101316)!important; color:var(--admin-text,#f1f5f4); }
+.admin-page { overflow-x: clip; }
 .admin-page .admin-container { max-width:1400px; padding:clamp(16px,2.8vw,32px); }
 .admin-header { padding-bottom:18px; border-bottom:1px solid var(--admin-border); margin-bottom:18px!important; }
 .admin-logo img { height:34px; }
@@ -60,7 +62,7 @@ html { scroll-behavior:smooth; }
 .metric-card,.card,.location-card,.legacy-card { border:1px solid var(--admin-border-default)!important; border-radius:12px!important; box-shadow:none!important; }
 .summary-banner { border-radius:12px!important; box-shadow:none!important; margin-bottom:18px!important; }
 .summary-banner-inner { gap:16px!important; padding:16px!important; }
-.summary-group-label { font-size:10px!important; letter-spacing:.08em; text-transform:uppercase; }
+.summary-group-label { font-size:10px!important; letter-spacing:normal; text-transform:none; }
 .metric-grid { gap:12px!important; margin-bottom:28px!important; }
 .metric-card { padding:18px!important; }
 .metric-label { font-size:11px!important; }
@@ -80,7 +82,7 @@ html { scroll-behavior:smooth; }
 .admin-page .card-flush { border:1px solid var(--admin-border-default); border-radius:12px; overflow-x:auto; overflow-y:hidden; }
 .admin-page .data-table { width:100%; }
 .admin-page table { border-collapse:collapse; }
-.admin-page th { font-size:10px!important; letter-spacing:.08em; }
+.admin-page th { font-size:10px!important; letter-spacing:normal; text-transform:none; }
 .admin-page td,.admin-page th { padding:12px 14px!important; }
 .admin-page tbody tr+tr { border-top:1px solid var(--admin-border); }
 .admin-page .badge { border-radius:6px!important; font-size:10px!important; font-weight:600; }
@@ -125,7 +127,7 @@ html { scroll-behavior:smooth; }
     min-height: 100vh;
     background-color: var(--admin-bg, #101316);
     position: relative;
-    overflow-x: hidden;
+    overflow-x: clip;
 }
 
 /* Retractable Sidebar */
@@ -141,8 +143,8 @@ html { scroll-behavior:smooth; }
     display: flex;
     flex-direction: column;
     z-index: 200;
-    transition: width var(--sidebar-transition-timing), transform var(--sidebar-transition-timing);
-    will-change: width, transform;
+    transition: transform var(--sidebar-transition-timing);
+    will-change: transform;
     user-select: none;
 }
 
@@ -225,7 +227,7 @@ html.sidebar-collapsed .sidebar-brand .brand-logo-collapsed {
     flex-direction: column;
     gap: 4px;
     overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: clip;
 }
 
 .sidebar-nav-item {
@@ -527,7 +529,7 @@ html.sidebar-collapsed .admin-main-wrapper {
     width: 0%;
     background: var(--admin-accent, #1D9E75);
     z-index: 9999;
-    transition: width 200ms ease, opacity 200ms ease;
+    transition: opacity 200ms ease;
     opacity: 0;
     pointer-events: none;
     box-shadow: 0 0 8px var(--admin-accent, #1D9E75);
@@ -551,22 +553,19 @@ html.sidebar-collapsed .admin-main-wrapper {
 
 /* SPA Fade Transitions */
 .content-fading-out {
-    opacity: 0;
     transform: translateY(4px);
-    transition: opacity 140ms ease, transform 140ms ease;
+    transition: transform 140ms ease;
 }
 
 .content-fading-in {
-    animation: adminContentFadeIn 180ms ease forwards;
+    animation: adminContentFadeIn 180ms ease;
 }
 
 @keyframes adminContentFadeIn {
     from {
-        opacity: 0;
         transform: translateY(4px);
     }
     to {
-        opacity: 1;
         transform: translateY(0);
     }
 }
