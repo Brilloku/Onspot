@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import requests
+from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl
 from config import Config
 
 logger = logging.getLogger(__name__)
@@ -36,7 +37,7 @@ def initiate_stk_push(phone, amount, reference, channel_id=None, customer_name=N
 
     auth_header = get_finoq_auth_header()
     target_channel = channel_id or Config.FINOQ_CHANNEL_ID
-    cb_url = callback_url or Config.FINOQ_CALLBACK_URL
+    cb_url = with_callback_token(callback_url or Config.FINOQ_CALLBACK_URL)
     base_url = (Config.FINOQ_BASE_URL or 'https://backend.payhero.co.ke').rstrip('/')
     url = f"{base_url}/api/v2/payments"
 
@@ -97,18 +98,56 @@ def get_service_wallet_balance():
         logger.error(f"Failed to check FinoQ wallet balance: {e}")
     return None
 
-def verify_webhook_signature(payload_bytes, signature_header):
-    secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
-    if not secret:
-        logger.warning("FINOQ_WEBHOOK_SECRET is not configured; skipping signature check.")
-        return True
-    if not signature_header:
-        return False
+def _signature_matches(secret, payload_bytes, signature_header):
     computed = hmac.new(secret.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
-    clean_sig = signature_header.strip()
+    clean_sig = (signature_header or '').strip()
     if clean_sig.startswith('sha256='):
         clean_sig = clean_sig[7:]
     return hmac.compare_digest(computed.lower(), clean_sig.lower())
+
+def verify_webhook_signature(payload_bytes, signature_header):
+    secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
+    if not secret or not signature_header:
+        return False
+    return _signature_matches(secret, payload_bytes, signature_header)
+
+def callback_authorized(payload_bytes, signature_header, token):
+    secret = (Config.FINOQ_WEBHOOK_SECRET or '').strip()
+    expected_token = (Config.FINOQ_CALLBACK_TOKEN or '').strip()
+    if not secret and not expected_token:
+        logger.error("FinoQ callback rejected: set FINOQ_WEBHOOK_SECRET or FINOQ_CALLBACK_TOKEN")
+        return False
+    if secret and signature_header and _signature_matches(secret, payload_bytes, signature_header):
+        return True
+    if expected_token and token and hmac.compare_digest(expected_token.encode('utf-8'), str(token).encode('utf-8')):
+        return True
+    return False
+
+def with_callback_token(url):
+    token = (Config.FINOQ_CALLBACK_TOKEN or '').strip()
+    if not token or not url:
+        return url
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != 't']
+    query.append(('t', token))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+def extract_callback_amount(payload):
+    if not isinstance(payload, dict):
+        return None
+    inner = payload.get('response') or payload.get('data') or payload
+    raw = None
+    for source in (inner, payload):
+        for key in ('Amount', 'amount'):
+            if isinstance(source, dict) and source.get(key) is not None:
+                raw = source.get(key)
+                break
+        if raw is not None:
+            break
+    try:
+        return float(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
 
 def extract_callback_data(payload):
     if not isinstance(payload, dict):

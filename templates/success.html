@@ -76,9 +76,76 @@
             </div>
         </div>
 
+        {% if access_code %}
+        <div style="background: var(--card-bg); padding: 1.25rem 1.5rem; border-radius: 20px; margin: -1.25rem 0 2rem 0; border: 1px solid rgba(29, 158, 117, 0.25); width: 100%; max-width: 380px; text-align: center;">
+            <div style="font-size: 0.85rem; opacity: 0.6; color: var(--text-light); margin-bottom: 0.5rem;">Your access code</div>
+            <div id="accessCode" style="font-family: monospace; font-size: 1.9rem; font-weight: 800; letter-spacing: 3px; color: var(--accent); user-select: all;">{{ access_code }}</div>
+            <p style="font-size: 0.8rem; opacity: 0.6; line-height: 1.5; margin: 0.75rem 0 1rem;">Keep this code. If you switch devices or get disconnected, enter it under "Have a voucher or access code?" on the login page to move your remaining time.</p>
+            <div style="display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
+                <button type="button" id="copyCodeBtn" style="background: transparent; border: 1px solid rgba(29, 158, 117, 0.5); color: var(--accent); padding: 0.55rem 1.1rem; border-radius: 99px; cursor: pointer; font-size: 0.85rem; font-family: inherit;">Copy code</button>
+                {% if sms_option %}
+                <button type="button" id="smsCodeBtn" style="background: var(--accent); border: 1px solid var(--accent); color: #fff; padding: 0.55rem 1.1rem; border-radius: 99px; cursor: pointer; font-size: 0.85rem; font-family: inherit;">Text me this code</button>
+                {% endif %}
+            </div>
+            {% if sms_option and sms_option.phone %}
+            <div style="font-size: 0.75rem; opacity: 0.5; margin-top: 0.6rem;">We will text {{ sms_option.phone }}</div>
+            {% endif %}
+            <div id="codeFeedback" role="status" style="font-size: 0.8rem; margin-top: 0.75rem; min-height: 1.1rem; color: var(--text-light);"></div>
+        </div>
+        {% endif %}
+
         <p style="font-size: 0.875rem; opacity: 0.5; max-width: 320px; line-height: 1.5;" id="statusNotice">If you are not automatically redirected, please try opening any website in a new tab.</p>
     </div>
 
+    {% if access_code %}
+    <script>
+        (function() {
+            var feedback = document.getElementById('codeFeedback');
+            function say(text) { if (feedback) feedback.textContent = text; }
+
+            var copyBtn = document.getElementById('copyCodeBtn');
+            if (copyBtn) {
+                copyBtn.addEventListener('click', function() {
+                    var code = document.getElementById('accessCode').textContent.trim();
+                    function fallback() {
+                        var range = document.createRange();
+                        range.selectNodeContents(document.getElementById('accessCode'));
+                        var sel = window.getSelection();
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                        try { document.execCommand('copy'); say('Code copied.'); } catch (e) { say('Press and hold the code to copy it.'); }
+                    }
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(code).then(function() { say('Code copied.'); }, fallback);
+                    } else {
+                        fallback();
+                    }
+                });
+            }
+
+            var smsBtn = document.getElementById('smsCodeBtn');
+            if (smsBtn) {
+                smsBtn.addEventListener('click', function() {
+                    smsBtn.disabled = true;
+                    say('Sending...');
+                    fetch('{{ url_for("portal_send_code") }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-Token': '{{ csrf_token() }}', 'Accept': 'application/json' }
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        say(data.message || 'Done.');
+                        if (data.status !== 'queued') { smsBtn.style.display = 'none'; }
+                    })
+                    .catch(function() {
+                        say('Could not send right now. Please save the code shown above.');
+                        smsBtn.disabled = false;
+                    });
+                });
+            }
+        })();
+    </script>
+    {% endif %}
     <script>
         (function() {
             var attempts = 0;

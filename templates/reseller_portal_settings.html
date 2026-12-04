@@ -30,7 +30,22 @@
                     <input type="color" id="portal_primary_color" name="portal_primary_color"
                            value="{{ portal_color }}" style="height: 48px; padding: 0.35rem;">
                 </div>
-                <button type="submit" class="btn btn-brand">Save appearance</button>
+                <div class="form-group">
+                    <label>Access code delivery</label>
+                    <small style="color: var(--text-muted); display:block; margin-bottom:0.6rem;">After paying, every customer gets an access code on screen. It lets them move their remaining time to another device.</small>
+                    <label style="display:flex; gap:0.6rem; align-items:flex-start; padding:0.75rem; border:1px solid var(--border); border-radius:12px; margin-bottom:0.6rem; cursor:pointer;">
+                        <input type="radio" name="sms_delivery" value="page" style="margin-top:0.25rem;" {% if (reseller.sms_delivery or 'page') != 'request' %}checked{% endif %}>
+                        <span><strong>Show on the page only</strong><br><small style="color: var(--text-muted);">No SMS and no cost.</small></span>
+                    </label>
+                    <label style="display:flex; gap:0.6rem; align-items:flex-start; padding:0.75rem; border:1px solid var(--border); border-radius:12px; cursor:pointer;">
+                        <input type="radio" name="sms_delivery" value="request" style="margin-top:0.25rem;" {% if reseller.sms_delivery == 'request' %}checked{% endif %}>
+                        <span><strong>Let customers request an SMS</strong><br><small style="color: var(--text-muted);">A "Text me this code" button appears on the success page. Each text uses 1 SMS credit. You have {{ sms_balance|default(0) }} left. <a href="{{ url_for('reseller_sms') }}">Manage SMS credit</a></small></span>
+                    </label>
+                    {% if reseller.sms_delivery == 'request' and not sms_balance %}
+                    <small style="color: var(--warning); display:block; margin-top:0.6rem;">Your SMS credit is empty, so the button is hidden until you top up. Customers still see their code on the page.</small>
+                    {% endif %}
+                </div>
+                <button type="submit" class="btn btn-brand">Save settings</button>
             </form>
         </section>
 

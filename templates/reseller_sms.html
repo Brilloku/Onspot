@@ -1,0 +1,134 @@
+{% extends "reseller_base.html" %}
+
+{% block title %}SMS Credit — Onspot{% endblock %}
+
+{% block extra_css %}<style>
+    .sms-header { margin-bottom: 20px; }
+    .sms-header h1 { font-size: 28px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; letter-spacing: -0.02em; }
+    .sms-header p { color: var(--text-secondary); font-size: 13px; }
+
+    .sms-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; margin-bottom: 20px; }
+    .sms-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; box-shadow: var(--shadow); }
+    .sms-card small.label { display: block; color: var(--text-secondary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+    .sms-balance { color: var(--text-primary); font-size: 34px; font-weight: 700; letter-spacing: -.03em; }
+    .sms-note { color: var(--text-muted); font-size: 12px; margin-top: 6px; line-height: 1.5; }
+
+    .pack-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 10px; }
+    .pack-btn { width: 100%; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 8px; cursor: pointer; color: var(--text-primary); font-family: inherit; }
+    .pack-btn:hover { border-color: var(--brand); }
+    .pack-btn b { display: block; font-size: 18px; }
+    .pack-btn span { color: var(--text-secondary); font-size: 12px; }
+
+    .sms-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; box-shadow: var(--shadow); margin-bottom: 20px; }
+    .sms-panel h2 { font-size: 15px; font-weight: 650; color: var(--text-primary); padding: 14px 18px; }
+    .sms-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .sms-table th { text-align: left; padding: 10px 18px; color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    .sms-table td { padding: 11px 18px; border-top: 1px solid var(--border-subtle); color: var(--text-secondary); }
+    .sms-empty { text-align: center; padding: 2rem 1.5rem; color: var(--text-muted); }
+    .sms-warning { background: var(--warning-surface); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; font-size: 13px; }
+
+    @media (max-width: 768px) {
+        .sms-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sms-header">
+    <h1>SMS Credit</h1>
+    <p>Credit pays for access-code texts that your customers request. One text uses one credit.</p>
+</div>
+
+{% if not sms_configured %}
+<div class="sms-warning">SMS delivery is not switched on for the platform yet, so customers will not see the text button.</div>
+{% endif %}
+{% if reseller.sms_delivery != 'request' %}
+<div class="sms-warning">Customers are not offered SMS right now. Turn on "Let customers request an SMS" in <a href="{{ url_for('reseller_portal_settings') }}">Portal Appearance</a> to use this credit.</div>
+{% endif %}
+
+<section class="sms-grid">
+    <div class="sms-card">
+        <small class="label">Credit balance</small>
+        <div class="sms-balance" id="smsBalance">{{ balance }}</div>
+        <div class="sms-note">texts left. Each customer payment can be texted at most {{ max_per_transaction }} times. If a text fails to send, the credit is returned.</div>
+    </div>
+    <div class="sms-card">
+        <small class="label">Top up with M-Pesa</small>
+        <div class="sms-note" style="margin-top:0;">The prompt goes to {{ reseller.phone or 'your phone number' }}. {{ '%.2f'|format(unit_price) }} KES per text.</div>
+        <form method="POST" action="{{ url_for('reseller_sms_topup') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="pack-grid">
+                {% for pack in packs %}
+                <button type="submit" name="amount" value="{{ pack.amount }}" class="pack-btn">
+                    <b>KES {{ pack.amount }}</b>
+                    <span>{{ pack.units }} texts</span>
+                </button>
+                {% endfor %}
+            </div>
+        </form>
+    </div>
+</section>
+
+<section class="sms-panel">
+    <h2>Recent top-ups</h2>
+    {% if topups %}
+    <table class="sms-table">
+        <thead><tr><th>Date</th><th>Amount</th><th>Texts</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for t in topups %}
+            <tr data-reference="{{ t.reference }}" data-status="{{ t.status }}">
+                <td>{{ t.created_at|nairobi if t.created_at else '' }}</td>
+                <td>KES {{ t.amount_kes }}</td>
+                <td>{{ t.units }}</td>
+                <td>{{ t.status|capitalize }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="sms-empty">No top-ups yet.</div>
+    {% endif %}
+</section>
+
+<section class="sms-panel">
+    <h2>Credit history</h2>
+    {% if ledger %}
+    <table class="sms-table">
+        <thead><tr><th>Date</th><th>Change</th><th>Reason</th></tr></thead>
+        <tbody>
+        {% for entry in ledger %}
+            <tr>
+                <td>{{ entry.created_at|nairobi if entry.created_at else '' }}</td>
+                <td>{{ '+' if entry.delta > 0 else '' }}{{ entry.delta }}</td>
+                <td>{{ {'topup': 'Top-up', 'send': 'Text sent', 'refund': 'Refund for failed text'}.get(entry.reason, entry.reason) }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="sms-empty">Nothing here yet.</div>
+    {% endif %}
+</section>
+
+<script>
+    (function () {
+        var pending = document.querySelector('tr[data-status="pending"]');
+        if (!pending) return;
+        var reference = pending.getAttribute('data-reference');
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            if (tries > 40) { clearInterval(timer); return; }
+            fetch('{{ url_for("reseller_sms_topup_status", reference="__REF__") }}'.replace('__REF__', encodeURIComponent(reference)), { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.status === 'paid' || data.status === 'failed') {
+                        clearInterval(timer);
+                        window.location.reload();
+                    }
+                })
+                .catch(function () {});
+        }, 4000);
+    })();
+</script>
+{% endblock %}

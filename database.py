@@ -336,6 +336,61 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_mac_status ON sessions(mac_address, status)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_routers_poll_key ON routers(poll_key) WHERE status IS DISTINCT FROM \'deleted\'')
 
+    cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS access_code TEXT')
+    cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_access_code ON transactions(access_code) WHERE access_code IS NOT NULL')
+    cursor.execute("ALTER TABLE resellers ADD COLUMN IF NOT EXISTS sms_delivery TEXT DEFAULT 'page'")
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS sms_wallets (
+            reseller_id INTEGER PRIMARY KEY REFERENCES resellers(id) ON DELETE CASCADE,
+            balance_units INTEGER NOT NULL DEFAULT 0 CHECK (balance_units >= 0),
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS sms_topups (
+            id SERIAL PRIMARY KEY,
+            reseller_id INTEGER NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+            reference TEXT UNIQUE NOT NULL,
+            amount_kes INTEGER NOT NULL,
+            units INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            paid_at TIMESTAMP
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS sms_ledger (
+            id SERIAL PRIMARY KEY,
+            reseller_id INTEGER NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+            delta INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            ref TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE (reason, ref)
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS sms_outbox (
+            id SERIAL PRIMARY KEY,
+            reseller_id INTEGER NOT NULL REFERENCES resellers(id) ON DELETE CASCADE,
+            transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+            phone TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at TIMESTAMP NOT NULL DEFAULT NOW(),
+            locked_at TIMESTAMP,
+            last_error TEXT,
+            provider_ref TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            sent_at TIMESTAMP
+        )
+    ''')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_sms_outbox_due ON sms_outbox(next_attempt_at) WHERE status IN ('pending', 'sending')")
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sms_outbox_tx ON sms_outbox(transaction_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_sms_ledger_reseller ON sms_ledger(reseller_id, id DESC)')
+
     conn.commit()
     conn.close()
 
@@ -941,7 +996,7 @@ def update_transaction_finoq_failed(reference):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
-        "UPDATE transactions SET status = 'failed' WHERE paystack_reference = %s",
+        "UPDATE transactions SET status = 'failed' WHERE paystack_reference = %s AND status = 'pending'",
         (reference,)
     )
     conn.commit()
@@ -2726,3 +2781,438 @@ def create_trusted_bypass_session(mac, router_id=None, plan_name='Trusted Device
     conn.commit()
     conn.close()
     return session_id
+
+
+# ============================================================
+# ACCESS CODES, RECOVERY AND SMS CREDIT
+# ============================================================
+
+class RecoveryError(Exception):
+    pass
+
+
+def claim_transaction_success(reference, receipt=None):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE transactions
+        SET status = 'success',
+            mpesa_receipt_number = COALESCE(%s, mpesa_receipt_number)
+        WHERE paystack_reference = %s AND status IS DISTINCT FROM 'success'
+    ''', (receipt, reference))
+    claimed = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return claimed
+
+
+def ensure_transaction_access_code(transaction_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        cursor.execute('SELECT access_code FROM transactions WHERE id = %s', (transaction_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        if row[0]:
+            return row[0]
+        for _ in range(8):
+            code = _generate_voucher_code()
+            cursor.execute('SAVEPOINT code_try')
+            try:
+                cursor.execute(
+                    'UPDATE transactions SET access_code = %s WHERE id = %s AND access_code IS NULL',
+                    (code, transaction_id)
+                )
+                updated = cursor.rowcount
+            except psycopg2.errors.UniqueViolation:
+                cursor.execute('ROLLBACK TO SAVEPOINT code_try')
+                continue
+            cursor.execute('RELEASE SAVEPOINT code_try')
+            if updated:
+                conn.commit()
+                return code
+            cursor.execute('SELECT access_code FROM transactions WHERE id = %s', (transaction_id,))
+            existing = cursor.fetchone()
+            conn.commit()
+            return existing[0] if existing else None
+        conn.rollback()
+        return None
+    finally:
+        conn.close()
+
+
+def get_paid_access_info(reference):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT t.id, t.access_code, t.customer_phone, t.reseller_id,
+               COALESCE(r.sms_delivery, 'page') AS sms_delivery,
+               COALESCE(w.balance_units, 0) AS sms_balance,
+               (SELECT COUNT(*) FROM sms_outbox o
+                 WHERE o.transaction_id = t.id AND o.status <> 'skipped') AS sms_count
+        FROM transactions t
+        LEFT JOIN resellers r ON r.id = t.reseller_id
+        LEFT JOIN sms_wallets w ON w.reseller_id = t.reseller_id
+        WHERE t.paystack_reference = %s AND t.status = 'success'
+    ''', (reference,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+
+def recover_session_by_access_code(code, new_mac, new_ip=None, router_id=None):
+    new_mac = str(new_mac or '').strip().upper().replace('-', ':')
+    if not new_mac:
+        raise RecoveryError('no_mac')
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute(
+            "SELECT id, paystack_reference FROM transactions WHERE access_code = %s AND status = 'success' FOR UPDATE",
+            (code,)
+        )
+        tx = cursor.fetchone()
+        if not tx:
+            raise RecoveryError('not_found')
+
+        cursor.execute('''
+            SELECT *,
+                   CASE WHEN status = 'pending' THEN duration_minutes
+                        ELSE GREATEST(1, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())) / 60))::int
+                   END AS remaining_minutes
+            FROM sessions
+            WHERE transaction_id = %s
+              AND (status = 'pending' OR (status = 'active' AND expires_at > NOW()))
+            ORDER BY id DESC
+            LIMIT 1
+            FOR UPDATE
+        ''', (tx['id'],))
+        old = cursor.fetchone()
+        if not old:
+            raise RecoveryError('expired')
+
+        if router_id is not None and old['router_id'] is not None and old['router_id'] != router_id:
+            raise RecoveryError('wrong_site')
+
+        result = {
+            'reference': tx['paystack_reference'],
+            'plan_name': old['plan_name'],
+            'remaining_minutes': old['remaining_minutes'],
+        }
+
+        if (old['mac_address'] or '').upper() == new_mac:
+            conn.rollback()
+            result['status'] = 'same_device'
+            return result
+
+        cursor.execute('''
+            SELECT 1 FROM sessions
+            WHERE mac_address = %s
+              AND router_id IS NOT DISTINCT FROM %s
+              AND (status = 'pending' OR (status = 'active' AND expires_at > NOW()))
+            LIMIT 1
+        ''', (new_mac, old['router_id']))
+        if cursor.fetchone():
+            raise RecoveryError('device_active')
+
+        cursor.execute('''
+            UPDATE sessions
+            SET status = 'expired',
+                expires_at = NOW() - INTERVAL '1 second',
+                router_cleanup_confirmed_at = NULL
+            WHERE id = %s
+        ''', (old['id'],))
+        cursor.execute('''
+            INSERT INTO sessions
+            (transaction_id, mac_address, ip_address, plan_name, duration_minutes, mikrotik_username,
+             status, router_id, reseller_id, download_speed_kbps, upload_speed_kbps)
+            VALUES (%s, %s, %s, %s, %s, %s, 'pending', %s, %s, %s, %s)
+        ''', (
+            tx['id'], new_mac, new_ip or old['ip_address'], old['plan_name'], old['remaining_minutes'], new_mac,
+            old['router_id'], old['reseller_id'], old['download_speed_kbps'], old['upload_speed_kbps']
+        ))
+        conn.commit()
+        result['status'] = 'moved'
+        return result
+    except RecoveryError:
+        conn.rollback()
+        raise
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def update_reseller_sms_delivery(reseller_id, mode):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('UPDATE resellers SET sms_delivery = %s WHERE id = %s', (mode, reseller_id))
+    conn.commit()
+    conn.close()
+
+
+def get_sms_wallet_balance(reseller_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('SELECT balance_units FROM sms_wallets WHERE reseller_id = %s', (reseller_id,))
+    row = cursor.fetchone()
+    conn.close()
+    return row[0] if row else 0
+
+
+def get_sms_ledger(reseller_id, limit=15):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute(
+        'SELECT delta, reason, ref, created_at FROM sms_ledger WHERE reseller_id = %s ORDER BY id DESC LIMIT %s',
+        (reseller_id, limit)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+
+def get_recent_sms_topups(reseller_id, limit=5):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute(
+        'SELECT reference, amount_kes, units, status, created_at FROM sms_topups WHERE reseller_id = %s ORDER BY id DESC LIMIT %s',
+        (reseller_id, limit)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+
+def create_sms_topup(reseller_id, amount_kes, units, reference):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'INSERT INTO sms_topups (reseller_id, reference, amount_kes, units) VALUES (%s, %s, %s, %s)',
+        (reseller_id, reference, amount_kes, units)
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_sms_topup(reference):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('SELECT * FROM sms_topups WHERE reference = %s', (reference,))
+    row = cursor.fetchone()
+    conn.close()
+    return row
+
+
+def fail_sms_topup(reference):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE sms_topups SET status = 'failed' WHERE reference = %s AND status = 'pending'", (reference,))
+    conn.commit()
+    conn.close()
+
+
+def _credit_sms_wallet(cursor, reseller_id, units, reason, ref):
+    cursor.execute('''
+        INSERT INTO sms_ledger (reseller_id, delta, reason, ref)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (reason, ref) DO NOTHING
+        RETURNING id
+    ''', (reseller_id, units, reason, str(ref)))
+    if cursor.fetchone() is None:
+        return False
+    cursor.execute('''
+        INSERT INTO sms_wallets (reseller_id, balance_units)
+        VALUES (%s, %s)
+        ON CONFLICT (reseller_id) DO UPDATE
+        SET balance_units = sms_wallets.balance_units + EXCLUDED.balance_units,
+            updated_at = NOW()
+    ''', (reseller_id, units))
+    return True
+
+
+def _debit_sms_wallet(cursor, reseller_id, outbox_id):
+    cursor.execute('''
+        INSERT INTO sms_ledger (reseller_id, delta, reason, ref)
+        VALUES (%s, -1, 'send', %s)
+        ON CONFLICT (reason, ref) DO NOTHING
+        RETURNING id
+    ''', (reseller_id, str(outbox_id)))
+    if cursor.fetchone() is None:
+        return True
+    cursor.execute('''
+        UPDATE sms_wallets
+        SET balance_units = balance_units - 1, updated_at = NOW()
+        WHERE reseller_id = %s AND balance_units >= 1
+        RETURNING balance_units
+    ''', (reseller_id,))
+    return cursor.fetchone() is not None
+
+
+def complete_sms_topup(reference, amount_paid=None):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('''
+            UPDATE sms_topups
+            SET status = 'paid', paid_at = NOW()
+            WHERE reference = %s
+              AND status IS DISTINCT FROM 'paid'
+              AND (%s IS NULL OR amount_kes <= %s)
+            RETURNING id, reseller_id, units
+        ''', (reference, amount_paid, amount_paid))
+        row = cursor.fetchone()
+        if not row:
+            conn.rollback()
+            return None
+        _credit_sms_wallet(cursor, row['reseller_id'], row['units'], 'topup', row['id'])
+        conn.commit()
+        return {'reseller_id': row['reseller_id'], 'units': row['units']}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def queue_access_code_sms(reference):
+    import sms as _sms
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('''
+            SELECT id, access_code, customer_phone, reseller_id
+            FROM transactions
+            WHERE paystack_reference = %s AND status = 'success'
+            FOR UPDATE
+        ''', (reference,))
+        tx = cursor.fetchone()
+        if not tx or not tx['access_code']:
+            conn.rollback()
+            return 'not_found'
+        if not tx['reseller_id']:
+            conn.rollback()
+            return 'disabled'
+
+        cursor.execute('SELECT sms_delivery FROM resellers WHERE id = %s', (tx['reseller_id'],))
+        reseller = cursor.fetchone()
+        if not reseller or reseller['sms_delivery'] != 'request':
+            conn.rollback()
+            return 'disabled'
+
+        phone = _sms.normalize_phone(tx['customer_phone'])
+        if not phone:
+            conn.rollback()
+            return 'no_phone'
+
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM sms_outbox WHERE transaction_id = %s AND status <> 'skipped'",
+            (tx['id'],)
+        )
+        if cursor.fetchone()['n'] >= Config.SMS_MAX_PER_TRANSACTION:
+            conn.rollback()
+            return 'limit'
+
+        message = (
+            f"{Config.SMS_BRAND}: your WiFi access code is {tx['access_code']}. "
+            "Use it on the login page to reconnect on another device while your plan lasts."
+        )
+        cursor.execute('''
+            INSERT INTO sms_outbox (reseller_id, transaction_id, phone, message)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id
+        ''', (tx['reseller_id'], tx['id'], phone, message))
+        outbox_id = cursor.fetchone()['id']
+
+        if not _debit_sms_wallet(cursor, tx['reseller_id'], outbox_id):
+            conn.rollback()
+            return 'no_credit'
+
+        conn.commit()
+        return 'queued'
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def claim_sms_batch(limit=5):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('''
+            SELECT id FROM sms_outbox
+            WHERE (status = 'pending' AND next_attempt_at <= NOW())
+               OR (status = 'sending' AND locked_at < NOW() - INTERVAL '2 minutes')
+            ORDER BY id
+            LIMIT %s
+            FOR UPDATE SKIP LOCKED
+        ''', (limit,))
+        ids = [r['id'] for r in cursor.fetchall()]
+        if not ids:
+            conn.commit()
+            return []
+        cursor.execute('''
+            UPDATE sms_outbox
+            SET status = 'sending', locked_at = NOW(), attempts = attempts + 1
+            WHERE id = ANY(%s)
+            RETURNING id, reseller_id, transaction_id, phone, message, attempts
+        ''', (ids,))
+        rows = cursor.fetchall()
+        conn.commit()
+        return rows
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def mark_sms_sent(outbox_id, provider_ref=''):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE sms_outbox SET status = 'sent', sent_at = NOW(), provider_ref = %s, last_error = NULL WHERE id = %s",
+        (provider_ref or None, outbox_id)
+    )
+    conn.commit()
+    conn.close()
+
+
+def schedule_sms_retry(outbox_id, error, delay_seconds):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        UPDATE sms_outbox
+        SET status = 'pending', last_error = %s, locked_at = NULL,
+            next_attempt_at = NOW() + %s * INTERVAL '1 second'
+        WHERE id = %s
+    ''', (str(error)[:200], delay_seconds, outbox_id))
+    conn.commit()
+    conn.close()
+
+
+def fail_sms(outbox_id, error):
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('SELECT reseller_id FROM sms_outbox WHERE id = %s FOR UPDATE', (outbox_id,))
+        row = cursor.fetchone()
+        if not row:
+            conn.rollback()
+            return
+        cursor.execute(
+            "UPDATE sms_outbox SET status = 'failed', last_error = %s, locked_at = NULL WHERE id = %s AND status <> 'sent'",
+            (str(error)[:200], outbox_id)
+        )
+        if cursor.rowcount:
+            _credit_sms_wallet(cursor, row['reseller_id'], 1, 'refund', outbox_id)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

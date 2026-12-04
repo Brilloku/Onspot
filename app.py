@@ -12,6 +12,7 @@ from functools import wraps
 from config import Config
 import database
 import finoq
+import sms
 from database import VoucherError
 
 import hmac
@@ -354,11 +355,10 @@ def pay_initiate():
 
     return redirect(url_for('portal'))
 
-def process_successful_payment(reference):
+def process_successful_payment(reference, mpesa_receipt=None):
     tx = database.get_transaction_by_reference(reference)
-    if tx and tx['status'] != 'success':
+    if tx and database.claim_transaction_success(reference, mpesa_receipt):
         logger.info("Processing successful payment for: %s", _sanitize_log(reference))
-        database.update_transaction_status(reference, 'success')
         plan = database.get_plan_by_id(tx['plan_id'])
         
         # Generate MikroTik username
@@ -372,7 +372,12 @@ def process_successful_payment(reference):
             router_id = None
             
         database.create_pending_session(tx['id'], tx['mac_address'], tx['ip_address'], plan['name'], plan['duration_minutes'], mt_user, router_id=router_id, download_speed_kbps=plan.get('download_speed_kbps', 1024), upload_speed_kbps=plan.get('upload_speed_kbps', 512))
-        
+
+        try:
+            database.ensure_transaction_access_code(tx['id'])
+        except Exception as e:
+            logger.error("Access code generation failed for transaction %s: %s", _sanitize_log(tx['id']), e)
+
         # Reseller keeps 100% of customer revenue under the flat subscription model.
         reseller_id = tx.get('reseller_id')
         if reseller_id:
@@ -381,9 +386,9 @@ def process_successful_payment(reference):
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
                     revenue = tx['amount_kes']
-                    net_revenue = revenue * 0.985
+                    net_revenue = float(revenue) * (1 - Config.FINOQ_COLLECTION_FEE_PCT)
                     database.add_reseller_balance(reseller_id, net_revenue)
-                    logger.info("Revenue of %s KES (net %s after Paystack fee) added to reseller %s (ID: %s) balance",
+                    logger.info("Revenue of %s KES (net %s after collection fee) added to reseller %s (ID: %s) balance",
                     _sanitize_log(revenue), _sanitize_log(net_revenue), _sanitize_log(reseller['name']), _sanitize_log(reseller['id']))
             except Exception as e:
                 logger.error(f"Error processing reseller revenue: {e}")
@@ -433,6 +438,8 @@ def pay_callback():
         if plan:
             session['plan_name'] = plan['name']
             session['duration'] = plan['duration_minutes']
+        if session.get('reference') == tx['paystack_reference']:
+            session['paid_reference'] = tx['paystack_reference']
         session.pop('reference', None)
         return redirect(url_for('success'))
 
@@ -472,6 +479,8 @@ def pay_callback():
             if plan:
                 session['plan_name'] = plan['name']
                 session['duration'] = plan['duration_minutes']
+            if session.get('reference') == reference:
+                session['paid_reference'] = reference
             session.pop('reference', None)
             return redirect(url_for('success'))
         else:
@@ -730,18 +739,37 @@ def pay_finoq_initiate():
         flash("Payment failed. Please check your phone number and try again.")
         return redirect(url_for('portal'))
 
+SMS_TOPUP_PREFIX = 'sms_'
+
+def _handle_sms_topup_callback(reference, is_success, amount_paid, msg):
+    if not is_success:
+        database.fail_sms_topup(reference)
+        logger.info("SMS top-up %s failed: %s", _sanitize_log(reference), _sanitize_log(msg))
+        return jsonify({'status': 'ok'}), 200
+    credited = database.complete_sms_topup(reference, amount_paid)
+    if credited:
+        logger.info("SMS top-up %s credited %s units to reseller %s", _sanitize_log(reference), credited['units'], _sanitize_log(credited['reseller_id']))
+    else:
+        logger.warning("SMS top-up %s not credited (unknown, already paid, or amount mismatch)", _sanitize_log(reference))
+    return jsonify({'status': 'ok'}), 200
+
 @app.route('/pay/finoq/callback', methods=['POST'])
 def pay_finoq_callback():
     payload_raw = request.get_data()
     sig = request.headers.get('x-signature') or request.headers.get('x-finoq-signature') or request.headers.get('x-payhero-signature')
-    if not finoq.verify_webhook_signature(payload_raw, sig):
-        logger.warning("FinoQ webhook signature verification failed")
+    if not finoq.callback_authorized(payload_raw, sig, request.args.get('t')):
+        logger.warning("FinoQ callback authorization failed")
         return jsonify({'status': 'error', 'message': 'Invalid signature'}), 400
 
     data = request.get_json(force=True, silent=True) or {}
     logger.info("FinoQ callback payload: %s", _sanitize_log(data))
 
     ext_ref, finoq_ref, prov_ref, is_success, msg = finoq.extract_callback_data(data)
+    amount_paid = finoq.extract_callback_amount(data)
+
+    if ext_ref and str(ext_ref).startswith(SMS_TOPUP_PREFIX):
+        return _handle_sms_topup_callback(str(ext_ref), is_success, amount_paid, msg)
+
     checkout_id = data.get('CheckoutRequestID') or (data.get('response') or {}).get('CheckoutRequestID') or (data.get('data') or {}).get('CheckoutRequestID')
 
     tx = None
@@ -760,8 +788,10 @@ def pay_finoq_callback():
 
     ref = tx['paystack_reference']
     if is_success:
-        database.update_transaction_finoq_success(ref, mpesa_receipt_number=prov_ref)
-        process_successful_payment(ref)
+        if amount_paid is not None and amount_paid + 0.01 < float(tx['amount_kes']):
+            logger.error("FinoQ callback amount %s is below expected %s for transaction %s; session not activated", _sanitize_log(amount_paid), _sanitize_log(tx['amount_kes']), _sanitize_log(tx['id']))
+            return jsonify({'status': 'ok', 'warning': 'amount_mismatch'}), 200
+        process_successful_payment(ref, mpesa_receipt=prov_ref)
         logger.info("FinoQ payment successful for transaction %s, receipt %s", _sanitize_log(tx['id']), _sanitize_log(prov_ref))
     else:
         database.update_transaction_finoq_failed(ref)
@@ -804,7 +834,54 @@ def format_mpesa_phone(phone):
 def success():
     plan_name = session.get('plan_name', 'WiFi Plan')
     duration = session.get('duration', '60')
-    return render_template('success.html', plan_name=plan_name, duration=duration)
+    access_code = None
+    sms_option = None
+    paid_reference = session.get('paid_reference')
+    if paid_reference:
+        try:
+            info = database.get_paid_access_info(paid_reference)
+        except Exception as e:
+            logger.error("Access code lookup failed: %s", _sanitize_log(e))
+            info = None
+        if info and info.get('access_code'):
+            access_code = info['access_code']
+            if (
+                sms.is_configured()
+                and info['sms_delivery'] == 'request'
+                and info['sms_balance'] >= 1
+                and info['sms_count'] < Config.SMS_MAX_PER_TRANSACTION
+            ):
+                sms_option = {'phone': sms.mask_phone(info['customer_phone'])}
+    return render_template('success.html', plan_name=plan_name, duration=duration, access_code=access_code, sms_option=sms_option)
+
+_SEND_CODE_MESSAGES = {
+    'disabled': 'Text delivery is not available here. Please save the code shown on this page.',
+    'no_credit': 'Text delivery is unavailable right now. Please save the code shown on this page.',
+    'limit': 'Your code has already been texted to you.',
+    'no_phone': 'We could not read your phone number. Please save the code shown on this page.',
+    'not_found': 'We could not find your payment. Please save the code shown on this page.',
+}
+
+@app.route('/portal/send-code', methods=['POST'])
+def portal_send_code():
+    if not _csrf_required():
+        return jsonify({'status': 'error', 'message': 'Session expired. Please refresh the page.'}), 400
+    reference = session.get('paid_reference')
+    if not reference:
+        return jsonify({'status': 'error', 'message': _SEND_CODE_MESSAGES['not_found']}), 404
+    if _rate_limited(f'send_code_ip:{request.remote_addr or "0.0.0.0"}', max_calls=5, window_secs=600):
+        return jsonify({'status': 'error', 'message': 'Too many requests. Please try again later.'}), 429
+    if not sms.is_configured():
+        return jsonify({'status': 'unavailable', 'message': _SEND_CODE_MESSAGES['disabled']}), 200
+    try:
+        result = database.queue_access_code_sms(reference)
+    except Exception as e:
+        logger.error("Queueing access code SMS failed: %s", _sanitize_log(e))
+        return jsonify({'status': 'error', 'message': 'Something went wrong. Please save the code shown on this page.'}), 500
+    if result == 'queued':
+        _kick_sms_worker()
+        return jsonify({'status': 'queued', 'message': 'We are texting your code now.'}), 200
+    return jsonify({'status': 'unavailable', 'message': _SEND_CODE_MESSAGES.get(result, _SEND_CODE_MESSAGES['disabled'])}), 200
 
 @app.route('/error')
 def error():
@@ -1086,6 +1163,22 @@ def api_batch_confirm():
 
 # --- Portal Voucher Redemption ---
 
+def _try_access_code_recovery(code, mac, router_id):
+    if not mac or not _valid_mac(mac):
+        return False
+    try:
+        result = database.recover_session_by_access_code(code, mac, session.get('ip'), router_id)
+    except database.RecoveryError as e:
+        logger.info("Access code recovery rejected: %s", _sanitize_log(str(e)))
+        return False
+    except Exception as e:
+        logger.error("Access code recovery error: %s", _sanitize_log(e))
+        return False
+    session['plan_name'] = result['plan_name']
+    session['duration'] = result['remaining_minutes']
+    session['paid_reference'] = result['reference']
+    return True
+
 @app.route('/portal/redeem', methods=['POST'])
 def portal_redeem():
     """Redeem a voucher code. Rate-limited per IP and MAC.
@@ -1118,7 +1211,9 @@ def portal_redeem():
 
     try:
         plan, reseller_id = database.redeem_voucher(code_raw, mac, _rid)
-    except VoucherError:
+    except VoucherError as e:
+        if str(e) == 'not_found' and _try_access_code_recovery(code_raw, mac, _rid):
+            return redirect(url_for('success'))
         flash(GENERIC_ERROR)
         return redirect(url_for('portal'))
     except Exception as e:
@@ -1597,6 +1692,15 @@ def reseller_portal_settings():
         portal_name = request.form.get('portal_name', '').strip()
         portal_welcome = request.form.get('portal_welcome', '').strip()
         portal_color = request.form.get('portal_primary_color', '').strip()
+        sms_delivery = request.form.get('sms_delivery', 'page').strip()
+        if sms_delivery not in ('page', 'request'):
+            flash('Choose a valid access code delivery option.')
+            return render_template(
+                'reseller_portal_settings.html',
+                reseller=reseller,
+                portal_color=_portal_color_or_default(reseller.get('portal_primary_color')),
+                sms_balance=database.get_sms_wallet_balance(reseller['id'])
+            ), 400
         if len(portal_name) > 60 or len(portal_welcome) > 160:
             flash('Portal name must be 60 characters or fewer and welcome text 160 characters or fewer.')
             return render_template(
@@ -1615,14 +1719,84 @@ def reseller_portal_settings():
         database.update_reseller_portal_settings(
             reseller['id'], portal_name or None, portal_welcome or None, portal_color
         )
-        flash('Portal appearance saved.', 'success')
+        database.update_reseller_sms_delivery(reseller['id'], sms_delivery)
+        flash('Portal settings saved.', 'success')
         return redirect(url_for('reseller_portal_settings'))
 
     return render_template(
         'reseller_portal_settings.html',
         reseller=reseller,
-        portal_color=_portal_color_or_default(reseller.get('portal_primary_color'))
+        portal_color=_portal_color_or_default(reseller.get('portal_primary_color')),
+        sms_balance=database.get_sms_wallet_balance(reseller['id'])
     )
+
+
+@app.route('/reseller/sms')
+@reseller_login_required
+def reseller_sms():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        session.pop('reseller_id', None)
+        return redirect(url_for('reseller_login'))
+    packs = [
+        {'amount': amount, 'units': int(amount / Config.SMS_UNIT_PRICE_KES)}
+        for amount in Config.SMS_TOPUP_PACKS_KES
+    ]
+    return render_template(
+        'reseller_sms.html',
+        reseller=reseller,
+        balance=database.get_sms_wallet_balance(reseller['id']),
+        packs=packs,
+        ledger=database.get_sms_ledger(reseller['id']),
+        topups=database.get_recent_sms_topups(reseller['id']),
+        sms_configured=sms.is_configured(),
+        unit_price=Config.SMS_UNIT_PRICE_KES,
+        max_per_transaction=Config.SMS_MAX_PER_TRANSACTION
+    )
+
+
+@app.route('/reseller/sms/topup', methods=['POST'])
+@reseller_login_required
+def reseller_sms_topup():
+    reseller = database.get_reseller_by_id(session['reseller_id'])
+    if not reseller:
+        session.pop('reseller_id', None)
+        return redirect(url_for('reseller_login'))
+    try:
+        amount = int(request.form.get('amount', '0'))
+    except ValueError:
+        amount = 0
+    units = int(amount / Config.SMS_UNIT_PRICE_KES) if amount else 0
+    if amount not in Config.SMS_TOPUP_PACKS_KES or units < 1:
+        flash('Choose a valid top-up pack.')
+        return redirect(url_for('reseller_sms'))
+    if _rate_limited(f"sms_topup:{reseller['id']}", max_calls=3, window_secs=300):
+        flash('Too many top-up attempts. Please wait a few minutes.')
+        return redirect(url_for('reseller_sms'))
+
+    reference = f"{SMS_TOPUP_PREFIX}{uuid.uuid4().hex}"
+    database.create_sms_topup(reseller['id'], amount, units, reference)
+    res = finoq.initiate_stk_push(
+        phone=reseller.get('phone'),
+        amount=amount,
+        reference=reference,
+        customer_name=reseller.get('business_name') or reseller.get('name') or 'Reseller'
+    )
+    if res.get('ok'):
+        flash('M-Pesa prompt sent to your phone. Enter your PIN to add the credit.', 'success')
+    else:
+        database.fail_sms_topup(reference)
+        flash(res.get('error') or 'Could not start the payment. Please try again.')
+    return redirect(url_for('reseller_sms'))
+
+
+@app.route('/reseller/sms/topup-status/<reference>')
+@reseller_login_required
+def reseller_sms_topup_status(reference):
+    topup = database.get_sms_topup(reference)
+    if not topup or topup['reseller_id'] != session['reseller_id']:
+        return jsonify({'status': 'not_found'}), 404
+    return jsonify({'status': topup['status']})
 
 
 def _parse_speed_to_kbps(raw_value):
@@ -2757,6 +2931,30 @@ def _run_with_advisory_lock(lock_name, fn):
             except Exception:
                 pass
 
+_SMS_RETRY_DELAYS = (30, 120, 600)
+
+def _kick_sms_worker():
+    threading.Thread(target=process_sms_outbox_job, daemon=True).start()
+
+def process_sms_outbox_job():
+    _run_with_advisory_lock('scheduler:process_sms_outbox_job', _process_sms_outbox_job_impl)
+
+def _process_sms_outbox_job_impl():
+    for _ in range(10):
+        batch = database.claim_sms_batch(limit=5)
+        if not batch:
+            return
+        for row in batch:
+            result = sms.send_sms(row['phone'], row['message'])
+            if result['ok']:
+                database.mark_sms_sent(row['id'], result.get('provider_ref', ''))
+            elif result['permanent'] or row['attempts'] >= Config.SMS_MAX_ATTEMPTS:
+                database.fail_sms(row['id'], result['error'])
+                logger.error("SMS %s failed permanently: %s", _sanitize_log(row['id']), _sanitize_log(result['error']))
+            else:
+                delay = _SMS_RETRY_DELAYS[min(row['attempts'] - 1, len(_SMS_RETRY_DELAYS) - 1)]
+                database.schedule_sms_retry(row['id'], result['error'], delay)
+
 def expire_sessions():
     """Mark sessions as expired when their expires_at has passed."""
     _run_with_advisory_lock('scheduler:expire_sessions', _expire_sessions_impl)
@@ -2861,6 +3059,7 @@ scheduler.add_job(expire_stale_pending_transactions_job, 'interval', minutes=5)
 scheduler.add_job(process_subscriptions_job, 'interval', hours=12) # Check twice a day
 scheduler.add_job(cleanup_abandoned_pending_routers_job, 'cron', hour=3, minute=0) # Daily at 3am
 scheduler.add_job(process_expenses_job, 'cron', hour=0, minute=30) # Daily at 00:30
+scheduler.add_job(process_sms_outbox_job, 'interval', seconds=60)
 
 # Safety guard to prevent double startup in debug mode
 is_reloader = os.environ.get('WERKZEUG_RUN_MAIN') == 'true'

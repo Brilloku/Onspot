@@ -622,6 +622,12 @@
             <i class="ti ti-ticket"></i>
             <span>Vouchers</span>
         </a>
+        <a href="{{ url_for('reseller_sms') }}"
+           class="nav-item {% if request.endpoint == 'reseller_sms' %}active{% endif %}"
+           {% if request.endpoint == 'reseller_sms' %}aria-current="page"{% endif %}>
+            <i class="ti ti-message"></i>
+            <span>SMS Credit</span>
+        </a>
         <a href="{{ url_for('reseller_sessions') }}"
            class="nav-item {% if request.endpoint == 'reseller_sessions' %}active{% endif %}"
            {% if request.endpoint == 'reseller_sessions' %}aria-current="page"{% endif %}>
