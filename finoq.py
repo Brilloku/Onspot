@@ -98,6 +98,34 @@ def get_service_wallet_balance():
         logger.error(f"Failed to check FinoQ wallet balance: {e}")
     return None
 
+FEE_TIERS = (
+    (10, 0),
+    (49, 1),
+    (499, 6),
+    (999, 10),
+    (1499, 15),
+    (2499, 20),
+    (3499, 25),
+    (4999, 30),
+    (7499, 40),
+    (9999, 45),
+    (14999, 50),
+    (19999, 55),
+    (34999, 80),
+    (49999, 105),
+    (149999, 130),
+    (249999, 160),
+)
+
+def collection_fee(amount):
+    value = float(amount)
+    if Config.FINOQ_FEE_MODE == 'percent':
+        return round(value * Config.FINOQ_COLLECTION_FEE_PCT, 2)
+    for upper_bound, fee in FEE_TIERS:
+        if value <= upper_bound:
+            return float(fee)
+    return float(FEE_TIERS[-1][1])
+
 def _signature_matches(secret, payload_bytes, signature_header):
     computed = hmac.new(secret.encode('utf-8'), payload_bytes, hashlib.sha256).hexdigest()
     clean_sig = (signature_header or '').strip()

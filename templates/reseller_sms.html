@@ -54,7 +54,7 @@
     </div>
     <div class="sms-card">
         <small class="label">Top up with M-Pesa</small>
-        <div class="sms-note" style="margin-top:0;">The prompt goes to {{ reseller.phone or 'your phone number' }}. {{ '%.2f'|format(unit_price) }} KES per text.</div>
+        <div class="sms-note" style="margin-top:0;">The M-Pesa prompt goes to {{ reseller.phone or 'your phone number' }}. Bigger packs cost less per text.</div>
         <form method="POST" action="{{ url_for('reseller_sms_topup') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <div class="pack-grid">
@@ -62,6 +62,7 @@
                 <button type="submit" name="amount" value="{{ pack.amount }}" class="pack-btn">
                     <b>KES {{ pack.amount }}</b>
                     <span>{{ pack.units }} texts</span>
+                    <span style="display:block;">KES {{ '%.2f'|format(pack.per_text) }} each</span>
                 </button>
                 {% endfor %}
             </div>

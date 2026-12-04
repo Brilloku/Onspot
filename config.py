@@ -77,8 +77,8 @@ class Config:
     MOBILESASA_API_TOKEN = os.getenv('MOBILESASA_API_TOKEN', '')
     MOBILESASA_SENDER_ID = os.getenv('MOBILESASA_SENDER_ID', 'MOBILESASA')
     SMS_BRAND = os.getenv('SMS_BRAND', 'Onspot')
-    SMS_UNIT_PRICE_KES = float(os.getenv('SMS_UNIT_PRICE_KES', '1.0'))
-    SMS_TOPUP_PACKS_KES = [50, 100, 200, 500]
+    SMS_TOPUP_PACKS = ((100, 80), (200, 170), (500, 450))
     SMS_MAX_PER_TRANSACTION = 2
     SMS_MAX_ATTEMPTS = 4
+    FINOQ_FEE_MODE = os.getenv('FINOQ_FEE_MODE', 'tiers')
     FINOQ_COLLECTION_FEE_PCT = float(os.getenv('FINOQ_COLLECTION_FEE_PCT', '0.008'))

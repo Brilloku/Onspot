@@ -386,7 +386,12 @@ def process_successful_payment(reference, mpesa_receipt=None):
                 reseller = database.get_reseller_by_id(reseller_id)
                 if reseller:
                     revenue = tx['amount_kes']
-                    net_revenue = float(revenue) * (1 - Config.FINOQ_COLLECTION_FEE_PCT)
+                    if Config.PAYMENT_GATEWAY == 'finoq':
+                        provider_fee = finoq.collection_fee(revenue)
+                    else:
+                        provider_fee = float(revenue) * 0.015
+                    net_revenue = float(revenue) - provider_fee
+                    database.record_transaction_fee(reference, provider_fee)
                     database.add_reseller_balance(reseller_id, net_revenue)
                     logger.info("Revenue of %s KES (net %s after collection fee) added to reseller %s (ID: %s) balance",
                     _sanitize_log(revenue), _sanitize_log(net_revenue), _sanitize_log(reseller['name']), _sanitize_log(reseller['id']))
@@ -1438,6 +1443,12 @@ def reseller_onboarding():
             if not router_id:
                 return redirect(url_for('reseller_onboarding', step='2'))
 
+            raw_phone = (request.form.get('mpesa_phone') or reseller.get('phone') or '').strip()
+            clean_phone = re.sub(r'[\s\-]+', '', raw_phone)
+            if not re.match(r'^(\+?254|0)?[17]\d{8}$', clean_phone):
+                flash('Please enter a valid M-Pesa phone number (e.g. 0712345678).')
+                return redirect(url_for('reseller_onboarding', step='installation'))
+
             # First charge: initial subscription (KES 500)
             sub_amount = database.SUBSCRIPTION_FEE_MONTHLY
             sub_reference = f"sub_{router_id}_{int(time.time())}"
@@ -1451,7 +1462,7 @@ def reseller_onboarding():
                 database.create_subscription_payment(router_id, inst_amount, 'installation', inst_reference)
 
             # Trigger STK Push for the subscription first
-            phone_formatted = format_mpesa_phone(reseller['phone'])
+            phone_formatted = format_mpesa_phone(clean_phone)
             headers = {'Authorization': f'Bearer {Config.PAYSTACK_SECRET_KEY}'}
             payload = {
                 'email': reseller['email'] or f"{reseller['phone']}@onspot.com",
@@ -1470,6 +1481,7 @@ def reseller_onboarding():
                 if data.get('status'):
                     session['onboarding_reference'] = sub_reference
                     session['onboarding_inst_reference'] = inst_reference
+                    session['onboarding_payment_phone'] = phone_formatted
                     return redirect(url_for('reseller_onboarding', step='payment_wait'))
                 else:
                     flash(f"Payment failed: {data.get('message', 'Unknown error')}")
@@ -1739,8 +1751,8 @@ def reseller_sms():
         session.pop('reseller_id', None)
         return redirect(url_for('reseller_login'))
     packs = [
-        {'amount': amount, 'units': int(amount / Config.SMS_UNIT_PRICE_KES)}
-        for amount in Config.SMS_TOPUP_PACKS_KES
+        {'amount': amount, 'units': units, 'per_text': amount / units}
+        for amount, units in Config.SMS_TOPUP_PACKS
     ]
     return render_template(
         'reseller_sms.html',
@@ -1750,7 +1762,6 @@ def reseller_sms():
         ledger=database.get_sms_ledger(reseller['id']),
         topups=database.get_recent_sms_topups(reseller['id']),
         sms_configured=sms.is_configured(),
-        unit_price=Config.SMS_UNIT_PRICE_KES,
         max_per_transaction=Config.SMS_MAX_PER_TRANSACTION
     )
 
@@ -1766,8 +1777,8 @@ def reseller_sms_topup():
         amount = int(request.form.get('amount', '0'))
     except ValueError:
         amount = 0
-    units = int(amount / Config.SMS_UNIT_PRICE_KES) if amount else 0
-    if amount not in Config.SMS_TOPUP_PACKS_KES or units < 1:
+    units = dict(Config.SMS_TOPUP_PACKS).get(amount, 0)
+    if units < 1:
         flash('Choose a valid top-up pack.')
         return redirect(url_for('reseller_sms'))
     if _rate_limited(f"sms_topup:{reseller['id']}", max_calls=3, window_secs=300):
@@ -2202,6 +2213,10 @@ def admin_router_subscription(router_id):
         database.set_router_subscription_status(router_id, 'active')
         database.sync_subscription_registry(router_id)
         flash('Router subscription reactivated.')
+    elif action == 'renew_subscription':
+        database.update_router_subscription_success(router_id, 'subscription')
+        database.sync_subscription_registry(router_id)
+        flash('Subscription renewed for 1 month.')
     elif action == 'retry_charge':
         router = database.get_router_by_id(router_id)
         if router:
@@ -2209,7 +2224,7 @@ def admin_router_subscription(router_id):
                 flash('STK Push for subscription sent to reseller.')
             else:
                 flash('Failed to initiate subscription charge.', 'error')
-    return redirect(url_for('admin_routers'))
+    return redirect(request.referrer or url_for('admin_resellers_subscriptions'))
 
 @app.route('/reseller/routers/<int:router_id>/retry-payment', methods=['POST'])
 @reseller_login_required
@@ -2508,7 +2523,12 @@ def admin_expenses_delete(expense_id):
 def admin_resellers():
     resellers = database.get_all_resellers()
     payout_requests = database.get_reseller_payout_requests()
-    return render_template('admin_resellers.html', resellers=resellers, payout_requests=payout_requests)
+    return render_template(
+        'admin_resellers.html',
+        resellers=resellers,
+        payout_requests=payout_requests,
+        active_page='resellers'
+    )
 
 @app.route('/admin/resellers/new', methods=['POST'])
 @require_admin_session
@@ -2584,6 +2604,73 @@ def admin_mark_payout_processed(payout_id):
     database.mark_reseller_payout_processed(payout_id)
     flash('Payout marked as processed.', 'success')
     return redirect(request.referrer or url_for('admin_resellers'))
+
+
+@app.route('/admin/resellers/sms')
+@require_admin_session
+def admin_resellers_sms():
+    overview = database.get_admin_reseller_sms_overview()
+    packs = [
+        {'amount': amount, 'units': units, 'per_text': amount / units}
+        for amount, units in Config.SMS_TOPUP_PACKS
+    ]
+    return render_template(
+        'admin_resellers_sms.html',
+        wallets=overview['wallets'],
+        topups=overview['topups'],
+        outbox=overview['outbox'],
+        packs=packs,
+        sms_configured=sms.is_configured(),
+        active_page='resellers_sms'
+    )
+
+
+@app.route('/admin/resellers/sms/credit', methods=['POST'])
+@require_admin_session
+def admin_resellers_sms_credit():
+    try:
+        reseller_id = int(request.form.get('reseller_id', '0'))
+        units = int(request.form.get('units', '0'))
+        amount_kes = int(request.form.get('amount_kes', '0') or '0')
+    except ValueError:
+        flash('Invalid reseller, units, or amount.', 'error')
+        return redirect(url_for('admin_resellers_sms'))
+
+    if reseller_id <= 0 or units <= 0 or units > 50000:
+        flash('Units must be between 1 and 50,000.', 'error')
+        return redirect(url_for('admin_resellers_sms'))
+    if amount_kes < 0:
+        amount_kes = 0
+
+    if database.admin_credit_reseller_sms(reseller_id, units, amount_kes=amount_kes):
+        flash(f'Credited {units:,} SMS units to reseller wallet.', 'success')
+    else:
+        flash('Reseller not found.', 'error')
+    return redirect(url_for('admin_resellers_sms'))
+
+
+@app.route('/admin/resellers/subscriptions')
+@require_admin_session
+def admin_resellers_subscriptions():
+    data = database.get_admin_reseller_subscriptions()
+    return render_template(
+        'admin_resellers_subscriptions.html',
+        subscriptions=data['subscriptions'],
+        payments=data['payments'],
+        attempts=data['attempts'],
+        active_page='resellers_subscriptions'
+    )
+
+
+@app.route('/admin/resellers/routers')
+@require_admin_session
+def admin_resellers_routers():
+    routers = database.get_reseller_routers_admin()
+    return render_template(
+        'admin_resellers_routers.html',
+        routers=routers,
+        active_page='resellers_routers'
+    )
 
 # --- Setup / Auto-config Routes ---
 

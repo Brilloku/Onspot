@@ -24,6 +24,8 @@
                 if (state === 'collapsed') {
                     document.documentElement.classList.add('sidebar-collapsed');
                 }
+                var theme = localStorage.getItem('onspot-admin-theme') || 'dark';
+                document.documentElement.setAttribute('data-theme', theme);
             } catch(e) {}
         })();
     </script>
@@ -108,6 +110,51 @@
                     </span>
                     <span class="nav-label">Trusted Devices</span>
                 </a>
+
+                <!-- Resellers Dropdown Group -->
+                {% set is_resellers_section = request.path.startswith('/admin/resellers') or (active_page and active_page.startswith('resellers')) %}
+                <div class="sidebar-nav-group {% if is_resellers_section %}open{% endif %}" id="resellersNavGroup">
+                    <button type="button"
+                            class="sidebar-nav-item sidebar-nav-trigger {% if is_resellers_section %}active-parent{% endif %}"
+                            aria-expanded="{{ 'true' if is_resellers_section else 'false' }}"
+                            data-tooltip="Resellers"
+                            onclick="toggleSidebarDropdown('resellersNavGroup', this)">
+                        <span class="nav-icon-wrap">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                                <circle cx="9" cy="7" r="4"></circle>
+                                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            </svg>
+                        </span>
+                        <span class="nav-label">Resellers</span>
+                        <svg class="nav-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <div class="sidebar-submenu">
+                        <a href="{{ url_for('admin_resellers') }}"
+                           class="sidebar-subitem {% if active_page == 'resellers' or request.path == '/admin/resellers' %}active{% endif %}"
+                           data-spa>
+                            <span>Overview &amp; Payouts</span>
+                        </a>
+                        <a href="{{ url_for('admin_resellers_sms') }}"
+                           class="sidebar-subitem {% if active_page == 'resellers_sms' or request.path.startswith('/admin/resellers/sms') %}active{% endif %}"
+                           data-spa>
+                            <span>SMS Top-Up</span>
+                        </a>
+                        <a href="{{ url_for('admin_resellers_subscriptions') }}"
+                           class="sidebar-subitem {% if active_page == 'resellers_subscriptions' or request.path.startswith('/admin/resellers/subscriptions') %}active{% endif %}"
+                           data-spa>
+                            <span>Subscriptions</span>
+                        </a>
+                        <a href="{{ url_for('admin_resellers_routers') }}"
+                           class="sidebar-subitem {% if active_page == 'resellers_routers' or request.path.startswith('/admin/resellers/routers') %}active{% endif %}"
+                           data-spa>
+                            <span>Reseller Routers</span>
+                        </a>
+                    </div>
+                </div>
             </nav>
 
             <!-- Sidebar Operator Footer -->
@@ -159,6 +206,22 @@
                         <button type="button" class="btn btn-secondary btn-sm" onclick="reloadCurrentPage()">Refresh</button>
                         {% endblock %}
                     </div>
+                    <button type="button" class="admin-theme-toggle" id="adminThemeToggle" onclick="toggleAdminTheme()" aria-label="Toggle light/dark theme" title="Switch light / dark mode">
+                        <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                        <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="5"></circle>
+                            <line x1="12" y1="1" x2="12" y2="3"></line>
+                            <line x1="12" y1="21" x2="12" y2="23"></line>
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                            <line x1="1" y1="12" x2="3" y2="12"></line>
+                            <line x1="21" y1="12" x2="23" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                        </svg>
+                    </button>
                     <a href="{{ url_for('admin_logout') }}" class="btn btn-danger btn-sm topbar-logout-btn">Logout</a>
                 </div>
             </header>
@@ -241,22 +304,67 @@
             }
         }
 
+        window.toggleAdminTheme = function() {
+            const current = document.documentElement.getAttribute('data-theme') || 'dark';
+            const next = current === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', next);
+            try {
+                localStorage.setItem('onspot-admin-theme', next);
+            } catch(e) {}
+        };
+
+        window.toggleSidebarDropdown = function(groupId, triggerBtn) {
+            const group = document.getElementById(groupId);
+            if (!group) return;
+            if (document.documentElement.classList.contains('sidebar-collapsed') && window.innerWidth > 900) {
+                const firstSub = group.querySelector('.sidebar-subitem');
+                if (firstSub && firstSub.getAttribute('href')) {
+                    navigateSPA(firstSub.getAttribute('href'), true);
+                }
+                return;
+            }
+            const willOpen = !group.classList.contains('open');
+            group.classList.toggle('open', willOpen);
+            if (triggerBtn) {
+                triggerBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            }
+        };
+
         function updateActiveNavLink(pathname) {
-            const links = document.querySelectorAll('.sidebar-nav-item');
+            const cleanPath = pathname.replace(/\/+$/, '') || '/';
+            const links = document.querySelectorAll('.sidebar-nav-item:not(.sidebar-nav-trigger)');
             links.forEach(link => {
-                const href = link.getAttribute('href');
+                const href = (link.getAttribute('href') || '').replace(/\/+$/, '');
                 let isMatch = false;
-                if (href === '/admin' && (pathname === '/admin' || pathname === '/admin/')) {
+                if (href === '/admin' && cleanPath === '/admin') {
                     isMatch = true;
-                } else if (href !== '/admin' && pathname.startsWith(href)) {
+                } else if (href && href !== '/admin' && cleanPath.startsWith(href)) {
                     isMatch = true;
                 }
-                if (isMatch) {
-                    link.classList.add('active');
-                } else {
-                    link.classList.remove('active');
-                }
+                link.classList.toggle('active', isMatch);
             });
+
+            const subLinks = document.querySelectorAll('.sidebar-subitem');
+            subLinks.forEach(sub => {
+                const href = (sub.getAttribute('href') || '').replace(/\/+$/, '');
+                const isMatch = href === '/admin/resellers'
+                    ? cleanPath === '/admin/resellers'
+                    : (href && cleanPath.startsWith(href));
+                sub.classList.toggle('active', isMatch);
+            });
+
+            const resellersGroup = document.getElementById('resellersNavGroup');
+            if (resellersGroup) {
+                const isResellerPath = cleanPath.startsWith('/admin/resellers');
+                const trigger = resellersGroup.querySelector('.sidebar-nav-trigger');
+                if (trigger) {
+                    trigger.classList.toggle('active-parent', isResellerPath);
+                    if (isResellerPath) {
+                        resellersGroup.classList.add('open');
+                        trigger.setAttribute('aria-expanded', 'true');
+                    }
+                }
+            }
         }
 
         function runInjectedScripts(container) {

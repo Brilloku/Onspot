@@ -1,0 +1,133 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Reseller Routers — OnSpot Admin{% endblock %}
+{% block page_title %}Resellers — Routers{% endblock %}
+
+{% block content %}
+{% set online_routers = routers | selectattr('is_online') | list %}
+{% set total_active_sessions = routers | map(attribute='active_sessions_count') | sum %}
+{% set total_today_rev = routers | map(attribute='today_revenue') | sum %}
+
+<!-- KPI Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Reseller Routers</div>
+        <div class="metric-value metric-value--accent">{{ routers | length }}</div>
+        <div class="metric-sub">Isolated from owned fleet stats</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Online Now</div>
+        <div class="metric-value">{{ online_routers | length }} / {{ routers | length }}</div>
+        <div class="metric-sub">3-minute heartbeat window</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Active Client Sessions</div>
+        <div class="metric-value">{{ total_active_sessions or 0 }}</div>
+        <div class="metric-sub">Connected on reseller sites</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Today's Reseller Sales</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(total_today_rev or 0) }}</div>
+        <div class="metric-sub">Retained by resellers</div>
+    </div>
+</div>
+
+<!-- Header -->
+<div class="section-header mb-4">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Reseller &amp; Licensee Routers</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Monitor partner hardware health, poll keys, and hotspot activity separately from the owned fleet
+        </div>
+    </div>
+    <a href="{{ url_for('admin_resellers_subscriptions') }}" class="btn btn-secondary" data-spa>Manage Subscriptions →</a>
+</div>
+
+<!-- Routers Table -->
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Router / Location</th>
+                <th>Reseller Owner</th>
+                <th>Heartbeat</th>
+                <th>Active Clients</th>
+                <th>Hotspot Sales</th>
+                <th>License Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in routers %}
+            <tr>
+                <td>
+                    <div class="cell-primary">{{ r.name }}</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📍 {{ r.location or 'No Location' }}</div>
+                    <div style="font-size: 11px; font-family: var(--admin-mono); color: var(--admin-text-secondary); margin-top: 4px;">
+                        Poll Key: <span id="reseller-key-{{ r.id }}">{{ r.poll_key }}</span>
+                        <button type="button" class="btn btn-xs btn-secondary" style="margin-left: 6px; padding: 2px 6px;" onclick="copyResellerKey('reseller-key-{{ r.id }}', this)">Copy</button>
+                    </div>
+                </td>
+                <td>
+                    <div class="cell-primary">{{ r.reseller_name or 'Unassigned' }}</div>
+                    {% if r.reseller_business_name %}
+                    <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ r.reseller_business_name }}</div>
+                    {% endif %}
+                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ r.reseller_phone or '' }}</div>
+                </td>
+                <td>
+                    <span class="badge {% if r.is_online %}badge-success{% else %}badge-neutral{% endif %}">
+                        <span class="status-dot {% if r.is_online %}status-dot--online{% else %}status-dot--offline{% endif %}"></span>
+                        {{ 'Online' if r.is_online else 'Offline' }}
+                    </span>
+                    <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 4px;">
+                        {% if r.last_seen %}
+                            Seen: {{ r.last_seen.strftime('%Y-%m-%d %H:%M') if r.last_seen.strftime else r.last_seen }}
+                        {% else %}
+                            Never connected
+                        {% endif %}
+                    </div>
+                </td>
+                <td>
+                    <span class="badge badge-info" style="font-size: 13px;">{{ r.active_sessions_count or 0 }} Active</span>
+                </td>
+                <td>
+                    <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(r.today_revenue or 0) }} <span style="font-size: 11px; color: var(--admin-text-muted); font-weight: normal;">today</span></div>
+                    <div style="font-size: 11px; color: var(--admin-text-secondary); margin-top: 2px;">Total: Ksh {{ "{:,.0f}".format(r.total_revenue or 0) }}</div>
+                </td>
+                <td>
+                    <span class="badge {% if r.subscription_status == 'active' %}badge-success{% elif r.subscription_status == 'suspended' %}badge-danger{% else %}badge-warning{% endif %}">
+                        {{ (r.subscription_status or 'active') | upper }}
+                    </span>
+                    <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 3px;">
+                        {{ 'Legacy Licensee' if r.site_type == 'legacy_licensed' else 'Reseller Site' }}
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6">
+                    <div class="empty-state">
+                        <div class="empty-state-title">No reseller routers found</div>
+                        <div class="empty-state-sub">Routers registered by resellers will appear here.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+(function() {
+    window.copyResellerKey = function(elemId, btn) {
+        var el = document.getElementById(elemId);
+        if (!el) return;
+        navigator.clipboard.writeText(el.textContent.trim()).then(function() {
+            var orig = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(function() { btn.textContent = orig; }, 1500);
+        });
+    };
+})();
+</script>
+{% endblock %}

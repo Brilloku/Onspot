@@ -1,0 +1,255 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Reseller Subscriptions — OnSpot Admin{% endblock %}
+{% block page_title %}Resellers — Subscriptions{% endblock %}
+
+{% block content %}
+{% set active_subs = subscriptions | selectattr('subscription_status', 'equalto', 'active') | list %}
+{% set past_due_subs = subscriptions | selectattr('subscription_status', 'in', ['past_due', 'pending']) | list %}
+{% set suspended_subs = subscriptions | selectattr('subscription_status', 'equalto', 'suspended') | list %}
+{% set install_paid = subscriptions | selectattr('installation_fee_paid') | list %}
+
+<!-- Subscription KPI Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Active Subscriptions</div>
+        <div class="metric-value metric-value--accent">{{ active_subs | length }}</div>
+        <div class="metric-sub">Out of {{ subscriptions | length }} reseller routers</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Past Due / Pending</div>
+        <div class="metric-value" style="color: {% if past_due_subs|length > 0 %}var(--admin-warning, #f59e0b){% else %}var(--admin-text){% endif %};">
+            {{ past_due_subs | length }}
+        </div>
+        <div class="metric-sub">Awaiting monthly renewal</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Suspended Routers</div>
+        <div class="metric-value" style="color: {% if suspended_subs|length > 0 %}var(--admin-danger){% else %}var(--admin-text){% endif %};">
+            {{ suspended_subs | length }}
+        </div>
+        <div class="metric-sub">Polling blocked until renewed</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Installation Paid</div>
+        <div class="metric-value">{{ install_paid | length }} / {{ subscriptions | length }}</div>
+        <div class="metric-sub">Onboarding fee status</div>
+    </div>
+</div>
+
+<!-- Header -->
+<div class="section-header mb-4">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Reseller Router Subscriptions</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Manage KES 500/month router licenses, installation fees, STK charge retries, and suspensions
+        </div>
+    </div>
+    <a href="{{ url_for('admin_resellers_routers') }}" class="btn btn-secondary" data-spa>View Reseller Routers →</a>
+</div>
+
+<!-- Subscriptions Table -->
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Router / Site</th>
+                <th>Reseller</th>
+                <th>Plan &amp; Fee</th>
+                <th>Next Billing</th>
+                <th>Installation</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in subscriptions %}
+            <tr>
+                <td>
+                    <div class="cell-primary">{{ s.router_name }}</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.location or 'No Location' }}</div>
+                </td>
+                <td>
+                    <div class="cell-primary">{{ s.reseller_name or 'Unassigned' }}</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ s.reseller_phone or '' }}</div>
+                </td>
+                <td>
+                    <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(s.monthly_fee or 500) }}/mo</div>
+                    <div style="font-size: 11px; color: var(--admin-text-muted); text-transform: capitalize;">{{ s.plan_type or 'starter' }}</div>
+                </td>
+                <td>
+                    {% if s.next_billing_date %}
+                    <div style="font-size: 12px; color: var(--admin-text-secondary);">
+                        {{ s.next_billing_date.strftime('%b %d, %Y') if s.next_billing_date.strftime else s.next_billing_date }}
+                    </div>
+                    {% else %}
+                    <span style="font-size: 12px; color: var(--admin-text-muted);">Not set</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if s.installation_fee_paid %}
+                    <span class="badge badge-success">Paid</span>
+                    {% else %}
+                    <span class="badge badge-warning">Unpaid</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="badge {% if s.subscription_status == 'active' %}badge-success{% elif s.subscription_status == 'suspended' %}badge-danger{% else %}badge-warning{% endif %}">
+                        {{ (s.subscription_status or 'active') | upper }}
+                    </span>
+                </td>
+                <td>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <form action="{{ url_for('admin_router_subscription', router_id=s.router_id) }}" method="POST" style="margin: 0;"
+                              data-confirm="Renew subscription for {{ s.router_name }} by 1 month?"
+                              onsubmit="return confirm(this.dataset.confirm);">
+                            <input type="hidden" name="action" value="renew_subscription">
+                            <button type="submit" class="btn btn-primary btn-sm">Renew +1 Mo</button>
+                        </form>
+
+                        <form action="{{ url_for('admin_router_subscription', router_id=s.router_id) }}" method="POST" style="margin: 0;">
+                            <input type="hidden" name="action" value="retry_charge">
+                            <button type="submit" class="btn btn-secondary btn-sm">Retry Charge</button>
+                        </form>
+
+                        {% if s.subscription_status == 'suspended' %}
+                        <form action="{{ url_for('admin_router_subscription', router_id=s.router_id) }}" method="POST" style="margin: 0;">
+                            <input type="hidden" name="action" value="reactivate">
+                            <button type="submit" class="btn btn-secondary btn-sm">Reactivate</button>
+                        </form>
+                        {% else %}
+                        <form action="{{ url_for('admin_router_subscription', router_id=s.router_id) }}" method="POST" style="margin: 0;"
+                              data-confirm="Suspend {{ s.router_name }}? Polling will be blocked immediately."
+                              onsubmit="return confirm(this.dataset.confirm);">
+                            <input type="hidden" name="action" value="suspend">
+                            <button type="submit" class="btn btn-danger btn-sm">Suspend</button>
+                        </form>
+                        {% endif %}
+
+                        <form action="{{ url_for('admin_router_subscription', router_id=s.router_id) }}" method="POST" style="margin: 0;">
+                            <input type="hidden" name="action" value="{{ 'unmark_installation_paid' if s.installation_fee_paid else 'mark_installation_paid' }}">
+                            <button type="submit" class="btn btn-secondary btn-sm">
+                                {{ 'Unmark Install' if s.installation_fee_paid else 'Mark Install Paid' }}
+                            </button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7">
+                    <div class="empty-state">
+                        <div class="empty-state-title">No reseller subscriptions found</div>
+                        <div class="empty-state-sub">Reseller routers and legacy licensee accounts will appear here.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Payments & Billing Attempts -->
+<div class="grid-2 mb-8">
+    <div>
+        <div class="section-header mb-4">
+            <h2 class="section-title" style="font-size: 16px; margin: 0;">Subscription Payments</h2>
+        </div>
+        <div class="card-flush" style="max-height: 420px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Router / Reseller</th>
+                        <th>Type &amp; Amount</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ p.router_name or 'Router #' ~ p.router_id }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">{{ p.reseller_name or '' }}</div>
+                        </td>
+                        <td>
+                            <div class="cell-accent" style="font-weight: 600;">Ksh {{ "{:,.0f}".format(p.amount) }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted); text-transform: capitalize;">{{ p.payment_type }}</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if p.status == 'success' %}badge-success{% elif p.status == 'pending' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ (p.status or 'pending') | upper }}
+                            </span>
+                        </td>
+                        <td style="font-size: 12px; color: var(--admin-text-muted);">
+                            {{ p.created_at.strftime('%b %d, %H:%M') if p.created_at and p.created_at.strftime else p.created_at }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No subscription payments yet</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div>
+        <div class="section-header mb-4">
+            <h2 class="section-title" style="font-size: 16px; margin: 0;">Recent Billing Attempts</h2>
+        </div>
+        <div class="card-flush" style="max-height: 420px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Router</th>
+                        <th>Method &amp; Amount</th>
+                        <th>Status</th>
+                        <th>Attempted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in attempts %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ a.router_name or 'Router #' ~ a.router_id }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">{{ a.reseller_name or '' }}</div>
+                        </td>
+                        <td>
+                            <div style="font-size: 12px; font-weight: 600;">Ksh {{ "{:,.0f}".format(a.amount) }}</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">{{ a.method }}</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if a.status == 'success' %}badge-success{% elif a.status == 'pending' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ (a.status or 'pending') | upper }}
+                            </span>
+                            {% if a.response_message %}
+                            <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 2px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ a.response_message }}">
+                                {{ a.response_message }}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td style="font-size: 12px; color: var(--admin-text-muted);">
+                            {{ a.attempt_at.strftime('%b %d, %H:%M') if a.attempt_at and a.attempt_at.strftime else a.attempt_at }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No billing attempts logged</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

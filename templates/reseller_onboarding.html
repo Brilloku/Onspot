@@ -278,6 +278,29 @@
                     </label>
                 </div>
 
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+                        <label for="mpesa_phone" style="margin: 0;">M-Pesa Payment Number</label>
+                        <button type="button" id="resetPhoneBtn" onclick="resetPaymentPhone()" style="display: none; background: none; border: none; color: var(--brand-accent); font-size: 12px; cursor: pointer; padding: 0;">
+                            Use default ({{ reseller.phone }})
+                        </button>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <input type="tel" id="mpesa_phone" name="mpesa_phone" class="form-control"
+                               value="{{ reseller.phone }}"
+                               data-default="{{ reseller.phone }}"
+                               placeholder="e.g. 0712345678"
+                               oninput="toggleResetPhoneBtn()"
+                               required>
+                        <button type="button" class="btn btn-outline" onclick="focusPaymentPhone()" style="white-space: nowrap; padding: 0.6rem 0.9rem; font-size: 12.5px;">
+                            Change
+                        </button>
+                    </div>
+                    <small style="display: block; margin-top: 0.4rem; font-size: 12px; color: var(--text-muted);">
+                        Defaulting to your registration number (<strong>{{ reseller.phone }}</strong>). Click <strong>Change</strong> to pay from a different M-Pesa number.
+                    </small>
+                </div>
+
                 <div style="background: rgba(29, 158, 117, 0.05); padding: 1rem; border-radius: var(--radius-md); margin-bottom: 2rem; display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-size: 14px; font-weight: 600; color: #fff;">Total to Pay:</span>
                     <span id="total_display" style="font-size: 18px; font-weight: 700; color: var(--brand-accent);">KES 500</span>
@@ -299,6 +322,26 @@
                     document.getElementById('self_card').style.borderColor = (amount == 500 ? 'var(--brand)' : 'var(--border)');
                     document.getElementById('pro_card').style.borderColor = (amount == 1000 ? 'var(--brand)' : 'var(--border)');
                 }
+                function focusPaymentPhone() {
+                    var input = document.getElementById('mpesa_phone');
+                    if (input) {
+                        input.focus();
+                        input.select();
+                    }
+                }
+                function toggleResetPhoneBtn() {
+                    var input = document.getElementById('mpesa_phone');
+                    var btn = document.getElementById('resetPhoneBtn');
+                    if (!input || !btn) return;
+                    btn.style.display = (input.value.trim() !== input.dataset.default.trim()) ? 'inline-block' : 'none';
+                }
+                function resetPaymentPhone() {
+                    var input = document.getElementById('mpesa_phone');
+                    if (input) {
+                        input.value = input.dataset.default;
+                        toggleResetPhoneBtn();
+                    }
+                }
                 updateTotal(500);
             </script>
 
@@ -310,7 +353,7 @@
                 </div>
                 <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 1rem; color: #fff;">Waiting for Payment...</h2>
                 <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin-bottom: 2rem;">
-                    Please check your phone for the M-Pesa prompt and enter your PIN to complete the setup.
+                    Please check your phone{% if session.get('onboarding_payment_phone') %} (<strong>{{ session.get('onboarding_payment_phone') }}</strong>){% endif %} for the M-Pesa prompt and enter your PIN to complete the setup.
                 </p>
                 <div style="display: flex; justify-content: center; gap: 8px; margin-bottom: 2rem;">
                     <div style="width: 8px; height: 8px; background: var(--brand); border-radius: 50%; animation: bounce 1.4s infinite ease-in-out both; animation-delay: -0.32s;"></div>

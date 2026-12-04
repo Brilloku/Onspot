@@ -337,6 +337,7 @@ def init_db():
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_routers_poll_key ON routers(poll_key) WHERE status IS DISTINCT FROM \'deleted\'')
 
     cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS access_code TEXT')
+    cursor.execute('ALTER TABLE transactions ADD COLUMN IF NOT EXISTS provider_fee_kes NUMERIC(10, 2)')
     cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_access_code ON transactions(access_code) WHERE access_code IS NOT NULL')
     cursor.execute("ALTER TABLE resellers ADD COLUMN IF NOT EXISTS sms_delivery TEXT DEFAULT 'page'")
 
@@ -2507,6 +2508,17 @@ def create_voucher_batch(reseller_id, plan_id, quantity, expires_in_days=30):
         conn.close()
 
 
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
 def get_voucher_batches(reseller_id):
     """Return all batches for a reseller with per-status counts."""
     conn = get_db()
@@ -2635,6 +2647,17 @@ def redeem_voucher(code, mac, router_id):
         conn.close()
 
 
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
 def expire_old_vouchers():
     """Flip status of unused-but-expired vouchers to 'expired'. Called by scheduler."""
     conn = get_db()
@@ -2730,6 +2753,17 @@ def add_trusted_device(mac, owner_type, owner_id, label, created_by):
         raise ValueError(f'Could not add device: {e}') from e
     finally:
         conn.close()
+
+
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
 
 
 def delete_trusted_device(device_id, owner_type, owner_id=None):
@@ -2842,6 +2876,17 @@ def ensure_transaction_access_code(transaction_id):
         conn.close()
 
 
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
 def get_paid_access_info(reference):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -2943,6 +2988,17 @@ def recover_session_by_access_code(code, new_mac, new_ip=None, router_id=None):
         raise
     finally:
         conn.close()
+
+
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
 
 
 def update_reseller_sms_delivery(reseller_id, mode):
@@ -3077,6 +3133,17 @@ def complete_sms_topup(reference, amount_paid=None):
         conn.close()
 
 
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
 def queue_access_code_sms(reference):
     import sms as _sms
     conn = get_db()
@@ -3139,6 +3206,17 @@ def queue_access_code_sms(reference):
         conn.close()
 
 
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
 def claim_sms_batch(limit=5):
     conn = get_db()
     cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -3169,6 +3247,17 @@ def claim_sms_batch(limit=5):
         raise
     finally:
         conn.close()
+
+
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
 
 
 def mark_sms_sent(outbox_id, provider_ref=''):
@@ -3216,3 +3305,163 @@ def fail_sms(outbox_id, error):
         raise
     finally:
         conn.close()
+
+
+def record_transaction_fee(reference, fee):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        'UPDATE transactions SET provider_fee_kes = %s WHERE paystack_reference = %s',
+        (fee, reference)
+    )
+    conn.commit()
+    conn.close()
+
+
+
+def get_admin_reseller_sms_overview():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT
+            r.id,
+            r.name,
+            r.business_name,
+            r.phone,
+            COALESCE(r.sms_delivery, 'page') AS sms_delivery,
+            COALESCE(w.balance_units, 0) AS balance_units,
+            w.updated_at AS wallet_updated_at,
+            COALESCE((SELECT COUNT(*) FROM sms_outbox o WHERE o.reseller_id = r.id AND o.status = 'sent'), 0) AS sent_count,
+            COALESCE((SELECT COUNT(*) FROM sms_outbox o WHERE o.reseller_id = r.id AND o.status = 'failed'), 0) AS failed_count,
+            COALESCE((SELECT COUNT(*) FROM sms_outbox o WHERE o.reseller_id = r.id AND o.status IN ('pending', 'sending')), 0) AS pending_count,
+            COALESCE((SELECT SUM(t.amount_kes) FROM sms_topups t WHERE t.reseller_id = r.id AND t.status = 'paid'), 0) AS total_topup_kes,
+            COALESCE((SELECT SUM(t.units) FROM sms_topups t WHERE t.reseller_id = r.id AND t.status = 'paid'), 0) AS total_topup_units
+        FROM resellers r
+        LEFT JOIN sms_wallets w ON w.reseller_id = r.id
+        ORDER BY COALESCE(w.balance_units, 0) DESC, r.name ASC
+    ''')
+    wallets = cursor.fetchall()
+
+    cursor.execute('''
+        SELECT t.*, r.name AS reseller_name, r.phone AS reseller_phone
+        FROM sms_topups t
+        LEFT JOIN resellers r ON r.id = t.reseller_id
+        ORDER BY t.id DESC
+        LIMIT 30
+    ''')
+    topups = cursor.fetchall()
+
+    cursor.execute('''
+        SELECT o.*, r.name AS reseller_name
+        FROM sms_outbox o
+        LEFT JOIN resellers r ON r.id = o.reseller_id
+        ORDER BY o.id DESC
+        LIMIT 25
+    ''')
+    outbox = cursor.fetchall()
+    conn.close()
+    return {'wallets': wallets, 'topups': topups, 'outbox': outbox}
+
+
+def admin_credit_reseller_sms(reseller_id, units, amount_kes=0, reference=None):
+    import uuid
+    if units <= 0:
+        raise ValueError('Units must be positive')
+    ref = reference or f"adm_sms_{uuid.uuid4().hex[:16]}"
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        cursor.execute('SELECT id FROM resellers WHERE id = %s', (reseller_id,))
+        if not cursor.fetchone():
+            conn.rollback()
+            return False
+        cursor.execute('''
+            INSERT INTO sms_topups (reseller_id, reference, amount_kes, units, status, paid_at)
+            VALUES (%s, %s, %s, %s, 'paid', NOW())
+            RETURNING id
+        ''', (reseller_id, ref, int(amount_kes), int(units)))
+        topup_row = cursor.fetchone()
+        _credit_sms_wallet(cursor, reseller_id, int(units), 'admin_topup', topup_row['id'])
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def get_admin_reseller_subscriptions():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT
+            r.id AS router_id,
+            r.name AS router_name,
+            r.location,
+            r.status AS router_status,
+            r.last_seen,
+            r.site_type,
+            r.reseller_id,
+            res.name AS reseller_name,
+            res.business_name,
+            res.phone AS reseller_phone,
+            COALESCE(s.plan_type, r.plan_type, 'starter') AS plan_type,
+            COALESCE(s.monthly_fee, r.monthly_fee, 500) AS monthly_fee,
+            COALESCE(s.billing_cycle_start, r.billing_cycle_start) AS billing_cycle_start,
+            COALESCE(s.next_billing_date, r.next_billing_date) AS next_billing_date,
+            COALESCE(s.status, r.subscription_status, 'active') AS subscription_status,
+            COALESCE(s.installation_fee_paid, r.installation_fee_paid, FALSE) AS installation_fee_paid,
+            COALESCE(s.grace_period_days, 3) AS grace_period_days
+        FROM routers r
+        LEFT JOIN resellers res ON res.id = r.reseller_id
+        LEFT JOIN subscriptions s ON s.router_id = r.id
+        WHERE r.reseller_id IS NOT NULL OR COALESCE(r.site_type, 'owned') <> 'owned'
+        ORDER BY COALESCE(s.next_billing_date, r.next_billing_date) ASC NULLS LAST, r.id DESC
+    ''')
+    subscriptions = cursor.fetchall()
+
+    cursor.execute('''
+        SELECT sp.*, r.name AS router_name, res.name AS reseller_name
+        FROM subscription_payments sp
+        LEFT JOIN routers r ON r.id = sp.router_id
+        LEFT JOIN resellers res ON res.id = r.reseller_id
+        ORDER BY sp.id DESC
+        LIMIT 30
+    ''')
+    payments = cursor.fetchall()
+
+    cursor.execute('''
+        SELECT ba.*, r.name AS router_name, res.name AS reseller_name
+        FROM billing_attempts ba
+        LEFT JOIN routers r ON r.id = ba.router_id
+        LEFT JOIN resellers res ON res.id = r.reseller_id
+        ORDER BY ba.id DESC
+        LIMIT 20
+    ''')
+    attempts = cursor.fetchall()
+    conn.close()
+    return {'subscriptions': subscriptions, 'payments': payments, 'attempts': attempts}
+
+
+def get_reseller_routers_admin():
+    conn = get_db()
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute('''
+        SELECT
+            r.*,
+            res.name AS reseller_name,
+            res.business_name AS reseller_business_name,
+            res.phone AS reseller_phone,
+            (r.last_seen IS NOT NULL AND r.last_seen > NOW() - INTERVAL '3 minutes') AS is_online,
+            COALESCE((SELECT COUNT(*) FROM sessions s WHERE s.router_id = r.id AND s.status = 'active'), 0) AS active_sessions_count,
+            COALESCE((SELECT SUM(t.amount_kes) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success' AND t.created_at >= CURRENT_DATE), 0) AS today_revenue,
+            COALESCE((SELECT SUM(t.amount_kes) FROM transactions t WHERE t.router_id = r.id AND t.status = 'success'), 0) AS total_revenue
+        FROM routers r
+        LEFT JOIN resellers res ON res.id = r.reseller_id
+        WHERE r.reseller_id IS NOT NULL OR COALESCE(r.site_type, 'owned') <> 'owned'
+        ORDER BY is_online DESC, r.last_seen DESC NULLS LAST, r.id DESC
+    ''')
+    routers = cursor.fetchall()
+    conn.close()
+    return routers

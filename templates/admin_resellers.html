@@ -1,308 +1,322 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manage Resellers — OnSpot Pro</title>
-    <meta name="description" content="Manage reseller accounts, balances, and payouts on OnSpot.">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='favicon/apple-touch-icon.png') }}">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon/favicon-32x32.png') }}">
-    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='favicon/favicon-16x16.png') }}">
-    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon/favicon.ico') }}">
-    <link rel="manifest" href="{{ url_for('static', filename='favicon/site.webmanifest') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
-</head>
-<body class="admin-page">
-    <div class="admin-container">
+{% extends "admin_base.html" %}
 
-        <!-- Header -->
-        <div class="admin-header">
-            <div class="admin-logo">
-                <img src="{{ url_for('static', filename='Onspot.png') }}" alt="OnSpot Logo">
-            </div>
-            <div class="admin-header-actions">
-                <span class="admin-system-status">
-                    <span class="status-dot status-dot--online status-dot--pulse"></span>
-                    System Online
-                </span>
-                <a href="{{ url_for('admin_resellers') }}" class="btn btn-secondary">Refresh</a>
-                <a href="{{ url_for('admin_logout') }}" class="btn btn-danger">Logout</a>
-            </div>
+{% block title %}Resellers &amp; Payouts — OnSpot Admin{% endblock %}
+{% block page_title %}Resellers — Overview &amp; Payouts{% endblock %}
+
+{% block content %}
+{% set pending_payouts = payout_requests | selectattr('status', 'equalto', 'pending') | list %}
+{% set total_balance = resellers | map(attribute='balance_kes') | sum %}
+{% set total_earned = resellers | map(attribute='total_commission_earned') | sum %}
+
+<!-- Reseller KPI Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Reseller Accounts</div>
+        <div class="metric-value metric-value--accent">{{ resellers | length }}</div>
+        <div class="metric-sub">Registered partners &amp; licensees</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Available Balances</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(total_balance or 0) }}</div>
+        <div class="metric-sub">Unclaimed reseller funds</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Pending Payouts</div>
+        <div class="metric-value" style="color: {% if pending_payouts|length > 0 %}var(--admin-warning, #f59e0b){% else %}var(--admin-text){% endif %};">
+            {{ pending_payouts | length }}
         </div>
-
-        <!-- Navigation -->
-        <nav class="admin-nav">
-            <a href="{{ url_for('admin') }}" class="admin-nav-link">Dashboard</a>
-            <a href="{{ url_for('admin_routers') }}" class="admin-nav-link">Routers</a>
-            <a href="{{ url_for('admin_packages') }}" class="admin-nav-link">Packages</a>
-            <a href="{{ url_for('admin_resellers') }}" class="admin-nav-link active">Resellers</a>
-            <a href="{{ url_for('admin_trusted_devices') }}" class="admin-nav-link">Trusted Devices</a>
-        </nav>
-
-        <!-- Flash Messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="flash-msg {% if category == 'error' %}flash-error{% elif category == 'warning' %}flash-warning{% else %}flash-success{% endif %}">
-                {{ message }}
-              </div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
-
-        <!-- Page Header -->
-        <div class="section-header mb-6">
-            <h1 class="section-title" style="font-size: 20px;">Active Resellers</h1>
-            <button type="button" class="btn btn-primary" onclick="openAddResellerModal()">+ Add Reseller</button>
+        <div class="metric-sub">
+            {% if pending_payouts|length > 0 %}
+            Ksh {{ "{:,.0f}".format(pending_payouts | map(attribute='amount') | sum) }} awaiting settlement
+            {% else %}
+            All payout requests settled
+            {% endif %}
         </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Cumulative Earned</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(total_earned or 0) }}</div>
+        <div class="metric-sub">Total reseller hotspot sales</div>
+    </div>
+</div>
 
-        <!-- Resellers List -->
-        <div class="grid-2-1r mb-8">
-            <div class="card-flush" style="max-height: 600px; overflow-y: auto;">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Reseller / Info</th>
-                            <th>Revenue</th>
-                            <th>Balance</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for r in resellers %}
-                        <tr>
-                            <td>
-                                <div class="cell-primary">{{ r.name }}</div>
-                                <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📞 {{ r.phone or 'No Phone' }}</div>
-                                <div style="font-size: 11px; color: var(--admin-text-muted);">✉️ {{ r.email or 'No Email' }}</div>
-                            </td>
-                            <td>
-                                <div style="font-size: 12px; color: var(--admin-text-secondary);">Sales: {{ r.sales_count }}</div>
-                                <div class="cell-accent" style="margin-top: 2px;">Earned: Ksh {{ "{:,.0f}".format(r.total_commission_earned) }}</div>
-                            </td>
-                            <td>
-                                <div class="cell-primary" style="font-size: 14px;">Ksh {{ "{:,.0f}".format(r.balance_kes) }}</div>
-                                {% if r.mpesa_number %}
-                                <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 2px;">
-                                    M-Pesa: {{ r.mpesa_number }}
-                                </div>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <div style="display:flex; flex-direction:column; gap:0.4rem;">
-                                {% if r.balance_kes > 0 %}
-                                <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;" onsubmit="return confirm('Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?');">
-                                    <input type="hidden" name="reseller_id" value="{{ r.id }}">
-                                    <button type="submit" class="btn btn-danger btn-sm">Request Payout</button>
-                                </form>
-                                {% else %}
-                                <span class="badge badge-neutral">Settled</span>
-                                {% endif %}
-                                <button type="button" class="btn btn-secondary btn-sm"
-                                    onclick="openResetPasswordModal({{ r.id }}, '{{ r.name | e }}')">
-                                    Reset Password
-                                </button>
-                                </div>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td colspan="4">
-                                <div class="empty-state">
-                                    <div class="empty-state-title">No reseller accounts found</div>
-                                    <div class="empty-state-sub">Click "Add Reseller" to create a new reseller account.</div>
-                                </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Reseller System Information -->
-            <div class="info-card" style="border-color: rgba(139, 92, 246, 0.2);">
-                <div class="info-card-title" style="color: #a78bfa;">Reseller System</div>
-                <p style="margin-bottom: 8px; line-height: 1.45;">Resellers keep 100% of revenue from transactions processed through their routers, and pay a flat KES 500/router/month subscription.</p>
-                <p style="line-height: 1.45;">Payout requests are created by the reseller and processed via bank or M-Pesa from the admin panel.</p>
-            </div>
+<!-- Page Header -->
+<div class="section-header mb-4">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Active Resellers</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Manage reseller accounts, wallet balances, passwords, and M-Pesa payouts
         </div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="{{ url_for('admin_resellers_sms') }}" class="btn btn-secondary" data-spa>SMS Top-Up</a>
+        <a href="{{ url_for('admin_resellers_subscriptions') }}" class="btn btn-secondary" data-spa>Subscriptions</a>
+        <button type="button" class="btn btn-primary" onclick="openAddResellerModal()">+ Add Reseller</button>
+    </div>
+</div>
 
-        <!-- Payout Requests Section -->
-        <div class="section-header mb-4" style="margin-top: var(--sp-8);">
-            <div>
-                <h2 class="section-title" style="font-size: 18px; margin: 0;">Payout Requests</h2>
-                <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">Review and process pending M-Pesa payouts requested by resellers</div>
-            </div>
-        </div>
-
-        <div class="card-flush mb-8">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Reseller</th>
-                        <th>Amount</th>
-                        <th>M-Pesa Number</th>
-                        <th>Requested</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for p in payout_requests %}
-                    <tr>
-                        <td>
-                            <div class="cell-primary">{{ p.reseller_name or 'Reseller #' ~ p.reseller_id }}</div>
-                            <div style="font-size: 11px; color: var(--admin-text-muted);">Ref: {{ p.reference or 'N/A' }}</div>
-                        </td>
-                        <td class="cell-accent" style="font-size: 14px; font-weight: 600;">Ksh {{ "{:,.0f}".format(p.amount) }}</td>
-                        <td>
-                            <div class="cell-primary" style="font-size: 13px;">📞 {{ p.mpesa_number }}</div>
-                        </td>
-                        <td>
-                            <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ p.requested_at.strftime('%Y-%m-%d %H:%M') if p.requested_at and p.requested_at.strftime else p.requested_at }}</div>
-                            {% if p.processed_at %}
-                            <div style="font-size: 11px; color: var(--admin-text-muted);">Paid: {{ p.processed_at.strftime('%Y-%m-%d %H:%M') if p.processed_at.strftime else p.processed_at }}</div>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <span class="badge {% if p.status == 'processed' %}badge-success{% elif p.status == 'pending' %}badge-warning{% else %}badge-neutral{% endif %}">
-                                {{ (p.status or 'pending') | upper }}
-                            </span>
-                        </td>
-                        <td>
-                            {% if p.status == 'pending' %}
-                            <form action="{{ url_for('admin_mark_payout_processed', payout_id=p.id) }}" method="POST" style="margin: 0;" onsubmit="return confirm('Confirm that Ksh {{ p.amount }} has been paid to {{ p.mpesa_number }} ({{ p.reseller_name }})?');">
-                                <button type="submit" class="btn btn-primary btn-sm">Mark as Paid</button>
+<!-- Resellers List -->
+<div class="grid-2-1r mb-8">
+    <div class="card-flush" style="max-height: 600px; overflow-y: auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Reseller / Info</th>
+                    <th>Revenue</th>
+                    <th>Balance</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in resellers %}
+                <tr>
+                    <td>
+                        <div class="cell-primary">{{ r.name }}</div>
+                        {% if r.business_name %}
+                        <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ r.business_name }}</div>
+                        {% endif %}
+                        <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">📞 {{ r.phone or 'No Phone' }}</div>
+                        <div style="font-size: 11px; color: var(--admin-text-muted);">✉️ {{ r.email or 'No Email' }}</div>
+                    </td>
+                    <td>
+                        <div style="font-size: 12px; color: var(--admin-text-secondary);">Sales: {{ r.sales_count }}</div>
+                        <div class="cell-accent" style="margin-top: 2px;">Earned: Ksh {{ "{:,.0f}".format(r.total_commission_earned) }}</div>
+                    </td>
+                    <td>
+                        <div class="cell-primary" style="font-size: 14px;">Ksh {{ "{:,.0f}".format(r.balance_kes) }}</div>
+                        {% if r.mpesa_number %}
+                        <div style="font-size: 11px; color: var(--admin-text-muted); margin-top: 2px;">
+                            M-Pesa: {{ r.mpesa_number }}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div style="display:flex; flex-direction:column; gap:6px;">
+                            {% if r.balance_kes > 0 %}
+                            <form action="{{ url_for('admin_resellers_payout') }}" method="POST" style="margin: 0;"
+                                  data-confirm="Create a payout request for Ksh {{ r.balance_kes }} to {{ r.name }}?"
+                                  onsubmit="return confirm(this.dataset.confirm);">
+                                <input type="hidden" name="reseller_id" value="{{ r.id }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Request Payout</button>
                             </form>
                             {% else %}
-                            <span style="font-size: 12px; color: var(--admin-text-muted);">Settled</span>
+                            <span class="badge badge-neutral">Settled</span>
                             {% endif %}
-                        </td>
-                    </tr>
+                            <button type="button" class="btn btn-secondary btn-sm"
+                                data-reseller-id="{{ r.id }}"
+                                data-reseller-name="{{ r.name }}"
+                                onclick="openResetPasswordModal(this.dataset.resellerId, this.dataset.resellerName)">
+                                Reset Password
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4">
+                        <div class="empty-state">
+                            <div class="empty-state-title">No reseller accounts found</div>
+                            <div class="empty-state-sub">Click "+ Add Reseller" to create a new reseller account.</div>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Reseller System Information -->
+    <div class="info-card" style="border-color: rgba(29, 158, 117, 0.25);">
+        <div class="info-card-title" style="color: var(--admin-accent);">Reseller &amp; Licensee Model</div>
+        <p style="margin-bottom: 10px; line-height: 1.5;">
+            Resellers keep 100% of revenue from transactions processed through their routers, and pay a flat KES 500/router/month platform subscription.
+        </p>
+        <p style="margin-bottom: 14px; line-height: 1.5;">
+            Payout requests are created by the reseller and processed via M-Pesa or bank transfer from this panel.
+        </p>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--admin-border);">
+            <a href="{{ url_for('admin_resellers_sms') }}" class="btn btn-secondary btn-sm" data-spa>Manage SMS Wallets &amp; Top-Ups →</a>
+            <a href="{{ url_for('admin_resellers_subscriptions') }}" class="btn btn-secondary btn-sm" data-spa>Manage Router Subscriptions →</a>
+            <a href="{{ url_for('admin_resellers_routers') }}" class="btn btn-secondary btn-sm" data-spa>View Reseller Routers →</a>
+        </div>
+    </div>
+</div>
+
+<!-- Payout Requests Section -->
+<div class="section-header mb-4">
+    <div>
+        <h2 class="section-title" style="font-size: 18px; margin: 0;">Payout Requests</h2>
+        <div style="font-size: 12px; color: var(--admin-text-muted); margin-top: 2px;">Review and process pending M-Pesa payouts requested by resellers</div>
+    </div>
+</div>
+
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Reseller</th>
+                <th>Amount</th>
+                <th>M-Pesa Number</th>
+                <th>Requested</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in payout_requests %}
+            <tr>
+                <td>
+                    <div class="cell-primary">{{ p.reseller_name or 'Reseller #' ~ p.reseller_id }}</div>
+                    <div style="font-size: 11px; color: var(--admin-text-muted);">Ref: {{ p.reference or 'N/A' }}</div>
+                </td>
+                <td class="cell-accent" style="font-size: 14px; font-weight: 600;">Ksh {{ "{:,.0f}".format(p.amount) }}</td>
+                <td>
+                    <div class="cell-primary" style="font-size: 13px;">📞 {{ p.mpesa_number }}</div>
+                </td>
+                <td>
+                    <div style="font-size: 12px; color: var(--admin-text-secondary);">{{ p.requested_at.strftime('%Y-%m-%d %H:%M') if p.requested_at and p.requested_at.strftime else p.requested_at }}</div>
+                    {% if p.processed_at %}
+                    <div style="font-size: 11px; color: var(--admin-text-muted);">Paid: {{ p.processed_at.strftime('%Y-%m-%d %H:%M') if p.processed_at.strftime else p.processed_at }}</div>
+                    {% endif %}
+                </td>
+                <td>
+                    <span class="badge {% if p.status == 'processed' %}badge-success{% elif p.status == 'pending' %}badge-warning{% else %}badge-neutral{% endif %}">
+                        {{ (p.status or 'pending') | upper }}
+                    </span>
+                </td>
+                <td>
+                    {% if p.status == 'pending' %}
+                    <form action="{{ url_for('admin_mark_payout_processed', payout_id=p.id) }}" method="POST" style="margin: 0;"
+                          data-confirm="Confirm that Ksh {{ p.amount }} has been paid to {{ p.mpesa_number }} ({{ p.reseller_name }})?"
+                          onsubmit="return confirm(this.dataset.confirm);">
+                        <button type="submit" class="btn btn-primary btn-sm">Mark as Paid</button>
+                    </form>
                     {% else %}
-                    <tr>
-                        <td colspan="6">
-                            <div class="empty-state">
-                                <div class="empty-state-title">No payout requests found</div>
-                                <div class="empty-state-sub">Reseller payout requests will appear here when submitted.</div>
-                            </div>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
+                    <span style="font-size: 12px; color: var(--admin-text-muted);">Settled</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6">
+                    <div class="empty-state">
+                        <div class="empty-state-title">No payout requests found</div>
+                        <div class="empty-state-sub">Reseller payout requests will appear here when submitted.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 
-    <!-- Add Reseller Modal -->
-    <div class="modal-overlay" id="addResellerModal">
-        <div class="modal-box">
-            <div class="modal-header">
-                <h3 class="modal-title">Add New Reseller</h3>
-                <button class="modal-close" onclick="closeAddResellerModal()">✕</button>
+<!-- Add Reseller Modal -->
+<div class="modal-overlay" id="addResellerModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Reseller</h3>
+            <button type="button" class="modal-close" onclick="closeAddResellerModal()">✕</button>
+        </div>
+        <form action="{{ url_for('admin_resellers_new') }}" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="name">Reseller Name</label>
+                <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Jane Doe" required>
             </div>
-            <form action="{{ url_for('admin_resellers_new') }}" method="POST" class="form-stack">
-                <div class="form-group">
-                    <label class="form-label" for="name">Reseller Name</label>
-                    <input type="text" id="name" name="name" class="form-input" placeholder="e.g., Jane Doe" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="phone">Phone Number</label>
-                    <input type="tel" id="phone" name="phone" class="form-input" placeholder="e.g., 0712345678" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="bank_name">Bank Name</label>
-                    <input type="text" id="bank_name" name="bank_name" class="form-input" placeholder="e.g., Equity Bank">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="account_name">Bank Account Name</label>
-                    <input type="text" id="account_name" name="account_name" class="form-input" placeholder="e.g., Jane Doe">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="account_number">Bank Account Number</label>
-                    <input type="text" id="account_number" name="account_number" class="form-input" placeholder="e.g., 1234567890">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="email">Email Address</label>
-                    <input type="email" id="email" name="email" class="form-input" placeholder="e.g., jane@gmail.com">
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Create Account</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeAddResellerModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Reset Password Modal -->
-    <div class="modal-overlay" id="resetPasswordModal">
-        <div class="modal-box" style="max-width: 420px;">
-            <div class="modal-header">
-                <h3 class="modal-title">Reset Password</h3>
-                <button class="modal-close" onclick="closeResetPasswordModal()">✕</button>
+            <div class="form-group">
+                <label class="form-label" for="phone">Phone Number</label>
+                <input type="tel" id="phone" name="phone" class="form-input" placeholder="e.g., 0712345678" required>
             </div>
-            <p style="margin: 0 0 1.2rem; color: var(--admin-text-secondary); font-size: 0.875rem;">
-                Set a new password for <strong id="resetResellerName"></strong>.
-                The reseller will need to use this password the next time they log in.
-            </p>
-            <form id="resetPasswordForm" method="POST" class="form-stack">
-                <input type="hidden" name="reseller_id" id="resetResellerId">
-                <div class="form-group">
-                    <label class="form-label" for="new_password">New Password</label>
-                    <input type="password" id="new_password" name="new_password" class="form-input"
-                           placeholder="Min. 8 characters" minlength="8" required autocomplete="new-password">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="confirm_password">Confirm Password</label>
-                    <input type="password" id="confirm_password" name="confirm_password" class="form-input"
-                           placeholder="Repeat new password" minlength="8" required autocomplete="new-password">
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">Set Password</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeResetPasswordModal()">Cancel</button>
-                </div>
-            </form>
-        </div>
+            <div class="form-group">
+                <label class="form-label" for="bank_name">Bank Name</label>
+                <input type="text" id="bank_name" name="bank_name" class="form-input" placeholder="e.g., Equity Bank">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="account_name">Bank Account Name</label>
+                <input type="text" id="account_name" name="account_name" class="form-input" placeholder="e.g., Jane Doe">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="account_number">Bank Account Number</label>
+                <input type="text" id="account_number" name="account_number" class="form-input" placeholder="e.g., 1234567890">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="email">Email Address</label>
+                <input type="email" id="email" name="email" class="form-input" placeholder="e.g., jane@gmail.com">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Create Account</button>
+                <button type="button" class="btn btn-secondary" onclick="closeAddResellerModal()">Cancel</button>
+            </div>
+        </form>
     </div>
+</div>
 
-    <script>
-        function openAddResellerModal() {
-            document.getElementById('addResellerModal').classList.add('open');
+<!-- Reset Password Modal -->
+<div class="modal-overlay" id="resetPasswordModal">
+    <div class="modal-box" style="max-width: 420px;">
+        <div class="modal-header">
+            <h3 class="modal-title">Reset Password</h3>
+            <button type="button" class="modal-close" onclick="closeResetPasswordModal()">✕</button>
+        </div>
+        <p style="margin: 0 0 1.2rem; color: var(--admin-text-secondary); font-size: 0.875rem;">
+            Set a new password for <strong id="resetResellerName"></strong>.
+            The reseller will need to use this password the next time they log in.
+        </p>
+        <form id="resetPasswordForm" method="POST" class="form-stack">
+            <input type="hidden" name="reseller_id" id="resetResellerId">
+            <div class="form-group">
+                <label class="form-label" for="new_password">New Password</label>
+                <input type="password" id="new_password" name="new_password" class="form-input"
+                       placeholder="Min. 8 characters" minlength="8" required autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="confirm_password">Confirm Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" class="form-input"
+                       placeholder="Repeat new password" minlength="8" required autocomplete="new-password">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Set Password</button>
+                <button type="button" class="btn btn-secondary" onclick="closeResetPasswordModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    window.openAddResellerModal = function() {
+        var m = document.getElementById('addResellerModal');
+        if (m) m.classList.add('open');
+    };
+    window.closeAddResellerModal = function() {
+        var m = document.getElementById('addResellerModal');
+        if (m) m.classList.remove('open');
+    };
+    window.openResetPasswordModal = function(resellerId, resellerName) {
+        document.getElementById('resetResellerName').textContent = resellerName;
+        document.getElementById('resetResellerId').value = resellerId;
+        document.getElementById('resetPasswordForm').action = '/admin/resellers/' + resellerId + '/reset-password';
+        document.getElementById('new_password').value = '';
+        document.getElementById('confirm_password').value = '';
+        var m = document.getElementById('resetPasswordModal');
+        if (m) m.classList.add('open');
+    };
+    window.closeResetPasswordModal = function() {
+        var m = document.getElementById('resetPasswordModal');
+        if (m) m.classList.remove('open');
+    };
+
+    var addM = document.getElementById('addResellerModal');
+    if (addM) addM.addEventListener('click', function(e) { if (e.target === this) window.closeAddResellerModal(); });
+
+    var resetM = document.getElementById('resetPasswordModal');
+    if (resetM) resetM.addEventListener('click', function(e) { if (e.target === this) window.closeResetPasswordModal(); });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            window.closeAddResellerModal();
+            window.closeResetPasswordModal();
         }
-
-        function closeAddResellerModal() {
-            document.getElementById('addResellerModal').classList.remove('open');
-        }
-
-        document.getElementById('addResellerModal').addEventListener('click', function(e) {
-            if (e.target === this) closeAddResellerModal();
-        });
-
-        function openResetPasswordModal(resellerId, resellerName) {
-            document.getElementById('resetResellerName').textContent = resellerName;
-            document.getElementById('resetResellerId').value = resellerId;
-            document.getElementById('resetPasswordForm').action =
-                '/admin/resellers/' + resellerId + '/reset-password';
-            document.getElementById('new_password').value = '';
-            document.getElementById('confirm_password').value = '';
-            document.getElementById('resetPasswordModal').classList.add('open');
-        }
-
-        function closeResetPasswordModal() {
-            document.getElementById('resetPasswordModal').classList.remove('open');
-        }
-
-        document.getElementById('resetPasswordModal').addEventListener('click', function(e) {
-            if (e.target === this) closeResetPasswordModal();
-        });
-
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeAddResellerModal();
-                closeResetPasswordModal();
-            }
-        });
-    </script>
-</body>
-</html>
+    });
+})();
+</script>
+{% endblock %}

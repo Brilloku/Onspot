@@ -1,0 +1,285 @@
+{% extends "admin_base.html" %}
+
+{% block title %}Reseller SMS Top-Up — OnSpot Admin{% endblock %}
+{% block page_title %}Resellers — SMS Top-Up{% endblock %}
+
+{% block content %}
+{% set total_balance = wallets | map(attribute='balance_units') | sum %}
+{% set total_sent = wallets | map(attribute='sent_count') | sum %}
+{% set total_failed = wallets | map(attribute='failed_count') | sum %}
+{% set total_topup_kes = wallets | map(attribute='total_topup_kes') | sum %}
+
+<!-- SMS KPI Cards -->
+<div class="metric-grid mb-6">
+    <div class="metric-card">
+        <div class="metric-label">Total SMS Balance</div>
+        <div class="metric-value metric-value--accent">{{ "{:,}".format(total_balance or 0) }}</div>
+        <div class="metric-sub">Available units across {{ wallets | length }} resellers</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Messages Sent</div>
+        <div class="metric-value">{{ "{:,}".format(total_sent or 0) }}</div>
+        <div class="metric-sub">Delivered access code SMS</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Failed Deliveries</div>
+        <div class="metric-value" style="color: {% if total_failed > 0 %}var(--admin-danger){% else %}var(--admin-text){% endif %};">
+            {{ "{:,}".format(total_failed or 0) }}
+        </div>
+        <div class="metric-sub">Auto-refunded to wallet</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">SMS Top-Up Revenue</div>
+        <div class="metric-value">Ksh {{ "{:,.0f}".format(total_topup_kes or 0) }}</div>
+        <div class="metric-sub">
+            Provider: {% if sms_configured %}<span style="color: var(--admin-accent);">Configured</span>{% else %}<span style="color: var(--admin-warning, #f59e0b);">Not Configured</span>{% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Header -->
+<div class="section-header mb-4">
+    <div>
+        <h1 class="section-title" style="font-size: 20px; margin: 0;">Reseller SMS Wallets</h1>
+        <div style="font-size: 13px; color: var(--admin-text-muted); margin-top: 2px;">
+            Monitor SMS balances, delivery queues, and credit units to reseller accounts
+        </div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openSmsCreditModal()">+ Credit SMS Units</button>
+</div>
+
+<!-- Wallets Table -->
+<div class="card-flush mb-8">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Reseller</th>
+                <th>Delivery Mode</th>
+                <th>SMS Balance</th>
+                <th>Outbox Stats</th>
+                <th>Total Top-Ups</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for w in wallets %}
+            <tr>
+                <td>
+                    <div class="cell-primary">{{ w.name }}</div>
+                    <div style="font-size: 12px; color: var(--admin-text-muted);">{{ w.phone or 'No Phone' }}</div>
+                </td>
+                <td>
+                    <span class="badge {% if w.sms_delivery == 'auto' %}badge-success{% elif w.sms_delivery == 'request' %}badge-info{% else %}badge-neutral{% endif %}">
+                        {{ (w.sms_delivery or 'page') | upper }}
+                    </span>
+                </td>
+                <td>
+                    <div class="cell-accent" style="font-size: 15px; font-weight: 700;">{{ "{:,}".format(w.balance_units or 0) }} <span style="font-size: 11px; font-weight: 400; color: var(--admin-text-muted);">units</span></div>
+                </td>
+                <td>
+                    <div style="font-size: 12px; color: var(--admin-text-secondary);">
+                        Sent: <strong>{{ w.sent_count }}</strong> · Pending: {{ w.pending_count }} · Failed: <span style="color: {% if w.failed_count > 0 %}var(--admin-danger){% else %}inherit{% endif %};">{{ w.failed_count }}</span>
+                    </div>
+                </td>
+                <td>
+                    <div class="cell-primary">Ksh {{ "{:,.0f}".format(w.total_topup_kes or 0) }}</div>
+                    <div style="font-size: 11px; color: var(--admin-text-muted);">{{ "{:,}".format(w.total_topup_units or 0) }} units</div>
+                </td>
+                <td>
+                    <button type="button" class="btn btn-secondary btn-sm"
+                            data-id="{{ w.id }}"
+                            data-name="{{ w.name }}"
+                            onclick="openSmsCreditModal(this.dataset.id, this.dataset.name)">
+                        Top Up
+                    </button>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="6">
+                    <div class="empty-state">
+                        <div class="empty-state-title">No resellers found</div>
+                        <div class="empty-state-sub">Reseller SMS wallets will appear once resellers are registered.</div>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Top-Ups & Outbox Grid -->
+<div class="grid-2 mb-8">
+    <!-- Recent Top-Ups -->
+    <div>
+        <div class="section-header mb-4">
+            <h2 class="section-title" style="font-size: 16px; margin: 0;">Recent SMS Top-Ups</h2>
+        </div>
+        <div class="card-flush" style="max-height: 440px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Reseller</th>
+                        <th>Units / Amount</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in topups %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ t.reseller_name or 'Reseller #' ~ t.reseller_id }}</div>
+                            <div style="font-size: 11px; font-family: var(--admin-mono); color: var(--admin-text-muted);">{{ t.reference }}</div>
+                        </td>
+                        <td>
+                            <div class="cell-accent" style="font-weight: 600;">+{{ "{:,}".format(t.units) }} units</div>
+                            <div style="font-size: 11px; color: var(--admin-text-muted);">Ksh {{ "{:,.0f}".format(t.amount_kes) }}</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if t.status == 'paid' %}badge-success{% elif t.status == 'pending' %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ (t.status or 'pending') | upper }}
+                            </span>
+                        </td>
+                        <td style="font-size: 12px; color: var(--admin-text-muted);">
+                            {{ t.created_at.strftime('%b %d, %H:%M') if t.created_at and t.created_at.strftime else t.created_at }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No top-ups yet</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Outbox -->
+    <div>
+        <div class="section-header mb-4">
+            <h2 class="section-title" style="font-size: 16px; margin: 0;">Recent SMS Outbox</h2>
+        </div>
+        <div class="card-flush" style="max-height: 440px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Reseller / Phone</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in outbox %}
+                    <tr>
+                        <td>
+                            <div class="cell-primary">{{ o.reseller_name or 'Reseller #' ~ o.reseller_id }}</div>
+                            <div style="font-size: 12px; color: var(--admin-text-muted);">{{ o.phone }}</div>
+                        </td>
+                        <td>
+                            <span class="badge {% if o.status == 'sent' %}badge-success{% elif o.status in ['pending', 'sending'] %}badge-warning{% else %}badge-danger{% endif %}">
+                                {{ (o.status or 'pending') | upper }}
+                            </span>
+                            {% if o.last_error %}
+                            <div style="font-size: 11px; color: var(--admin-danger); margin-top: 2px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ o.last_error }}">
+                                {{ o.last_error }}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td style="font-size: 12px; color: var(--admin-text-secondary);">{{ o.attempts }}</td>
+                        <td style="font-size: 12px; color: var(--admin-text-muted);">
+                            {{ o.created_at.strftime('%b %d, %H:%M') if o.created_at and o.created_at.strftime else o.created_at }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4">
+                            <div class="empty-state">
+                                <div class="empty-state-title">No SMS outbox entries yet</div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Credit SMS Modal -->
+<div class="modal-overlay" id="smsCreditModal">
+    <div class="modal-box" style="max-width: 460px;">
+        <div class="modal-header">
+            <h3 class="modal-title">Credit Reseller SMS Wallet</h3>
+            <button type="button" class="modal-close" onclick="closeSmsCreditModal()">✕</button>
+        </div>
+        <form action="{{ url_for('admin_resellers_sms_credit') }}" method="POST" class="form-stack">
+            <div class="form-group">
+                <label class="form-label" for="smsResellerSelect">Reseller</label>
+                <select id="smsResellerSelect" name="reseller_id" class="form-input" required>
+                    <option value="">Select reseller...</option>
+                    {% for w in wallets %}
+                    <option value="{{ w.id }}">{{ w.name }} ({{ w.balance_units }} units)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Quick Pack Presets</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    {% for p in packs %}
+                    <button type="button" class="btn btn-secondary btn-sm"
+                            onclick="applySmsPack({{ p.units }}, {{ p.amount }})">
+                        {{ p.units }} units (Ksh {{ p.amount }})
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="smsUnitsInput">SMS Units to Credit</label>
+                <input type="number" id="smsUnitsInput" name="units" class="form-input" min="1" max="50000" placeholder="e.g. 170" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="smsAmountInput">Recorded Amount (KES, optional)</label>
+                <input type="number" id="smsAmountInput" name="amount_kes" class="form-input" min="0" value="0" placeholder="0 for complimentary credit">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">Credit Wallet</button>
+                <button type="button" class="btn btn-secondary" onclick="closeSmsCreditModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function() {
+    window.openSmsCreditModal = function(resellerId) {
+        var select = document.getElementById('smsResellerSelect');
+        if (select && resellerId) {
+            select.value = String(resellerId);
+        }
+        var m = document.getElementById('smsCreditModal');
+        if (m) m.classList.add('open');
+    };
+    window.closeSmsCreditModal = function() {
+        var m = document.getElementById('smsCreditModal');
+        if (m) m.classList.remove('open');
+    };
+    window.applySmsPack = function(units, amount) {
+        document.getElementById('smsUnitsInput').value = units;
+        document.getElementById('smsAmountInput').value = amount;
+    };
+
+    var m = document.getElementById('smsCreditModal');
+    if (m) m.addEventListener('click', function(e) { if (e.target === this) window.closeSmsCreditModal(); });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') window.closeSmsCreditModal();
+    });
+})();
+</script>
+{% endblock %}
